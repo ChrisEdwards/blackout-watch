@@ -188,8 +188,21 @@ export class HUD {
       m.style.opacity = W.ads > 0.5 ? 0.35 : 0.9;
     }
     // revealed enemies (pulse sensor)
+    const fireMarkers = ctx.settings.fireMarkers;
     for (const e of ctx.ai.alive) {
-      if (e.revealed <= 0) continue;
+      const fireT = fireMarkers ? (e.markT || 0) : 0;
+      if (e.revealed <= 0 && fireT <= 0) continue;
+      if (e.revealed <= 0) {
+        // small chevron just above the head of an enemy that is shooting (never over the body)
+        const pf = this._project(e.pos.clone().add(new THREE.Vector3(0, (e.crouch > 0.5 ? 1.5 : 2.0) + 0.3, 0)), cam, w, hh);
+        if (pf.behind) continue;
+        const mf = this._marker(mi++);
+        mf.className = 'marker fire';
+        mf.style.left = pf.x + 'px'; mf.style.top = pf.y + 'px';
+        mf.querySelector('.lbl').textContent = '';
+        mf.style.opacity = Math.min(1, fireT * 1.5) * (W.ads > 0.5 ? 0.35 : 1);
+        continue;
+      }
       const pr = this._project(e.pos.clone().add(new THREE.Vector3(0, 2.1, 0)), cam, w, hh);
       if (pr.behind) continue;
       const m = this._marker(mi++);
@@ -230,7 +243,7 @@ export class HUD {
     const det = $('#detects');
     let di = 0;
     for (const e of ctx.ai.alive) {
-      const show = (e.state !== 'combat' && e.alert > 0.15) || (e.state === 'combat' && e.know.visible && e.pos.distanceTo(P.pos) < ctx.weather.visibility);
+      const show = (fireMarkers && e.markT > 0) || (e.state !== 'combat' && e.alert > 0.15) || (e.state === 'combat' && e.know.visible && e.pos.distanceTo(P.pos) < ctx.weather.visibility);
       if (!show) continue;
       let el = this.detectPool[di];
       if (!el) { el = h('div', 'detect', '<i><b></b></i>'); det.appendChild(el); this.detectPool[di] = el; }
@@ -292,18 +305,20 @@ export class HUD {
       else c.fillRect(x - 1, 44, 2, 6);
     }
     // markers: objectives + tower beacon
-    const mark = (pos, color, shape) => {
+    const mark = (pos, color, shape, fade = 1) => {
       const bearing = (Math.atan2(pos.x - P.pos.x, -(pos.z - P.pos.z)) * 180 / Math.PI + 360) % 360;
       let d = bearing - heading; while (d > 180) d -= 360; while (d < -180) d += 360;
       if (Math.abs(d) > span / 2) return;
       const x = px(d);
-      c.globalAlpha = 1 - Math.abs(d) / (span / 2) * 0.6;
+      c.globalAlpha = (1 - Math.abs(d) / (span / 2) * 0.6) * fade;
       c.fillStyle = color;
-      if (shape === 'dot') { c.beginPath(); c.arc(x, 70, 6, 0, Math.PI * 2); c.fill(); }
+      if (shape === 'tick') { c.beginPath(); c.moveTo(x - 8, 58); c.lineTo(x + 8, 58); c.lineTo(x, 74); c.closePath(); c.fill(); }
+      else if (shape === 'dot') { c.beginPath(); c.arc(x, 70, 6, 0, Math.PI * 2); c.fill(); }
       else { c.save(); c.translate(x, 70); c.rotate(Math.PI / 4); c.fillRect(-7, -7, 14, 14); c.restore(); }
     };
     const T = SITES.tower;
     mark({ x: T.x, z: T.z }, '#ff3a2a', 'dot');
+    if (this.ctx.settings.fireMarkers) for (const e of this.ctx.ai.alive) if (e.markT > 0) mark(e.pos, '#ff5a2a', 'tick', Math.min(1, e.markT * 1.5));
     for (const o of this.objectives) if (o.pos && o.state !== 'done') mark(o.pos, o.state === 'optional' ? '#8fe3ff' : '#ffb347', 'dia');
     c.restore();
     c.fillStyle = '#ffb347'; c.beginPath(); c.moveTo(W / 2 - 8, 0); c.lineTo(W / 2 + 8, 0); c.lineTo(W / 2, 10); c.fill();

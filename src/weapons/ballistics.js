@@ -1,7 +1,7 @@
 // Hybrid ballistics: instant hitscan to 40m, then physical projectiles with gravity drop and wind drift.
 // Tracers every Nth round, near-miss supersonic snaps + suppression, surface-aware impacts.
 import * as THREE from 'three';
-import { HITSCAN_RANGE, GRAVITY, computeDamage } from '../rules/rules.js';
+import { HITSCAN_RANGE, GRAVITY, computeDamage, difficultyOf } from '../rules/rules.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _c = new THREE.Vector3();
 
@@ -86,7 +86,7 @@ export class Ballistics {
     }
     if (hit.player) {
       const dmg = computeDamage(def, hit.zone, dist, 0);
-      ctx.player.takeDamage(dmg, shooter && shooter.pos ? shooter.pos : null, hit.zone);
+      ctx.player.takeDamage(dmg * difficultyOf(ctx.settings).dmg, shooter && shooter.pos ? shooter.pos : null, hit.zone);
       return;
     }
     if (hit.collider && hit.collider.onHit) hit.collider.onHit(hit);

@@ -262,6 +262,8 @@ export class Game {
     ];
     const el = $('#settingsRows');
     el.innerHTML = rows.map(([k, l, a, b, st]) => `<div class="row"><label>${l}</label><input type="range" min="${a}" max="${b}" step="${st}" value="${s[k]}" data-k="${k}"><span class="val">${(+s[k]).toFixed(st < 1 ? 2 : 0)}</span></div>`).join('')
+      + `<div class="row"><label>Difficulty (Easy: fewer, slower, weaker enemies)</label><select data-k="difficulty">${[['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']].map(([v, l]) => `<option value="${v}" ${s.difficulty === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`
+      + `<div class="row"><label>Enemy fire markers (show where shots come from)</label><input type="checkbox" data-k="fireMarkers" ${s.fireMarkers ? 'checked' : ''}></div>`
       + `<div class="row"><label>Invert Y</label><input type="checkbox" data-k="invertY" ${s.invertY ? 'checked' : ''}></div>`
       + `<div class="row"><label>Raw mouse input (ignores macOS speed; re-click to apply)</label><input type="checkbox" data-k="rawInput" ${s.rawInput ? 'checked' : ''}></div>`
       + `<div class="row"><label>Show FPS</label><input type="checkbox" data-k="showFps" ${s.showFps ? 'checked' : ''}></div>`

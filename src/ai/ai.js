@@ -2,7 +2,7 @@
 // bounding, flanking when suppressed, frag/smoke grenades, suppressive fire, loot drops.
 import * as THREE from 'three';
 import { SoldierModel } from './soldier.js';
-import { WEAPONS, HP_MAX } from '../rules/rules.js';
+import { WEAPONS, HP_MAX, difficultyOf } from '../rules/rules.js';
 import { raySphere, rayCapsule, segPointDist } from '../weapons/ballistics.js';
 import { damp, clamp } from '../core/noise.js';
 
@@ -82,7 +82,7 @@ export class Enemy {
     this.know.pos = pos.clone();
     this.know.time = this.ctx.time;
     if (seen) this.know.seen = true;
-    if (this.state !== 'combat') { this.state = 'combat'; this.reactT = 0.35 + Math.random() * 0.45; this.ctx.audio.play3D('squelch', this.pos, { volume: 0.5, maxDist: 40 }); }
+    if (this.state !== 'combat') { this.state = 'combat'; this.reactT = (0.35 + Math.random() * 0.45) * difficultyOf(this.ctx.settings).react; this.ctx.audio.play3D('squelch', this.pos, { volume: 0.5, maxDist: 40 }); }
   }
 
   _updateTransform() {
@@ -111,6 +111,8 @@ export class AIManager {
   }
 
   squad(members, opts = {}) {
+    // easy: thin out squads (new spawns only)
+    if (difficultyOf(this.ctx.settings).drop && members.length >= 3) members = members.slice(0, members.length >= 5 ? -2 : -1);
     const sq = { id: this.squads.length, members: [], movers: 0, lastGrenade: -100, objective: opts.objective || null, tag: opts.tag };
     for (const m of members) { const e = this.spawn({ ...m, squad: sq }); sq.members.push(e); }
     if (sq.members[0]) sq.members[0].role = 'leader';
@@ -300,6 +302,7 @@ export class AIManager {
       this._move(e, dt);
       this._shoot(e, dt);
       e.revealed = Math.max(0, e.revealed - dt);
+      e.markT = Math.max(0, (e.markT || 0) - dt);
       e.suppression = Math.max(0, e.suppression - dt * 0.35);
       const aimPitch = e.know.pos ? Math.atan2((P.pos.y + 1.2) - (e.pos.y + 1.4), Math.hypot(P.pos.x - e.pos.x, P.pos.z - e.pos.z)) : 0;
       e.model.animate(dt, { speed: Math.hypot(e.vel.x, e.vel.z), crouch: e.crouch, aim: e.aim, aimPitch, firing: e.firingT > 0 });
@@ -327,7 +330,8 @@ export class AIManager {
     const target = P.camera.position;
     const d = e.pos.distanceTo(P.pos);
     const wv = ctx.weather.visibility;
-    let range = wv * 1.05;
+    const D = difficultyOf(ctx.settings);
+    let range = wv * 1.05 * D.vis;
     if (P.stance !== 'stand') range *= 0.68;
     if (P.sprinting) range *= 1.2;
     if (ctx.player.litByFlood) range *= 1.35;
@@ -351,7 +355,7 @@ export class AIManager {
     e.know.visible = visible;
     if (visible) {
       const k = 1 - d / range;
-      const rate = (0.6 + k * 3.2) * (P.speed > 3 ? 1.5 : 1) * (e.state === 'combat' ? 4 : 1);
+      const rate = (0.6 + k * 3.2) * (P.speed > 3 ? 1.5 : 1) * (e.state === 'combat' ? 4 : 1) * D.alert;
       e.alert = Math.min(1.5, e.alert + rate * 0.15);
       if (e.alert >= 1) { e._learn(P.pos, true); this.alertSquad(e, P.pos); }
       else if (e.state === 'patrol' || e.state === 'guard') { e.state = 'suspicious'; e.suspect = P.pos.clone(); e.suspT = 6; }
@@ -546,15 +550,16 @@ export class AIManager {
       e.aimSettle = e.aimSettle ?? 0;
     }
     e.burstLeft--; e.shotIdx++;
-    e.fireCD = e.burstLeft > 0 ? 60 / e.weapon.rpm * (1 + Math.random() * 0.3) : 0.55 + Math.random() * 0.9;
-    e.firingT = 0.08; e.model.fire = 1; // brief highlight so the shooter is easier to pick out
+    const D = difficultyOf(ctx.settings);
+    e.fireCD = (e.burstLeft > 0 ? 60 / e.weapon.rpm * (1 + Math.random() * 0.3) : 0.55 + Math.random() * 0.9) * (e.burstLeft > 0 ? 1 : D.cd);
+    e.firingT = 0.08; e.model.fire = 1; e.markT = 2.5; // markT: HUD fire-marker timer // brief highlight so the shooter is easier to pick out
     // accuracy model
     const muzzle = e.model.b.muzzle.getWorldPosition(new THREE.Vector3());
     const aimPoint = vis
       ? new THREE.Vector3(P.pos.x, P.pos.y + P.eyeSmooth * (Math.random() < 0.18 ? 1.0 : 0.72), P.pos.z)
       : target.clone().add(new THREE.Vector3(0, 1.2, 0));
     const weatherK = 1 + (1 - ctx.weather.visibility / 150) * 0.6;
-    const err = (0.22 + d * 0.016 + Math.min(1, P.speed / 6) * 0.5 + e.suppression * 0.9 + (vis ? 0 : 1.6) + (P.stance !== 'stand' ? 0.12 : 0)) * weatherK / e.accuracy * (e.shotIdx < 3 ? 1.35 : 1);
+    const err = (0.22 + d * 0.016 + Math.min(1, P.speed / 6) * 0.5 + e.suppression * 0.9 + (vis ? 0 : 1.6) + (P.stance !== 'stand' ? 0.12 : 0)) * weatherK / (e.accuracy * D.acc) * (e.shotIdx < 3 ? 1.35 : 1);
     aimPoint.x += (Math.random() - 0.5) * 2 * err; aimPoint.y += (Math.random() - 0.5) * 1.6 * err; aimPoint.z += (Math.random() - 0.5) * 2 * err;
     const from = e.eye.clone();
     const dir = aimPoint.sub(from).normalize();

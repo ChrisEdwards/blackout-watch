@@ -121,6 +121,16 @@ export function recoilKick(weapon, index) {
   return { v, h: h * r.h * 3 };
 }
 
+// Enemy tuning per difficulty. Normal is all 1.0 (the baseline game).
+// acc: enemy aim accuracy, dmg: damage to the player, react: enemy reaction delay, vis: sight range,
+// alert: how fast they notice you, cd: delay between enemy bursts, drop: spawn fewer enemies per squad (applies to new spawns).
+export const DIFFICULTY = {
+  easy: { acc: 0.55, dmg: 0.6, react: 1.8, vis: 0.8, alert: 0.7, cd: 1.4, drop: true },
+  normal: { acc: 1, dmg: 1, react: 1, vis: 1, alert: 1, cd: 1, drop: false },
+  hard: { acc: 1.25, dmg: 1.15, react: 0.8, vis: 1.1, alert: 1.2, cd: 0.85, drop: false },
+};
+export const difficultyOf = settings => DIFFICULTY[settings && settings.difficulty] || DIFFICULTY.normal;
+
 // Hold-phase / match timing constants (shared with future modes).
 export const MATCH = {
   holdDuration: 60,

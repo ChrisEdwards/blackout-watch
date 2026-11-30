@@ -141,6 +141,9 @@ canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
 .marker .lbl { font-family: var(--mono); font-size: 11px; margin-top: 6px; letter-spacing: 0.1em; color: var(--amber); }
 .marker.opt .dia { border-color: var(--cyan); box-shadow: 0 0 8px rgba(143,227,255,0.5); }
 .marker.opt .lbl { color: var(--cyan); }
+.marker.fire { transform: translate(-50%, -100%); }
+.marker.fire .dia { width: 0; height: 0; border: 7px solid transparent; border-top: 11px solid #ff5a2a; border-bottom: 0; background: none; box-shadow: none; transform: none; margin: 0 auto; filter: drop-shadow(0 0 4px rgba(0,0,0,0.9)); }
+.marker.fire .sil, .marker.fire .g, .marker.fire .lbl { display: none; }
 .marker.enemy .dia { border-color: #ff7a2a; background: rgba(255,122,42,0.25); width: 10px; height: 10px; }
 .marker.enemy .sil { width: 4px; height: 26px; background: rgba(255,122,42,0.55); margin: 2px auto 0; border-radius: 2px; box-shadow: 0 0 10px rgba(255,122,42,0.8); }
 .marker.grenade { color: var(--red); font-family: var(--mono); font-size: 12px; }

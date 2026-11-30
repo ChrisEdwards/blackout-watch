@@ -53,7 +53,7 @@ export class Input {
 }
 
 const DEFAULTS = {
-  fov: 85, sensitivity: 1.0, rawInput: false, aimAssist: 0.5, adsSensitivity: 0.85, invertY: false, headBob: 1.0, shake: 1.0,
+  fov: 85, sensitivity: 1.0, rawInput: false, aimAssist: 0.5, difficulty: 'normal', fireMarkers: true, adsSensitivity: 0.85, invertY: false, headBob: 1.0, shake: 1.0,
   quality: 'high', volume: 0.8, showFps: false,
 };
 
