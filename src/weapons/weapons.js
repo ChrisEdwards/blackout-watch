@@ -214,7 +214,7 @@ export class WeaponSystem {
     // flash + light
     this.flashT = def.suppressed ? 0 : 0.045;
     this.flashLight.intensity = def.suppressed ? 0.6 : 4;
-    ctx.fx.muzzle(muzzle, fwd, def.kind === 'pistol' ? 0.6 : def.kind === 'shotgun' ? 1.5 : 1, def.suppressed);
+    ctx.fx.muzzle(muzzle, fwd, def.kind === 'pistol' ? 0.6 : def.kind === 'shotgun' ? 1.5 : 1, def.suppressed, false); // no muzzle smoke in the player's own sightline
     // brass
     const ej = this.ejectWorld();
     if (ej && def.modes[0] !== 'bolt') {

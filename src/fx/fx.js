@@ -390,14 +390,14 @@ export class FX {
     for (let i = 0; i < 25; i++) this.alpha.spawn({ pos: point, vel: new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 2, (Math.random() - 0.5) * 4), life: 1.2, size: 0.03, color: new THREE.Color(0.7, 0.75, 0.8), alpha: 0.9, alpha1: 0.9, grav: 9.8, type: 3, bounce: true, soft: 0 });
   }
 
-  muzzle(pos, dir, scale = 1, suppressed = false) {
+  muzzle(pos, dir, scale = 1, suppressed = false, smoke = true) {
     if (!suppressed) {
       this.add.spawn({ pos, life: 0.05, size: 0.35 * scale, size1: 0.5 * scale, color: new THREE.Color(10, 5, 1.6), alpha: 1, alpha1: 0, type: 1, soft: 0 });
       this.lights.flash(pos, 0xffa040, 60 * scale, 18, 0.06);
     } else {
       this.lights.flash(pos, 0xffa060, 8, 6, 0.04);
     }
-    for (let i = 0; i < 2; i++) this.alpha.spawn({ pos: pos.clone().addScaledVector(dir, 0.2), vel: dir.clone().multiplyScalar(1.5 + Math.random()).add(new THREE.Vector3(0, 0.3, 0)), life: 1.0, size: 0.08, size1: 0.6, color: new THREE.Color(0.6, 0.6, 0.62), alpha: suppressed ? 0.12 : 0.22, drag: 3, wind: 0.8, buoy: 0.4, type: 0, soft: 0.4 });
+    if (smoke) for (let i = 0; i < 2; i++) this.alpha.spawn({ pos: pos.clone().addScaledVector(dir, 0.2), vel: dir.clone().multiplyScalar(1.5 + Math.random()).add(new THREE.Vector3(0, 0.3, 0)), life: 1.0, size: 0.08, size1: 0.6, color: new THREE.Color(0.6, 0.6, 0.62), alpha: suppressed ? 0.12 : 0.22, drag: 3, wind: 0.8, buoy: 0.4, type: 0, soft: 0.4 });
   }
 
   // ---------- explosions ----------

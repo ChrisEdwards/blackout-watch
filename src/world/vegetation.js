@@ -100,14 +100,14 @@ function makeFoliage(rng, H, trunk, kind) {
       const L = Lt * rng.float(0.7, 1.1);
       dir.set(Math.cos(ang), 0, Math.sin(ang));
       base.set(ox + dir.x * 0.15, y + rng.float(-0.3, 0.3), oz + dir.z * 0.15);
-      addBranchCard(b, base, dir, L, L * cfg.width + 0.4, cfg.droop * rng.float(0.8, 1.2), rng.float(-0.5, 0.5), H, crownC);
+      addBranchCard(b, base, dir, L, L * cfg.width + 0.4, cfg.droop * (1 + 0.7 * tt * tt) * rng.float(0.8, 1.2), rng.float(-0.5, 0.5), H, crownC);
     }
   }
   // leader spire
   for (let k = 0; k < 3; k++) {
     dir.set(Math.cos(k * 2.1), 0, Math.sin(k * 2.1));
     base.set(trunk.bendX, H * 0.97, trunk.bendZ);
-    addBranchCard(b, base, new THREE.Vector3(dir.x * 0.25, 0, dir.z * 0.25).normalize(), 1.6, 0.9, cfg.leaderDroop ? 0.6 : -1.2, 1.2, H, crownC);
+    addBranchCard(b, base, new THREE.Vector3(dir.x * 0.25, 0, dir.z * 0.25).normalize(), 1.6, 0.9, 0.6, 1.2, H, crownC); // leader branches droop downward (no upward horns)
   }
   return b.build();
 }

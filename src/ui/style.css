@@ -50,6 +50,8 @@ canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
 .row select { background: #10161c; color: var(--text); border: 1px solid var(--line); padding: 4px 8px; font-family: var(--mono); }
 .row .val { font-family: var(--mono); width: 54px; text-align: right; color: var(--amber); }
 .overlay-dim { background: rgba(0,0,0,0.55); z-index: 45; }
+/* sub-menus opened from pause/title must sit above the pause menu */
+#settings, #controls { z-index: 48; }
 .keys { display: grid; grid-template-columns: auto auto; gap: 6px 36px; font-size: 16px; }
 .keys b { font-family: var(--mono); color: var(--amber); font-weight: 500; font-size: 13px; background: rgba(255,179,71,0.1); border: 1px solid rgba(255,179,71,0.3); padding: 1px 8px; justify-self: start; }
 

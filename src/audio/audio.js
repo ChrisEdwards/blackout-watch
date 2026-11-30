@@ -288,7 +288,7 @@ export class Audio {
   }
 
   attachCreek(points) {
-    this.creekSrc = this.loop('creekLoop', { bus: 'amb', volume: 0.0, pos: new THREE.Vector3(), ref: 4, rolloff: 1.4 });
+    this.creekSrc = this.loop('creekLoop', { bus: 'amb', volume: 0.0, pos: new THREE.Vector3(), ref: 3, rolloff: 2, cutoff: 4500 });
     this.creekPts = points;
   }
 
@@ -315,7 +315,7 @@ export class Audio {
     if (this.creekSrc && this.creekPts) {
       let best = null, bd = 1e9;
       for (let i = 0; i < this.creekPts.length; i += 2) { const q = this.creekPts[i]; const d = (q[0] - p.x) ** 2 + (q[1] - p.z) ** 2; if (d < bd) { bd = d; best = q; } }
-      if (best) { this.creekSrc.setPos({ x: best[0], y: extra.creekY ?? p.y - 2, z: best[1] }); this.creekSrc.set(0.5, 0.3); }
+      if (best) { this.creekSrc.setPos({ x: best[0], y: extra.creekY ?? p.y - 2, z: best[1] }); this.creekSrc.set(0.18, 0.3); }
     }
     const muf = extra.muffle ?? 0;
     this.muffle.frequency.setTargetAtTime(20000 * Math.pow(1 - muf, 3) + 250, t, 0.08);
