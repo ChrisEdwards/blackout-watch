@@ -183,7 +183,15 @@ canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
 .grade { font-size: 120px; font-weight: 700; color: #fff; text-shadow: 0 0 40px var(--amber); line-height: 1; margin-bottom: 18px; }
 .endbtns { display: flex; gap: 14px; }
 #clickToPlay { z-index: 44; background: rgba(0,0,0,0.4); font-size: 22px; letter-spacing: 0.35em; }
-#fade { position: fixed; inset: 0; background: #000; pointer-events: none; opacity: 0; transition: opacity 1.2s; z-index: 60; }
+/* z-index sits below the title/menus (40+) so scene fades only blacken the world, never the UI */
+#fade { position: fixed; inset: 0; background: #000; pointer-events: none; opacity: 0; transition: opacity 1.2s; z-index: 35; }
 #map { z-index: 30; background: rgba(0,0,0,0.6); }
 #map canvas { border: 1px solid var(--line); box-shadow: 0 20px 80px rgba(0,0,0,0.6); }
 #map .cap { margin-top: 10px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.3em; color: var(--dim); }
+
+/* settings: label | control | value columns so every slider lines up */
+#settings .panel { min-width: 760px; max-height: 92vh; overflow-y: auto; }
+#settings .row { display: grid; grid-template-columns: minmax(0, 1fr) 240px 54px; align-items: center; gap: 24px; }
+#settings .row input[type=range], #settings .row select { width: 240px; box-sizing: border-box; margin: 0; }
+#settings .row input[type=checkbox] { justify-self: start; margin: 0; }
+#settings .row .btn { justify-self: start; }

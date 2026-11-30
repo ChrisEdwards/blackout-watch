@@ -60,20 +60,34 @@ vec3 ACES(vec3 x){
 }
 float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 vec2 h22(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); p3 += dot(p3, p3.yzx+33.33); return fract((p3.xx+p3.yz)*p3.zy); }
-// screen-space rain droplets: returns uv offset and droplet mask
+// screen-space rain droplets: returns uv offset and droplet mask.
+// Cells are taller than wide so a drop can sit, then slide DOWN (vUv.y grows upward, so y decreases) leaving a thin
+// beaded trail above it. Each cell re-rolls its drop every cycle: fade in, hold, accelerate down, fade out.
 vec3 drops(vec2 uv, float t, float scale){
   vec2 aspect = vec2(uRes.x / uRes.y, 1.0);
-  vec2 p = uv * aspect * scale;
-  vec2 id = floor(p); vec2 f = fract(p) - 0.5;
+  vec2 p = uv * aspect * scale * vec2(1.0, 0.4);
+  vec2 id = floor(p);
+  vec2 f = (fract(p) - 0.5) * vec2(1.0, 2.5);          // x in -0.5..0.5, y in -1.25..1.25 (same unit, so drops are round)
   vec2 n = h22(id);
-  float life = fract(t * (0.15 + n.x * 0.2) + n.y);
-  vec2 c = (n - 0.5) * 0.6;
-  // sliding streak
-  c.y += life * life * 0.6 - 0.3;
-  vec2 d = f - c; d.y *= 1.0 + smoothstep(0.0, 0.2, life) * 0.6;
-  float r = 0.09 + n.x * 0.12;
-  float m = smoothstep(r, r * 0.55, length(d)) * step(0.55, n.y) * (1.0 - life * life);
-  float trail = smoothstep(0.03, 0.0, abs(f.x - c.x)) * step(c.y, f.y) * smoothstep(0.5, 0.0, f.y - c.y) * step(0.55, n.y) * 0.35;
+  float cyc = t * (0.12 + n.x * 0.15) + n.y;
+  float life = fract(cyc), k = floor(cyc);
+  vec2 n2 = h22(id + k * 17.31 + 3.7);
+  vec2 n3 = h22(id * 1.7 + k * 5.1 + 11.0);
+  float has = step(0.5, n2.y);
+  float r = 0.07 + n2.x * 0.08;
+  float y0 = 0.5 + (n3.y - 0.5) * 0.4;
+  float travel = 0.5 + n2.x * 0.7;
+  float s = max(0.0, life - 0.35) / 0.65;
+  float slide = s * s * travel;
+  vec2 c = vec2((n3.x - 0.5) * 0.5, y0 - slide);          // drop moves down the screen
+  float fadeIn = smoothstep(0.0, 0.08, life), fadeOut = 1.0 - smoothstep(0.8, 1.0, life);
+  vec2 d = f - c; d.y /= 1.0 + 0.5 * smoothstep(0.0, 0.15, s);   // slightly teardrop-shaped while sliding
+  float m = smoothstep(r, r * 0.55, length(d)) * has * fadeIn * fadeOut;
+  // trail: only between the drop's current position and where it started, thin and fading toward the start
+  float ty = (f.y - c.y) / max(y0 - c.y, 1e-3);
+  float inTrail = step(c.y, f.y) * step(f.y, y0) * step(0.001, slide);
+  float w = r * 0.25 * (1.0 - ty * 0.7);
+  float trail = smoothstep(w, w * 0.3, abs(f.x - c.x)) * (1.0 - ty) * (0.6 + 0.4 * sin(f.y * 45.0)) * inTrail * has * fadeOut * 0.5;
   return vec3(d * m * 0.9, max(m, trail));
 }
 void main(){
