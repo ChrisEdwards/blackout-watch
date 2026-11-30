@@ -6,20 +6,38 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { patchMaterial } from '../render/shared.js';
 import { damp } from '../core/noise.js';
 
-let MATS = null, GEOS = null;
+let TEX = null, GEOS = null;
 
-function initShared(tex) {
-  const camo = tex.get('camo', 512), poly = tex.get('polymer', 512), gm = tex.get('gunmetal', 512), paint = tex.get('paintedMetal', 512);
-  const mk = (o, key) => patchMaterial(new THREE.MeshStandardMaterial(o), { key: 'sold' + key, wet: 1 });
-  MATS = {
-    uniform: mk({ map: camo.map, normalMap: camo.normalMap, roughness: 0.95, metalness: 0, color: 0xb0b0a0 }, 'uni'),
-    gear: mk({ map: poly.map, normalMap: poly.normalMap, roughness: 0.85, metalness: 0, color: 0x5a5a48 }, 'gear'),
-    helmet: mk({ map: paint.map, normalMap: paint.normalMap, roughness: 0.7, metalness: 0, color: 0x7a7a62 }, 'helm'),
-    dark: mk({ color: 0x141414, roughness: 0.9, metalness: 0 }, 'dark'),
+// Enemy-readability shading, appended after fog: a cool rim light that strengthens with distance, plus a warm
+// self-lit pulse (uFire) for a moment after the soldier shoots. uFire is per-soldier, so materials are per-soldier.
+const RIM_HOOK = fs => fs
+  .replace('uniform float uWetness;', 'uniform float uFire; uniform float uWetness;')
+  .replace('gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vFogWorld);', `gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vFogWorld);
+    {
+      float sd = length(vFogWorld - cameraPosition);
+      float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.5);
+      float k = 0.10 + 0.22 * smoothstep(12.0, 70.0, sd) + uFire * 0.9;
+      gl_FragColor.rgb += vec3(0.50, 0.60, 0.80) * rim * k;
+      gl_FragColor.rgb += diffuseColor.rgb * vec3(1.0, 0.78, 0.5) * uFire * 0.7;
+    }`);
+
+function makeMats(fireU) {
+  const { camo, poly, gm, paint } = TEX;
+  const mk = (o, key) => patchMaterial(new THREE.MeshStandardMaterial(o), { key: 'sold' + key + 'rim', wet: 1, fragHook: RIM_HOOK, uniforms: fireU });
+  return {
+    // lighter, warmer khaki palette than the forest so soldiers separate from the background
+    uniform: mk({ map: camo.map, normalMap: camo.normalMap, roughness: 0.95, metalness: 0, color: new THREE.Color(1.35, 1.28, 1.05) }, 'uni'),
+    gear: mk({ map: poly.map, normalMap: poly.normalMap, roughness: 0.85, metalness: 0, color: new THREE.Color(0.62, 0.6, 0.48) }, 'gear'),
+    helmet: mk({ map: paint.map, normalMap: paint.normalMap, roughness: 0.7, metalness: 0, color: new THREE.Color(0.95, 0.92, 0.75) }, 'helm'),
+    dark: mk({ color: 0x1c1c1c, roughness: 0.9, metalness: 0 }, 'dark'),
     skin: mk({ color: 0x8a6650, roughness: 0.6, metalness: 0 }, 'skin'),
     metal: mk({ map: gm.map, roughness: 0.4, metalness: 0.9, color: 0x666666 }, 'metal'),
     lens: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 1.2, 0.4) }),
   };
+}
+
+function initShared(tex) {
+  TEX = { camo: tex.get('camo', 512), poly: tex.get('polymer', 512), gm: tex.get('gunmetal', 512), paint: tex.get('paintedMetal', 512) };
   const cap = (r, len) => { const g = new THREE.CapsuleGeometry(r, len, 4, 8); g.translate(0, -len / 2 - r * 0.5, 0); return g; };
   const rb = (w, h, d, r = 0.02) => new RoundedBoxGeometry(w, h, d, 2, r);
   const at = (g, x, y, z, rx = 0, ry = 0, rz = 0) => { g.rotateX(rx); g.rotateY(ry); g.rotateZ(rz); g.translate(x, y, z); return g; };
@@ -52,9 +70,9 @@ function initShared(tex) {
   };
 }
 
-function boneMesh(parent, parts) {
+function boneMesh(parent, parts, mats) {
   for (const [mat, geo] of Object.entries(parts)) {
-    const m = new THREE.Mesh(geo, MATS[mat]);
+    const m = new THREE.Mesh(geo, mats[mat]);
     m.castShadow = true; m.receiveShadow = true;
     parent.add(m);
   }
@@ -62,21 +80,23 @@ function boneMesh(parent, parts) {
 
 export class SoldierModel {
   constructor(tex, opts = {}) {
-    if (!MATS) initShared(tex);
+    if (!GEOS) initShared(tex);
+    this.fireU = { uFire: { value: 0 } }; this.fire = 0;
+    const mats = this.mats = makeMats(this.fireU);
     const root = this.root = new THREE.Group();
     const B = this.b = {};
     const bone = (name, parent, x, y, z) => { const o = new THREE.Group(); o.position.set(x, y, z); parent.add(o); B[name] = o; return o; };
-    bone('hips', root, 0, 0.98, 0); boneMesh(B.hips, GEOS.pelvis);
-    bone('chest', B.hips, 0, 0.06, 0); boneMesh(B.chest, GEOS.chest);
-    bone('head', B.chest, 0, 0.55, 0); boneMesh(B.head, GEOS.head);
+    bone('hips', root, 0, 0.98, 0); boneMesh(B.hips, GEOS.pelvis, mats);
+    bone('chest', B.hips, 0, 0.06, 0); boneMesh(B.chest, GEOS.chest, mats);
+    bone('head', B.chest, 0, 0.55, 0); boneMesh(B.head, GEOS.head, mats);
     for (const s of ['L', 'R']) {
       const sx = s === 'L' ? -1 : 1;
-      bone('uArm' + s, B.chest, sx * 0.23, 0.46, 0); boneMesh(B['uArm' + s], GEOS.upperArm);
-      bone('fArm' + s, B['uArm' + s], 0, -0.3, 0); boneMesh(B['fArm' + s], GEOS.foreArm);
-      bone('thigh' + s, B.hips, sx * 0.1, -0.06, 0); boneMesh(B['thigh' + s], GEOS.thigh);
-      bone('shin' + s, B['thigh' + s], 0, -0.44, 0); boneMesh(B['shin' + s], GEOS.shin);
+      bone('uArm' + s, B.chest, sx * 0.23, 0.46, 0); boneMesh(B['uArm' + s], GEOS.upperArm, mats);
+      bone('fArm' + s, B['uArm' + s], 0, -0.3, 0); boneMesh(B['fArm' + s], GEOS.foreArm, mats);
+      bone('thigh' + s, B.hips, sx * 0.1, -0.06, 0); boneMesh(B['thigh' + s], GEOS.thigh, mats);
+      bone('shin' + s, B['thigh' + s], 0, -0.44, 0); boneMesh(B['shin' + s], GEOS.shin, mats);
     }
-    bone('rifle', B.chest, 0.12, 0.34, -0.3); boneMesh(B.rifle, GEOS.rifle);
+    bone('rifle', B.chest, 0.12, 0.34, -0.3); boneMesh(B.rifle, GEOS.rifle, mats);
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.012, -0.58); B.rifle.add(muzzle); B.muzzle = muzzle;
     if (opts.heavy) { B.chest.scale.set(1.12, 1.05, 1.15); }
     this.phase = Math.random() * 10;
@@ -89,6 +109,7 @@ export class SoldierModel {
   // pose update; speed m/s, run bool, crouch 0..1, aim 0..1, aimPitch radians
   animate(dt, { speed, crouch, aim, aimPitch, firing }) {
     const B = this.b;
+    this.fire = Math.max(0, this.fire - dt * 2.2); this.fireU.uFire.value = this.dead ? 0 : this.fire;
     if (this.dead) { this._animateDeath(dt); return; }
     this.speed = damp(this.speed, speed, 8, dt);
     this.crouch = damp(this.crouch, crouch, 7, dt);

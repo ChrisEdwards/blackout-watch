@@ -257,7 +257,7 @@ export class Game {
   _openSettings() {
     const s = this.settings;
     const rows = [
-      ['fov', 'Field of view', 70, 110, 1], ['sensitivity', 'Mouse sensitivity', 0.05, 6, 0.05], ['adsSensitivity', 'ADS sensitivity', 0.3, 1.5, 0.05],
+      ['fov', 'Field of view', 70, 110, 1], ['sensitivity', 'Mouse sensitivity', 0.05, 6, 0.05], ['adsSensitivity', 'ADS sensitivity', 0.3, 1.5, 0.05], ['aimAssist', 'Aim assist (slows view over enemies, forgiving hits)', 0, 1, 0.05],
       ['headBob', 'Head-bob / camera roll', 0, 1.5, 0.05], ['shake', 'Camera shake', 0, 1.5, 0.05], ['volume', 'Master volume', 0, 1, 0.01],
     ];
     const el = $('#settingsRows');
@@ -449,6 +449,7 @@ export class Game {
     const mapOpen = !$('#map').classList.contains('hidden');
     if (input.hit('KeyM')) this._toggleMap();
     const blocked = mapOpen;
+    P.assistNear = THREE.MathUtils.damp(P.assistNear, this.settings.aimAssist > 0 && !blocked ? this.ai.aimAssistAt(P.camera.position, P.forward, 200) : 0, 18, dt);
     if (!blocked) { P.look(mouse.dx, mouse.dy); this.weapons.feedMouse(mouse.dx, mouse.dy); }
     P.litByFlood = this._floodAt(P.pos) > 0.2;
     P.update(dt, input, blocked);

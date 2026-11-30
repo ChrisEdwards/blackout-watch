@@ -45,6 +45,7 @@ export class Player {
     this.adsZoom = 1;
     this.moveLock = 0;
     this.recoilPitch = 0; this.recoilYaw = 0;
+    this.assistNear = 0;
     this._v = new THREE.Vector3(); this._n = new THREE.Vector3();
   }
 
@@ -62,7 +63,8 @@ export class Player {
   look(dx, dy) {
     const s = this.ctx.settings;
     // base ~0.057 deg/count; ADS scaling blends in with the aim so it never snaps mid-transition
-    const sens = 0.0010 * s.sensitivity * lerp(1, s.adsSensitivity / this.adsZoom, this.ads);
+    // aim assist: slow the view (up to 60%) while the crosshair is over an enemy
+    const sens = 0.0010 * s.sensitivity * (1 - 0.6 * s.aimAssist * this.assistNear) * lerp(1, s.adsSensitivity / this.adsZoom, this.ads);
     this.yaw -= dx * sens;
     const dp = -dy * sens * (s.invertY ? -1 : 1);
     this.pitch = clamp(this.pitch + dp, -1.52, 1.52);

@@ -162,18 +162,38 @@ export class AIManager {
     }
   }
 
-  raycast(o, d, maxT, shooter) {
+  // Aim assist: 0..1 for how close the view ray passes to a visible enemy's body (1 = dead centre).
+  aimAssistAt(o, d, range) {
+    let best = 0;
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      _v.copy(e.chest).sub(o);
+      const t = _v.dot(d);
+      if (t < 2 || t > range) continue;
+      const perp = Math.sqrt(Math.max(0, _v.lengthSq() - t * t));
+      const rad = 0.45 + t * 0.01;
+      if (perp >= rad) continue;
+      const k = 1 - perp / rad;
+      if (k > best && !this.ctx.physics.segmentBlocked(o, e.chest.clone())) best = k;
+    }
+    return best;
+  }
+
+  // assist > 0 pads the player's hitboxes (a little extra at range) so near-misses on a body register
+  raycast(o, d, maxT, shooter, assist = 0) {
     let best = null;
     for (const e of this.enemies) {
       if (e.dead || e === shooter) continue;
       if (e.pos.distanceToSquared(o) > (maxT + 3) * (maxT + 3)) continue;
       // quick bounding sphere reject
       const c = _v.set(e.pos.x, e.pos.y + 1, e.pos.z);
-      if (raySphere(o, d, c, 1.3) < 0) continue;
+      const pad = assist ? 1 + 0.8 * assist : 1, extra = assist ? assist * 0.0025 * Math.sqrt(e.pos.distanceToSquared(o)) : 0;
+      if (raySphere(o, d, c, 1.3 + (assist ? 0.5 + extra : 0)) < 0) continue;
       e.model.root.updateMatrixWorld(true);
       e.model.hitboxes(e.hitboxes);
       for (const h of e.hitboxes) {
-        const t = h.type === 's' ? raySphere(o, d, h.c, h.r) : rayCapsule(o, d, h.a, h.b, h.r);
+        const rr = h.r * pad + extra;
+        const t = h.type === 's' ? raySphere(o, d, h.c, rr) : rayCapsule(o, d, h.a, h.b, rr);
         if (t >= 0 && t < maxT && (!best || t < best.t)) {
           const p = o.clone().addScaledVector(d, t);
           best = { t, point: p, normal: d.clone().negate(), enemy: e, zone: h.zone };
@@ -527,7 +547,7 @@ export class AIManager {
     }
     e.burstLeft--; e.shotIdx++;
     e.fireCD = e.burstLeft > 0 ? 60 / e.weapon.rpm * (1 + Math.random() * 0.3) : 0.55 + Math.random() * 0.9;
-    e.firingT = 0.08;
+    e.firingT = 0.08; e.model.fire = 1; // brief highlight so the shooter is easier to pick out
     // accuracy model
     const muzzle = e.model.b.muzzle.getWorldPosition(new THREE.Vector3());
     const aimPoint = vis

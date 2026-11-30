@@ -50,7 +50,7 @@ export class Ballistics {
     const ctx = this.ctx;
     const w = ctx.physics.raycast(o, d, maxT, { ignore: c => c.noBlock && !c.onHit });
     const limit = w ? w.t : maxT;
-    const e = ctx.ai ? ctx.ai.raycast(o, d, limit, shooter) : null;
+    const e = ctx.ai ? ctx.ai.raycast(o, d, limit, shooter, shooter === 'player' ? ctx.settings.aimAssist : 0) : null;
     let best = w;
     if (e && (!best || e.t < best.t)) best = { ...e, surface: 'flesh' };
     if (shooter !== 'player' && ctx.player.alive) {
