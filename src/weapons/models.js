@@ -207,11 +207,10 @@ export function buildWeaponModel(kind) {
     part(g, rbox(0.06, 0.085, 0.3, 0.008), M.metal, 0, 0.03, 0.03);
     const cover = new THREE.Group(); cover.position.set(0, 0.078, 0.16);
     part(cover, rbox(0.062, 0.025, 0.2, 0.006), M.metal, 0, 0, -0.1);
-    part(cover, rbox(0.012, 0.025, 0.012, 0.002), M.metal, 0, 0.022, -0.01);
     g.add(cover); g.userData.cover = cover;
     part(g, cylz(0.014, 0.42, 14), M.metal, 0, 0.04, -0.33);
     part(g, rbox(0.05, 0.04, 0.24, 0.006), M.polymer, 0, 0.0, -0.21);
-    part(g, rbox(0.012, 0.05, 0.012, 0.002), M.metal, 0, 0.075, -0.5);
+    part(g, rbox(0.004, 0.05, 0.005, 0.001), M.metal, 0, 0.08, -0.5);
     part(g, ext([[-0.06, 0.08], [0.06, 0.08], [0.08, 0.1], [-0.08, 0.1]], 0.012, 0.002), M.metal, 0, 0.0, -0.18);
     socket(g, 'muzzle', 0, 0.04, -0.58);
     part(g, cylz(0.016, 0.06, 10), M.metal, 0, 0.04, -0.55);
@@ -225,7 +224,7 @@ export function buildWeaponModel(kind) {
     part(g, ext([[0.05, -0.0], [0.09, -0.0], [0.12, -0.12], [0.085, -0.125], [0.06, -0.05]], 0.032, 0.004), M.polymer, 0, -0.01, 0);
     part(g, ext([[0.18, 0.06], [0.36, 0.05], [0.37, -0.08], [0.33, -0.08], [0.2, -0.03]], 0.05, 0.006), M.polymer, 0, 0.0, 0);
     socket(g, 'eject', 0.02, -0.02, 0.05);
-    part(g, rbox(0.004, 0.02, 0.012, 0.001), M.metal, 0, 0.1, 0.12);
+    for (const sx of [-1, 1]) part(g, rbox(0.004, 0.02, 0.01, 0.001), M.metal, sx * 0.008, 0.1, 0.12);
     g.userData.sight = new THREE.Vector3(0, 0.105, 0.17);
     hands(g, R(0.0, -0.07, 0.09, 0.3, 0, 0), R(-0.03, -0.015, -0.22, 0.4, 0.2, -0.6));
   } else if (kind === 'benelli') {
