@@ -70,6 +70,12 @@ function hands(g, rightAt, leftAt, opts = {}) {
   if (opts.noLeft) g.userData.leftHand.visible = false;
 }
 
+// a round / shell held in the support hand while loading (hidden unless reloading)
+function handItem(g, geo, mat) {
+  const m = part(g.userData.leftHand, geo, mat, 0.0, 0.03, -0.09);
+  m.visible = false; g.userData.handItem = m;
+}
+
 function socket(g, name, x, y, z) { const o = new THREE.Object3D(); o.position.set(x, y, z); g.add(o); g.userData[name] = o; return o; }
 
 function flashMesh(g, at) {
@@ -145,7 +151,9 @@ function ar15(g, opts) {
   part(g, rbox(0.006, 0.005, 0.06, 0.002), M.metal, 0, -0.058, 0.035);
   part(g, rbox(0.004, 0.022, 0.006, 0.001), M.metal, 0, -0.045, 0.035, 0.3);
   // charging handle, forward assist, ejection port
-  part(g, rbox(0.04, 0.008, 0.02, 0.002), M.metal, 0, 0.07, 0.115);
+  const charge = new THREE.Group(); charge.position.set(0, 0.07, 0.115);
+  part(charge, rbox(0.04, 0.008, 0.02, 0.002), M.metal, 0, 0, 0);
+  g.add(charge); g.userData.charge = charge;
   part(g, cylz(0.007, 0.03, 8), M.metal, 0.019, 0.06, 0.07, 0.4, 0, 0);
   part(g, rbox(0.002, 0.018, 0.05, 0.001), M.metal, 0.0175, 0.048, 0.0);
   socket(g, 'eject', 0.02, 0.05, 0.0);
@@ -203,6 +211,7 @@ export function buildWeaponModel(kind) {
     socket(g, 'eject', 0.02, 0.05, 0.0);
     lpvo(g, -0.12, 0.17, 0.1, true);
     hands(g, R(0.0, -0.06, 0.1, 0.35, 0, 0), R(-0.02, -0.01, -0.25, 0.3, 0.1, -0.5));
+    handItem(g, cylz(0.0045, 0.07, 8), M.brass);
   } else if (kind === 'm249') {
     part(g, rbox(0.06, 0.085, 0.3, 0.008), M.metal, 0, 0.03, 0.03);
     const cover = new THREE.Group(); cover.position.set(0, 0.078, 0.16);
@@ -243,6 +252,7 @@ export function buildWeaponModel(kind) {
     part(mag, cylz(0.0095, 0.06, 10), new THREE.MeshStandardMaterial({ color: 0x9a1a10, roughness: 0.5 }), 0, -0.02, 0.05);
     g.userData.sight = new THREE.Vector3(0, 0.087, 0.15);
     hands(g, R(0.0, -0.07, 0.09, 0.3, 0, 0), R(-0.005, -0.01, -0.22, 0.4, 0.1, -0.3));
+    handItem(g, cylz(0.0095, 0.06, 10), mag.children[0].material);
   } else {
     // pistols
     const frameMat = kind === 'pistolTan' ? M.fde : M.polymer;
@@ -259,10 +269,15 @@ export function buildWeaponModel(kind) {
     socket(g, 'eject', 0.016, 0.085, -0.04);
     const mag = new THREE.Group(); mag.position.set(0, -0.08, 0.055); g.add(mag); g.userData.mag = mag;
     part(mag, rbox(0.03, 0.012, 0.045, 0.003), frameMat, 0, 0, 0);
+    // mag body: hidden inside the grip when seated, visible while it drops / is inserted
+    part(mag, rbox(0.022, 0.11, 0.034, 0.003), M.metal, 0, 0.058, -0.016, -0.32, 0, 0);
     g.userData.sight = new THREE.Vector3(0, 0.097, 0.03);
     hands(g, R(0.0, -0.03, 0.05, 0.25, 0, 0), R(0.015, -0.04, 0.04, 0.3, -0.5, 0.6));
   }
   flashMesh(g, g.userData.muzzle);
+  // rest pose of every animated part, so reload animations can always return exactly to it
+  const ud = g.userData;
+  ud.rest = ['mag', 'leftHand', 'bolt', 'cover', 'charge'].filter(k => ud[k]).map(k => [ud[k], ud[k].position.clone(), ud[k].rotation.clone()]);
   g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; } });
   return g;
 }
