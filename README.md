@@ -1,3 +1,5 @@
+![Blackout Watch: first-person view of the Cascade valley at dusk, with the HUD, compass and an M4A1](docs/screenshot.jpg)
+
 # Blackout Watch — Mission 01: *Timberline Blackout*
 
 A grounded, semi-tactical first-person shooter set in a Pacific Northwest rainforest at dusk, built with three.js (r187).
