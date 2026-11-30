@@ -2,6 +2,8 @@
 
 # Blackout Watch — Mission 01: *Timberline Blackout*
 
+**[▶ Play in your browser](https://chrisedwards.github.io/blackout-watch/)** (desktop, keyboard and mouse)
+
 A grounded, semi-tactical first-person shooter set in a Pacific Northwest rainforest at dusk, built with three.js (r187).
 There are no external art or audio assets: every texture, mesh, tree, weapon, soldier and sound is generated in code at load time.
 
