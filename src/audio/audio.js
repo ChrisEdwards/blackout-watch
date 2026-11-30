@@ -107,6 +107,10 @@ function buildSounds() {
   S.shellLoad = norm(add(click(1200, 3, 0.015, 0.12), click(3000, 5, 0.006, 0.05), 0.03, 0.6));
   S.lmgCover = norm(add(metal([700, 1300, 2100], 0.06, 0.3), click(800, 2, 0.04, 0.2), 0.05, 0.7));
   S.dryFire = click(3500, 8, 0.003, 0.04);
+  // pouch / webbing rustle while fetching a fresh magazine
+  { const x = N(0.32); for (let k = 0; k < 3; k++) { const n = noiseBuf(0.16); bp(n, 900 + k * 700, 0.9); env(n, 0.02, 0.05); add(x, n, k * 0.06, 0.7 - k * 0.15); } add(x, click(1100, 3, 0.01, 0.05), 0.2, 0.5); S.rustle = norm(x, 0.6); }
+  // charging handle / slide drawn back: a rising metallic scrape
+  { const x = N(0.16); const n = noiseBuf(0.12); bp(n, 2600, 2.5); env(n, 0.03, 0.04); add(x, n, 0, 0.8); add(x, click(1800, 4, 0.006, 0.03), 0, 0.7); add(x, click(3600, 6, 0.004, 0.02), 0.1, 0.6); S.chargePull = norm(x, 0.7); }
   S.switchWpn = norm(add(noiseBuf(0.2).map((v, i) => v * Math.exp(-i / SR / 0.06) * 0.3), click(2000, 4, 0.01, 0.05), 0.1, 1));
   S.pin = metal([3800, 5200], 0.05, 0.2);
   { const x = noiseBuf(0.35); bp(x, 700, 0.7); env(x, 0.08, 0.08); S.throw = norm(x, 0.5); }

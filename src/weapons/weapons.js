@@ -3,22 +3,16 @@
 import * as THREE from 'three';
 import { WEAPONS, recoilKick } from '../rules/rules.js';
 import { buildWeaponModel, initWeaponMaterials } from './models.js';
+import { buildReloadScript, poseReload, poseDrop, ramp } from './reloadAnims.js';
 import { damp, clamp, lerp } from '../core/noise.js';
 
 const DEG = Math.PI / 180;
 const ease = t => t * t * (3 - 2 * t);
 const bump = (t, a, b) => (t <= a || t >= b ? 0 : Math.sin(((t - a) / (b - a)) * Math.PI));
-const ramp = (t, a, b) => ease(clamp((t - a) / (b - a), 0, 1));
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
-// piecewise eased keyframes: K = [[t, Vector3], ...] sorted by t
-function track(t, K, out) {
-  if (t <= K[0][0]) return out.copy(K[0][1]);
-  for (let i = 1; i < K.length; i++) {
-    if (t <= K[i][0]) return out.copy(K[i - 1][1]).lerp(K[i][1], ease((t - K[i - 1][0]) / Math.max(1e-6, K[i][0] - K[i - 1][0])));
-  }
-  return out.copy(K[K.length - 1][1]);
-}
-const _hp = new THREE.Vector3(), _hr = new THREE.Vector3(), _mo = new THREE.Vector3();
+const _ro = { pos: new THREE.Vector3(), rot: new THREE.Vector3(), kp: new THREE.Vector3(), kr: new THREE.Vector3() };
+const _wm = new THREE.Vector3(), _wc = new THREE.Vector3(), _rc = new THREE.Vector3(), _an = new THREE.Vector3(), _iq = new THREE.Quaternion();
+const _Z = new THREE.Vector3(0, 0, 1);
+const ELBOW_L = new THREE.Vector3(-0.02, -0.5, -0.26), ELBOW_R = new THREE.Vector3(0.27, -0.5, -0.12);
 
 export class WeaponSystem {
   constructor(ctx, player, cls, primaryId) {
@@ -61,6 +55,7 @@ export class WeaponSystem {
     this.throwCD = 0;
     this.time = 0;
     this.shotsFired = 0; this.shotsHit = 0;
+    this._rLast = { model: null, w: 0, t: 0, pos: new THREE.Vector3(), rot: new THREE.Vector3(), hp: new THREE.Vector3(), hq: new THREE.Quaternion() };
     this.spreadBloom = 0;
     ctx.events.on('playerHitEnemy', () => { this.shotsHit++; });
   }
@@ -89,6 +84,7 @@ export class WeaponSystem {
     else if (this.state === 'switchOut' && this.stateT >= this.stateDur) {
       w.model.visible = false;
       this.cur = this.nextIdx; this.w.model.visible = true;
+      this._rLast.w = 0; this._rLast.magOut = false; // a reload cancelled by switching is fully abandoned
       this._setState('switchIn', 0.32);
     } else if (this.state !== 'idle' && this.state !== 'reload' && this.stateT >= this.stateDur) {
       if (this.state === 'bolt') { this.w.chambered = true; }
@@ -156,7 +152,7 @@ export class WeaponSystem {
     w.reloadEmpty = w.mag === 0;
     const d = w.def.perShell ? w.def.reload : (w.reloadEmpty ? w.def.reloadEmpty : w.def.reload);
     this._setState('reload', d);
-    w.reloadCue = 0; w.reloadChain = false;
+    w.reloadCue = 0; w.reloadChain = false; w.reloadSt = {};
     w.reloadScript = this._reloadScript(w);
   }
 
@@ -164,8 +160,9 @@ export class WeaponSystem {
     const w = this.w, def = w.def, t = this.stateT / this.stateDur, au = this.ctx.audio;
     // sound cues at the animation's phase points, each fired once per reload (or per shell)
     const S = w.reloadScript || (w.reloadScript = this._reloadScript(w));
-    while (w.reloadCue < S.cues.length && t >= S.cues[w.reloadCue][0]) {
-      const [, name, o] = S.cues[w.reloadCue++];
+    const cues = w.reloadChain && S.cuesChain ? S.cuesChain : S.cues;
+    while (w.reloadCue < cues.length && t >= cues[w.reloadCue][0]) {
+      const [, name, o] = cues[w.reloadCue++];
       au.play(name, { volume: 0.75, ...o });
     }
     if (def.perShell) {
@@ -191,119 +188,13 @@ export class WeaponSystem {
     document.getElementById('ammo')?.animate?.([{ color: '#fff', textShadow: '0 0 12px rgba(255,220,140,0.9)', transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 450, easing: 'ease-out' });
   }
 
-  // Reload choreography per weapon model: sound cues + a pose function driven by normalized t.
-  // Positions are in weapon-local space (-z muzzle, +y up, +z toward the player).
+  // Reload choreography (see reloadAnims.js), cached per model / empty-ness / rounds needed
   _reloadScript(w) {
-    const def = w.def, ud = w.model.userData, kind = ud.kind, E = !!w.reloadEmpty;
-    const rest = o => ud.rest.find(e => e[0] === o);
-    const [, H0, HR0e] = rest(ud.leftHand), HR0 = V(HR0e.x, HR0e.y, HR0e.z);
-    const M0 = ud.mag ? rest(ud.mag)[1] : V(0, 0, 0);
+    const def = w.def, ud = w.model.userData, E = !!w.reloadEmpty;
     const need = Math.max(1, Math.min(def.mag - w.mag, w.reserve, 5));
-    const key = kind + (E ? 'E' : '') + need;
+    const key = (E ? 'E' : 'T') + (ud.kind === 'm24' ? need : '');
     ud.scripts ??= {};
-    if (ud.scripts[key]) return ud.scripts[key];
-    let S;
-    // shared magazine choreography: hand to mag -> mag drops -> hand fetches new mag -> insert + seat
-    const magSwap = o => {
-      const HM = o.HM, pouch = HM.clone().add(o.pouch), below = HM.clone().addScaledVector(o.dir, o.insert);
-      const hand = [[0, H0], [o.grab, HM], [o.drop, HM], [o.gone, pouch], [o.fetch, pouch], [o.align, below], [o.seat, HM.clone().addScaledVector(o.dir, -0.006)], [o.seat + 0.04, HM]];
-      const handRot = [[0, HR0], [o.grab, o.HMR], [o.drop, o.HMR], [o.gone, o.HMR.clone().add(V(0.4, 0, 0))], [o.fetch, o.HMR.clone().add(V(0.4, 0, 0))], [o.align, o.HMR], [o.seat + 0.04, o.HMR]];
-      const mag = (t, m) => {
-        if (t >= o.drop && t < o.fetch) { // released: falls away with gravity, hidden once off-screen
-          const s = clamp((t - o.drop) / (o.gone - o.drop), 0, 1);
-          m.position.addScaledVector(o.dir, 0.5 * s * s); m.position.x += o.fall.x * s; m.position.z += o.fall.z * s;
-          m.rotation.x += o.spin.x * s; m.rotation.z += o.spin.z * s;
-          m.visible = s < 1;
-        } else if (t >= o.fetch && t < o.seat + 0.04) { // new mag rides in the hand, angled, then straightens as it seats
-          m.position.add(_mo.copy(_hp).sub(HM));
-          m.rotation.x += o.tiltIn * (1 - ramp(t, o.fetch, o.align));
-        }
-      };
-      return { hand, handRot, mag };
-    };
-    if (kind === 'mk18' || kind === 'm4') {
-      const HM = V(M0.x - 0.032, M0.y - 0.075, M0.z - 0.005), HMR = V(0.25, 0.15, -0.15);
-      const sw = magSwap({ HM, HMR, dir: V(0, -1, 0), pouch: V(-0.06, -0.34, 0.1), insert: 0.08, fall: V(0, 0, 0.05), spin: V(0.7, 0, 0.3), tiltIn: 0.4, grab: 0.15, drop: 0.21, gone: 0.39, fetch: 0.44, align: 0.56, seat: 0.63 });
-      const CH = V(-0.03, 0.06, 0.115), CHR = V(1.25, -0.5, 0.2);
-      if (E) { sw.hand.push([0.76, CH], [0.81, CH.clone().add(V(0, 0, 0.075))], [0.835, CH.clone().add(V(0, 0, 0.075))], [0.95, H0]); sw.handRot.push([0.76, CHR], [0.835, CHR], [0.95, HR0]); }
-      else { sw.hand.push([0.84, H0]); sw.handRot.push([0.84, HR0]); }
-      const chg = [[0.76, V(0, 0, 0)], [0.81, V(0, 0, 0.075)], [0.835, V(0, 0, 0.075)], [0.85, V(0, 0, 0)]];
-      S = {
-        cues: [[0.21, 'magOut'], [0.625, 'magIn', { volume: 0.9 }], ...(E ? [[0.8, 'dryFire', { volume: 0.5, rate: 0.6 }], [0.84, 'boltRelease', { volume: 0.85 }]] : [])],
-        gun: { pos: V(-0.1, 0.09, -0.06), rot: V(0.05, 0.2, -0.4), out: E ? 0.86 : 0.78, seat: 0.63 },
-        anim: (t, u) => { track(t, sw.hand, _hp); track(t, sw.handRot, _hr); sw.mag(t, u.mag); if (E && u.charge) u.charge.position.add(track(t, chg, _mo)); },
-      };
-    } else if (kind === 'm249') {
-      const C = rest(ud.cover)[1], OPEN = 0.95;
-      const CTc = V(-0.02, C.y + 0.02, C.z - 0.19), CTo = V(-0.02, C.y + 0.2 * Math.sin(OPEN) + 0.02, C.z - 0.2 * Math.cos(OPEN));
-      const HM = V(M0.x - 0.05, M0.y - 0.035, M0.z), HMR = V(0.2, 0.2, -0.4);
-      const sw = magSwap({ HM, HMR, dir: V(0, -1, 0), pouch: V(-0.06, -0.32, 0.1), insert: 0.09, fall: V(-0.05, 0, 0.04), spin: V(0.3, 0, 0.6), tiltIn: 0.3, grab: 0.26, drop: 0.31, gone: 0.46, fetch: 0.5, align: 0.62, seat: 0.67 });
-      // hand opens the feed cover first, then the box swap, then lays the belt and slams the cover
-      const CR = V(-0.3, -0.6, -0.8);
-      sw.hand.splice(1, 0, [0.08, CTc], [0.18, CTo]); sw.handRot.splice(1, 0, [0.08, CR], [0.18, CR]);
-      const tray = V(-0.01, C.y + 0.03, C.z - 0.12);
-      sw.hand.push([0.76, tray], [0.79, tray.clone().add(V(0.0, 0, -0.04))], [0.83, CTo], [0.88, CTc], [0.97, H0]);
-      sw.handRot.push([0.76, CR], [0.88, CR], [0.97, HR0]);
-      const cov = [[0.08, V(0, 0, 0)], [0.18, V(OPEN, 0, 0)], [0.83, V(OPEN, 0, 0)], [0.88, V(0, 0, 0)]];
-      S = {
-        cues: [[0.1, 'lmgCover', { volume: 0.6 }], [0.31, 'magOut'], [0.665, 'magIn', { volume: 0.9 }], [0.875, 'lmgCover', { volume: 0.85 }]],
-        gun: { pos: V(-0.08, 0.13, -0.05), rot: V(0.05, 0.25, -0.45), out: 0.86, seat: 0.67 },
-        anim: (t, u) => { track(t, sw.hand, _hp); track(t, sw.handRot, _hr); sw.mag(t, u.mag); u.cover.rotation.x += track(t, cov, _mo).x; if (t > 0.88) u.cover.rotation.x -= 0.12 * bump(t, 0.88, 0.94); },
-      };
-    } else if (kind === 'm24') {
-      // internal magazine: open bolt, thumb rounds in one at a time through the port, close bolt
-      const P = V(-0.045, 0.1, 0.035), Pin = V(-0.015, 0.072, 0.035), PR = V(1.1, -0.5, 0.1);
-      const hand = [[0, H0], [0.2, V(-0.08, -0.3, 0.05)], [0.24, P]], handRot = [[0, HR0], [0.2, PR], [0.24, PR]];
-      const cues = [[0.05, 'boltRelease', { volume: 0.6, rate: 0.8 }]];
-      const win = (0.8 - 0.26) / need, pushes = [];
-      for (let i = 0; i < need; i++) {
-        const ts = 0.26 + i * win;
-        hand.push([ts + win * 0.5, Pin], [ts + win, P]); pushes.push(ts + win * 0.5);
-        cues.push([ts + win * 0.5, 'shellLoad', { volume: 0.55, rate: 1.35 }]);
-      }
-      hand.push([0.92, H0]); handRot.push([0.8, PR], [0.92, HR0]);
-      cues.push([0.88, 'boltRelease', { volume: 0.8 }]);
-      S = {
-        cues,
-        gun: { pos: V(-0.1, 0.1, -0.04), rot: V(0.08, 0.25, -0.4), out: 0.85, seat: -1 },
-        anim: (t, u) => {
-          track(t, hand, _hp); track(t, handRot, _hr);
-          const open = ramp(t, 0.03, 0.09) * (1 - ramp(t, 0.89, 0.93)), back = ramp(t, 0.09, 0.15) * (1 - ramp(t, 0.84, 0.89));
-          u.bolt.rotation.z += 1.2 * open; u.bolt.position.z += 0.07 * back;
-          u.handItem.visible = t > 0.22 && t < 0.8 && !pushes.some(p => t > p - win * 0.06 && t < p + win * 0.3);
-        },
-      };
-    } else if (def.perShell) {
-      // shotgun: per-shell cycle (this script runs once per shell); the gun stays rolled between shells
-      const PB = V(-0.02, -0.22, 0.12), Pin = V(-0.01, -0.06, 0.03), Pl = V(-0.012, -0.085, 0.085), PR = V(-0.5, 0.1, 0.4);
-      const first = [[0, H0], [0.4, Pl], [0.62, Pin], [1, PB]], chain = [[0, PB], [0.4, Pl], [0.62, Pin], [1, PB]];
-      const rot0 = [[0, HR0], [0.4, PR], [1, PR]], rotC = [[0, PR], [1, PR]];
-      S = {
-        cues: [[0.6, 'shellLoad', { volume: 0.7 }]],
-        gun: { pos: V(-0.08, 0.13, -0.04), rot: V(0.2, 0.25, -0.6), shotgun: true, seat: 0.62 },
-        anim: (t, u, chained) => {
-          track(t, chained ? chain : first, _hp); track(t, chained ? rotC : rot0, _hr);
-          u.handItem.visible = t < 0.6;
-        },
-        PB, PR,
-      };
-    } else {
-      // pistols: support hand leaves the grip, mag drops out of the grip, new mag pushed in, slide released if empty
-      const D = V(0, -0.95, 0.31).normalize();
-      const HM = V(M0.x - 0.004, M0.y - 0.04, M0.z + 0.015), HMR = V(-0.2, -0.3, 0.3);
-      const sw = magSwap({ HM, HMR, dir: D, pouch: V(-0.08, -0.26, 0.08), insert: 0.08, fall: V(0, 0, 0.02), spin: V(-0.3, 0, 0.3), tiltIn: -0.25, grab: 0.1, drop: 0.14, gone: 0.34, fetch: 0.42, align: 0.55, seat: 0.62 });
-      sw.hand[1][1] = H0.clone().add(V(-0.07, -0.05, 0.03)); // hand moves off the grip (mag button press)
-      const SL = V(-0.01, 0.1, -0.01), SLR = V(1.0, -0.5, 0.1);
-      if (E) { sw.hand.push([0.73, SL], [0.79, SL.clone().add(V(0, 0, 0.045))], [0.81, SL.clone().add(V(0, 0, 0.045))], [0.93, H0]); sw.handRot.push([0.73, SLR], [0.81, SLR], [0.93, HR0]); }
-      else { sw.hand.push([0.8, H0]); sw.handRot.push([0.8, HR0]); }
-      const sl = [[0, V(0, 0, 0.03)], [0.73, V(0, 0, 0.03)], [0.79, V(0, 0, 0.05)], [0.81, V(0, 0, 0.05)], [0.825, V(0, 0, 0)]];
-      S = {
-        cues: [[0.14, 'magOut', { volume: 0.6, rate: 1.15 }], [0.615, 'magIn', { volume: 0.8, rate: 1.15 }], ...(E ? [[0.815, 'boltRelease', { volume: 0.8, rate: 1.1 }]] : [])],
-        gun: { pos: V(-0.12, 0.17, -0.04), rot: V(0.45, 0.25, -0.5), out: E ? 0.84 : 0.74, seat: 0.62 },
-        anim: (t, u) => { track(t, sw.hand, _hp); track(t, sw.handRot, _hr); sw.mag(t, u.mag); if (E) u.bolt.position.add(track(t, sl, _mo)); },
-      };
-    }
-    return (ud.scripts[key] = S);
+    return (ud.scripts[key] ??= buildReloadScript(w.model, def, E, need));
   }
 
   _fire() {
@@ -438,6 +329,37 @@ export class WeaponSystem {
     this.lowered = damp(this.lowered, P.healing > 0 || this.state === 'throw' ? 1 : 0, 10, dt);
     const sp = this.sprintPose;
     pos.x += -0.06 * sp; pos.y += -0.05 * sp; rx += -0.35 * sp; ry += 0.75 * sp; rz += 0.25 * sp;
+    // state animations
+    const t = this.stateDur > 0 ? clamp(this.stateT / this.stateDur, 0, 1) : 0;
+    // every frame: animated parts start from their exact rest pose (so an interrupted reload never leaves them offset)
+    for (const [o, p, q] of ud.rest) { o.position.copy(p); o.quaternion.copy(q); }
+    for (const k of ['round', 'shell', 'magDrop']) if (ud[k]) ud[k].visible = false;
+    if (ud.mag) ud.mag.visible = true;
+    if (ud.belt) ud.belt.visible = true;
+    // reload: the gun is presented in camera space (blended over the base pose) while the support
+    // hand works; an interrupted reload (shotgun fired mid-load, weapon switch) fades out instead of popping
+    const S = w.reloadScript, R = this._rLast;
+    let g = 0;
+    if (this.state === 'reload' && S) {
+      g = poseReload(S, t, ud, w.reloadChain, _ro) * (1 - a); // shotgun can ADS mid-load
+      R.model = model; R.w = g; R.t = 0; R.pos.copy(_ro.pos); R.rot.copy(_ro.rot);
+      R.hp.copy(ud.leftHand.position); R.hq.copy(ud.leftHand.quaternion);
+      // remember whether the magazine was out of the gun, so a cancelled reload doesn't snap it back in view
+      R.magOut = !!ud.mag && (!ud.mag.visible || ud.mag.position.distanceToSquared(ud.rest.find(e => e[0] === ud.mag)[1]) > 1e-6);
+    } else if (R.model === model && R.w > 0) {
+      if (R.magOut) ud.mag.visible = false;
+      R.t += dt;
+      const f = 1 - ramp(R.t, 0, def.perShell ? 0.34 : 0.26);
+      g = R.w * f;
+      ud.leftHand.position.lerp(R.hp, f); ud.leftHand.quaternion.slerp(R.hq, f);
+      _ro.pos.copy(R.pos); _ro.rot.copy(R.rot); _ro.kp.set(0, 0, 0); _ro.kr.set(0, 0, 0);
+      if (f <= 0) { R.w = 0; R.magOut = false; }
+    }
+    if (g > 0 || this.state === 'reload') {
+      pos.lerp(_ro.pos, g);
+      rx = lerp(rx, _ro.rot.x, g); ry = lerp(ry, _ro.rot.y, g); rz = lerp(rz, _ro.rot.z, g);
+      if (this.state === 'reload') { pos.add(_ro.kp); rx += _ro.kr.x; ry += _ro.kr.y; rz += _ro.kr.z; }
+    }
     // movement bob
     const bob = P.bobAmt * (1 - a * 0.8);
     pos.x += Math.cos(P.bobPhase) * 0.008 * bob * (1 + sp);
@@ -449,30 +371,6 @@ export class WeaponSystem {
     rz += (Math.random() - 0.5) * this.kickRot * 0.003;
     // tilt with strafe
     rz += P.roll * 1.5 * (1 - a);
-    // state animations
-    const t = this.stateDur > 0 ? clamp(this.stateT / this.stateDur, 0, 1) : 0;
-    // every frame: animated parts start from their exact rest pose (so an interrupted reload never leaves them offset)
-    for (const [o, p, r] of ud.rest) { o.position.copy(p); o.rotation.copy(r); }
-    if (ud.mag) ud.mag.visible = true;
-    if (ud.handItem) ud.handItem.visible = false;
-    const S = w.reloadScript;
-    const shotgunOut = this.state === 'bolt' && def.perShell && S?.PB;
-    if ((this.state === 'reload' && S) || shotgunOut) {
-      const L = ud.leftHand, G = S.gun;
-      let g;
-      if (shotgunOut) { // after the last shell: hand returns from the loading port, gun rolls back
-        g = 1 - ramp(t, 0, 1);
-        _hp.copy(S.PB).lerp(L.position, ramp(t, 0, 1)); _hr.copy(S.PR).lerp(_mo.set(L.rotation.x, L.rotation.y, L.rotation.z), ramp(t, 0, 1));
-      } else {
-        S.anim(t, ud, w.reloadChain);
-        g = G.shotgun ? (w.reloadChain ? 1 : ramp(t, 0, 0.3)) : ramp(t, 0, 0.14) * (1 - ramp(t, G.out, 1));
-      }
-      L.position.copy(_hp); L.rotation.set(_hr.x, _hr.y, _hr.z);
-      g *= 1 - a; // shotgun can ADS mid-load
-      pos.x += G.pos.x * g; pos.y += G.pos.y * g; pos.z += G.pos.z * g;
-      rx += G.rot.x * g; ry += G.rot.y * g; rz += G.rot.z * g;
-      if (G.seat > 0 && this.state === 'reload') { const k = bump(t, G.seat - 0.01, G.seat + 0.06); pos.y += 0.014 * k; rx += 0.06 * k; }
-    }
     if (this.state === 'bolt' && ud.bolt && def.kind === 'sniper') {
       const b = bump(t, 0.15, 0.85);
       ud.bolt.rotation.z = (ud.boltR0 ??= 0) + 1.2 * Math.min(1, b * 2);
@@ -491,6 +389,8 @@ export class WeaponSystem {
     model.position.copy(pos);
     model.rotation.set(rx, ry, rz);
     model.visible = !this.scoped;
+    if (this.state === 'reload' && S) poseDrop(S, t, ud, model, w.reloadSt || (w.reloadSt = {}), P.camera);
+    this._aimArms(model, hip);
     // reticle only meaningful while aiming
     if (ud.reticle) ud.reticle.forEach(r => { r.visible = this.ads > 0.6; });
     // muzzle flash
@@ -501,6 +401,29 @@ export class WeaponSystem {
     }
     this.flashLight.intensity = Math.max(0, this.flashLight.intensity - dt * 80);
     this.flashLight.position.copy(ud.muzzle.getWorldPosition(new THREE.Vector3()));
+  }
+
+  // Forearms run from the wrist toward an elbow anchor held in camera space (below the view, left
+  // elbow left of centre, right elbow right). The anchor follows the gun's translation (hip / ADS)
+  // and part of the wrist's travel, so arms always leave through the bottom of the screen however the
+  // gun rolls or the hand moves.
+  _aimArms(model, hip) {
+    const ud = model.userData;
+    ud.arms ??= [[ud.rightHand, ELBOW_R], [ud.leftHand, ELBOW_L]].map(([h, A0]) => {
+      const [, rp, rq] = ud.rest.find(e => e[0] === h);
+      return { h, A0, wr: h.userData.wrist.clone().applyQuaternion(rq).add(rp) };
+    });
+    model.updateMatrix();
+    _iq.copy(model.quaternion).invert();
+    for (const A of ud.arms) {
+      const h = A.h, arm = h.userData.arm;
+      _wm.copy(h.userData.wrist).applyQuaternion(h.quaternion).add(h.position);
+      _wc.copy(_wm).applyMatrix4(model.matrix);
+      _rc.copy(A.wr).applyMatrix4(model.matrix).sub(_wc).multiplyScalar(-0.3); // 30% of the wrist's travel
+      _an.copy(A.A0).add(model.position).sub(hip).add(_rc).sub(_wc).applyQuaternion(_iq).normalize();
+      arm.position.copy(_wm);
+      arm.quaternion.setFromUnitVectors(_Z, _an);
+    }
   }
 
   feedMouse(dx, dy) { const m = this._lastMouse || (this._lastMouse = { dx: 0, dy: 0 }); m.dx += dx; m.dy += dy; }

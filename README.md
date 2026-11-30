@@ -25,4 +25,6 @@ npm run build    # production bundle in dist/
 `src/rules` holds rendering-free match data: weapons, classes, damage, timings. It is shared with the future Control / Sabotage modes, and the map's multiplayer metadata lives in `src/world/layout.js`.
 The other folders are `world/` (terrain, forest, structures, weather, physics), `render/` (texture generation, sky, post-processing, shared shader patches), `player/`, `weapons/`, `ai/`, `mission/`, `ui/`, `audio/` and `fx/`.
 
+Reload choreography lives in `src/weapons/reloadAnims.js`. With `npm run dev`, `/dev/reload-lab.html` renders the viewmodel on its own so you can scrub, play or contact-sheet each reload. In its console, `lab.check()` sweeps every weapon for one-frame pops and parts left out of place. The lab is not part of the production build.
+
 Graphics quality (Low / Medium / High / Ultra), FOV, sensitivity, head-bob and shake intensity are under **Settings**.

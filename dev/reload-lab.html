@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reload Lab</title>
+  <style>
+    html, body { margin: 0; background: #1b1f24; color: #cfd6de; font: 12px ui-monospace, Menlo, monospace; overflow: hidden; }
+    canvas { display: block; }
+    #ui { position: fixed; top: 8px; left: 8px; background: rgba(0,0,0,0.55); padding: 8px 10px; border-radius: 6px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; max-width: calc(100vw - 40px); }
+    #ui select, #ui button, #ui input { font: inherit; }
+    #ui input[type=range] { width: 360px; }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <select id="wpn"></select>
+    <label><input type="checkbox" id="empty" /> empty</label>
+    <label>need <input type="number" id="need" min="1" max="7" value="3" style="width:40px" /></label>
+    <select id="view"><option value="fp">first-person</option><option value="side">side</option><option value="sheet">contact sheet</option><option value="sheetside">contact sheet (side)</option></select>
+    <button id="play">play</button>
+    <input type="range" id="t" min="0" max="1" step="0.001" value="0" />
+    <span id="tl">t=0.000</span>
+  </div>
+  <script type="module" src="./reload-lab.js"></script>
+</body>
+</html>
