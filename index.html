@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Blackout Watch — Timberline Blackout</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="hud" class="layer hidden"></div>
+
+  <div id="loading" class="screen">
+    <div class="logo">BLACKOUT WATCH</div>
+    <div class="sub">MISSION 01 · TIMBERLINE BLACKOUT</div>
+    <div class="bar"><i id="loadBar"></i></div>
+    <div class="step" id="loadStep">Initializing</div>
+    <div class="tip" id="loadTip"></div>
+  </div>
+
+  <div id="title" class="screen hidden">
+    <div class="logo">BLACKOUT<br /><span>WATCH</span></div>
+    <div class="deliv">DELIVERABLE 01 · CASCADE MOUNTAINS · DUSK</div>
+    <div class="mission">MISSION 01 — TIMBERLINE BLACKOUT</div>
+    <div class="menu">
+      <button class="btn primary" data-act="deploy">Deploy</button>
+      <button class="btn" data-act="settings">Settings</button>
+      <button class="btn" data-act="controls">Controls</button>
+    </div>
+    <div class="footer">CLICK DEPLOY TO CHOOSE YOUR LOADOUT · HEADPHONES RECOMMENDED</div>
+  </div>
+
+  <div id="classSelect" class="screen hidden">
+    <h1>SELECT ARCHETYPE</h1>
+    <h2>LOADOUT</h2>
+    <div class="cards" id="cards"></div>
+    <div class="actions">
+      <button class="btn small" data-act="back">Back</button>
+      <button class="btn primary" data-act="go">Deploy ▸</button>
+    </div>
+  </div>
+
+  <div id="settings" class="screen overlay-dim hidden">
+    <div class="panel">
+      <h2>SETTINGS</h2>
+      <h3>GAMEPLAY · ACCESSIBILITY · GRAPHICS</h3>
+      <div id="settingsRows"></div>
+      <div class="row" style="margin-top:22px"><span></span><button class="btn small" data-act="close">Done</button></div>
+    </div>
+  </div>
+
+  <div id="controls" class="screen overlay-dim hidden">
+    <div class="panel">
+      <h2>CONTROLS</h2>
+      <h3>KEYBOARD & MOUSE</h3>
+      <div class="keys">
+        <b>W A S D</b><span>Move</span>
+        <b>MOUSE</b><span>Look · LMB fire · RMB aim down sights</span>
+        <b>WHEEL</b><span>Switch weapon · adjust variable optic zoom while aiming</span>
+        <b>SHIFT</b><span>Tactical sprint · hold breath while scoped</span>
+        <b>C / CTRL</b><span>Crouch · while sprinting: combat slide</span>
+        <b>SPACE</b><span>Jump</span>
+        <b>R</b><span>Reload</span>
+        <b>B</b><span>Fire mode</span>
+        <b>1 / 2</b><span>Primary / sidearm</span>
+        <b>G</b><span>Throw grenade (frag / smoke)</span>
+        <b>Q</b><span>Class gadget (pulse dart / claymore)</span>
+        <b>X</b><span>Deploy ammo crate (Support)</span>
+        <b>H</b><span>Apply med-pouch (3s, +40 HP)</span>
+        <b>F (hold)</b><span>Interact · plant · loot crates</span>
+        <b>M</b><span>Tactical map</span>
+        <b>ESC</b><span>Pause</span>
+      </div>
+      <div class="row" style="margin-top:22px"><span></span><button class="btn small" data-act="close">Done</button></div>
+    </div>
+  </div>
+
+  <div id="pause" class="screen overlay-dim hidden">
+    <div class="panel" style="min-width:420px">
+      <h2>PAUSED</h2>
+      <h3>MISSION 01 · TIMBERLINE BLACKOUT</h3>
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <button class="btn" data-act="resume">Resume</button>
+        <button class="btn" data-act="settings">Settings</button>
+        <button class="btn" data-act="controls">Controls</button>
+        <button class="btn" data-act="checkpoint">Restart from checkpoint</button>
+        <button class="btn" data-act="restart">Restart mission</button>
+        <button class="btn" data-act="quit">Quit to title</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="death" class="screen hidden">
+    <div class="big">K.I.A.</div>
+    <div class="endsub" id="deathSub">WRAITH-ONE IS DOWN</div>
+    <div class="endbtns">
+      <button class="btn" data-act="checkpoint">Retry from checkpoint</button>
+      <button class="btn" data-act="restart">Restart mission</button>
+      <button class="btn" data-act="quit">Quit to title</button>
+    </div>
+  </div>
+
+  <div id="debrief" class="screen hidden">
+    <div class="big">MISSION COMPLETE</div>
+    <div class="endsub">TIMBERLINE BLACKOUT · RELAY NEUTRALIZED · WRAITH-ONE EXFILTRATED</div>
+    <div class="grade" id="grade">A</div>
+    <div class="stats" id="stats"></div>
+    <div class="endbtns">
+      <button class="btn" data-act="restart">Play again</button>
+      <button class="btn" data-act="quit">Quit to title</button>
+    </div>
+  </div>
+
+  <div id="clickToPlay" class="screen hidden">CLICK TO ENGAGE</div>
+  <div id="map" class="screen hidden"><canvas id="mapCanvas" width="640" height="640"></canvas><div class="cap">TACTICAL MAP · TIMBERLINE VALLEY · 400M × 400M · M TO CLOSE</div></div>
+  <div id="fade"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

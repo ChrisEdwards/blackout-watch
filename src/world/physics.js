@@ -1,0 +1,285 @@
+// Lightweight analytic collision world: heightfield terrain + vertical cylinders (trunks),
+// spheres (boulders), yaw-rotated boxes (structures). Spatial hash for rays and movement.
+import * as THREE from 'three';
+
+const CELL = 8;
+const HALF = 248;
+const GN = Math.ceil((HALF * 2) / CELL);
+
+export const CYL = 0, SPH = 1, BOX = 2;
+
+export class PhysicsWorld {
+  constructor(terrain) {
+    this.terrain = terrain;
+    this.colliders = [];
+    this.cells = Array.from({ length: GN * GN }, () => []);
+    this.stamp = 1;
+    this._n = new THREE.Vector3();
+  }
+
+  _cellRange(minX, minZ, maxX, maxZ, fn) {
+    const i0 = Math.max(0, Math.floor((minX + HALF) / CELL)), i1 = Math.min(GN - 1, Math.floor((maxX + HALF) / CELL));
+    const j0 = Math.max(0, Math.floor((minZ + HALF) / CELL)), j1 = Math.min(GN - 1, Math.floor((maxZ + HALF) / CELL));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn(this.cells[j * GN + i]);
+  }
+
+  _add(c) {
+    c.id = this.colliders.length;
+    c.enabled = true;
+    c._s = 0;
+    this.colliders.push(c);
+    const r = c.bound;
+    this._cellRange(c.x - r, c.z - r, c.x + r, c.z + r, cell => cell.push(c));
+    return c;
+  }
+
+  addCylinder(x, z, r, y0, y1, surface = 'wood', extra = {}) {
+    return this._add({ type: CYL, x, z, r, y0, y1, surface, bound: r, top: y1, ...extra });
+  }
+  addSphere(x, y, z, r, surface = 'rock', extra = {}) {
+    return this._add({ type: SPH, x, y, z, r, surface, bound: r, top: y + r, ...extra });
+  }
+  // center x,y,z ; half extents hx,hy,hz ; yaw radians
+  addBox(x, y, z, hx, hy, hz, yaw = 0, surface = 'concrete', extra = {}) {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    return this._add({ type: BOX, x, y, z, hx, hy, hz, yaw, c, s, surface, bound: Math.hypot(hx, hz), top: y + hy, walkable: true, ...extra });
+  }
+
+  // ----- raycast -----
+  raycast(o, d, maxDist, opts = {}) {
+    let best = maxDist, hit = null;
+    const stamp = ++this.stamp;
+    // DDA through XZ cells
+    const dx = d.x, dz = d.z;
+    let gx = (o.x + HALF) / CELL, gz = (o.z + HALF) / CELL;
+    let ci = Math.floor(gx), cj = Math.floor(gz);
+    const stepI = dx > 0 ? 1 : -1, stepJ = dz > 0 ? 1 : -1;
+    const hl = Math.hypot(dx, dz);
+    const tDeltaI = Math.abs(dx) > 1e-9 ? Math.abs(CELL / dx) : 1e9;
+    const tDeltaJ = Math.abs(dz) > 1e-9 ? Math.abs(CELL / dz) : 1e9;
+    let tMaxI = Math.abs(dx) > 1e-9 ? ((dx > 0 ? (ci + 1 - gx) : (gx - ci)) * CELL) / Math.abs(dx) : 1e9;
+    let tMaxJ = Math.abs(dz) > 1e-9 ? ((dz > 0 ? (cj + 1 - gz) : (gz - cj)) * CELL) / Math.abs(dz) : 1e9;
+    let tCell = 0;
+    const ignore = opts.ignore;
+    for (let it = 0; it < 400; it++) {
+      if (ci >= 0 && cj >= 0 && ci < GN && cj < GN) {
+        const cell = this.cells[cj * GN + ci];
+        for (let k = 0; k < cell.length; k++) {
+          const c = cell[k];
+          if (c._s === stamp || !c.enabled) continue;
+          c._s = stamp;
+          if (ignore && ignore(c)) continue;
+          const t = this._rayCollider(o, d, c, best);
+          if (t >= 0 && t < best) { best = t; hit = c; }
+        }
+      }
+      if (tCell > best || (hl < 1e-6 && it > 0)) break;
+      if (tMaxI < tMaxJ) { tCell = tMaxI; tMaxI += tDeltaI; ci += stepI; } else { tCell = tMaxJ; tMaxJ += tDeltaJ; cj += stepJ; }
+      if (tCell > best) {
+        // still need to process the cell we just entered only if tCell < best
+        break;
+      }
+    }
+    let result = null;
+    if (hit) {
+      const p = new THREE.Vector3().copy(d).multiplyScalar(best).add(o);
+      result = { t: best, point: p, normal: this._colliderNormal(hit, p, d), collider: hit, surface: hit.surface };
+    }
+    if (!opts.noTerrain) {
+      const tt = this.rayTerrain(o, d, result ? result.t : maxDist);
+      if (tt >= 0) {
+        const p = new THREE.Vector3().copy(d).multiplyScalar(tt).add(o);
+        const n = this.terrain.normalAt(p.x, p.z, new THREE.Vector3());
+        const wl = this.terrain.waterLevelAt(p.x, p.z);
+        result = { t: tt, point: p, normal: n, collider: null, surface: wl > p.y - 0.05 ? 'water' : this.terrain.surfaceAt(p.x, p.z) };
+      }
+    }
+    return result;
+  }
+
+  rayTerrain(o, d, maxDist) {
+    const T = this.terrain;
+    let t = 0;
+    let prevT = 0;
+    let h = o.y - T.heightAt(o.x, o.z);
+    if (h < 0) return 0;
+    for (let i = 0; i < 600 && t < maxDist; i++) {
+      const step = Math.max(0.25, h * 0.5);
+      prevT = t;
+      t = Math.min(maxDist, t + step);
+      const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
+      h = y - T.heightAt(x, z);
+      if (h < 0) {
+        let a = prevT, b = t;
+        for (let k = 0; k < 10; k++) {
+          const m = (a + b) * 0.5;
+          const mh = (o.y + d.y * m) - T.heightAt(o.x + d.x * m, o.z + d.z * m);
+          if (mh < 0) b = m; else a = m;
+        }
+        return (a + b) * 0.5;
+      }
+      if (t >= maxDist) break;
+    }
+    return -1;
+  }
+
+  _rayCollider(o, d, c, maxT) {
+    if (c.type === CYL) {
+      const ox = o.x - c.x, oz = o.z - c.z;
+      const a = d.x * d.x + d.z * d.z;
+      if (a < 1e-10) return -1;
+      const b = ox * d.x + oz * d.z;
+      const cc = ox * ox + oz * oz - c.r * c.r;
+      const disc = b * b - a * cc;
+      if (disc < 0) return -1;
+      const sq = Math.sqrt(disc);
+      let t = (-b - sq) / a;
+      if (t < 0) t = cc < 0 ? 0 : (-b + sq) / a;
+      if (t < 0 || t > maxT) return -1;
+      const y = o.y + d.y * t;
+      if (y < c.y0 || y > c.y1) return -1;
+      return t;
+    }
+    if (c.type === SPH) {
+      const ox = o.x - c.x, oy = o.y - c.y, oz = o.z - c.z;
+      const b = ox * d.x + oy * d.y + oz * d.z;
+      const cc = ox * ox + oy * oy + oz * oz - c.r * c.r;
+      const disc = b * b - cc;
+      if (disc < 0) return -1;
+      let t = -b - Math.sqrt(disc);
+      if (t < 0) t = cc < 0 ? 0 : -1;
+      return t <= maxT ? t : -1;
+    }
+    // BOX: to local
+    const px = o.x - c.x, py = o.y - c.y, pz = o.z - c.z;
+    const lx = px * c.c - pz * c.s, lz = px * c.s + pz * c.c;
+    const dlx = d.x * c.c - d.z * c.s, dlz = d.x * c.s + d.z * c.c;
+    let tmin = -1e9, tmax = 1e9;
+    const slab = (p, dd, h) => {
+      if (Math.abs(dd) < 1e-9) { if (p < -h || p > h) { tmin = 1e9; } return; }
+      let t1 = (-h - p) / dd, t2 = (h - p) / dd;
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+      if (t1 > tmin) tmin = t1;
+      if (t2 < tmax) tmax = t2;
+    };
+    slab(lx, dlx, c.hx); slab(py, d.y, c.hy); slab(lz, dlz, c.hz);
+    if (tmax < tmin || tmax < 0) return -1;
+    const t = tmin >= 0 ? tmin : 0;
+    return t <= maxT ? t : -1;
+  }
+
+  _colliderNormal(c, p, d) {
+    const n = new THREE.Vector3();
+    if (c.type === CYL) {
+      n.set(p.x - c.x, 0, p.z - c.z).normalize();
+    } else if (c.type === SPH) {
+      n.set(p.x - c.x, p.y - c.y, p.z - c.z).normalize();
+    } else {
+      const px = p.x - c.x, py = p.y - c.y, pz = p.z - c.z;
+      const lx = px * c.c - pz * c.s, lz = px * c.s + pz * c.c;
+      const ax = Math.abs(lx) / c.hx, ay = Math.abs(py) / c.hy, az = Math.abs(lz) / c.hz;
+      let nx = 0, ny = 0, nz = 0;
+      if (ax > ay && ax > az) nx = Math.sign(lx); else if (ay > az) ny = Math.sign(py); else nz = Math.sign(lz);
+      // back to world (inverse rotation)
+      n.set(nx * c.c + nz * c.s, ny, -nx * c.s + nz * c.c);
+    }
+    if (n.dot(d) > 0) n.negate();
+    return n;
+  }
+
+  segmentBlocked(a, b, opts) {
+    const d = new THREE.Vector3().subVectors(b, a);
+    const L = d.length();
+    if (L < 1e-4) return false;
+    d.divideScalar(L);
+    const h = this.raycast(a, d, L - 0.05, opts);
+    return !!h;
+  }
+
+  // ----- movement -----
+  forEachNear(x, z, r, fn) {
+    const stamp = ++this.stamp;
+    this._cellRange(x - r, z - r, x + r, z + r, cell => {
+      for (let k = 0; k < cell.length; k++) {
+        const c = cell[k];
+        if (c._s === stamp || !c.enabled) continue;
+        c._s = stamp;
+        fn(c);
+      }
+    });
+  }
+
+  // Highest surface under (x,z) that is at most `reach` above feetY.
+  groundAt(x, z, feetY, reach = 0.55, radius = 0.25) {
+    let g = this.terrain.heightAt(x, z);
+    let surf = null;
+    this.forEachNear(x, z, radius + 1, c => {
+      let top = -1e9;
+      if (c.type === BOX && c.walkable) {
+        const px = x - c.x, pz = z - c.z;
+        const lx = px * c.c - pz * c.s, lz = px * c.s + pz * c.c;
+        if (Math.abs(lx) <= c.hx + radius * 0.5 && Math.abs(lz) <= c.hz + radius * 0.5) top = c.y + c.hy;
+      } else if (c.type === SPH) {
+        const dd = Math.hypot(x - c.x, z - c.z);
+        if (dd < c.r * 0.92) top = c.y + Math.sqrt(c.r * c.r - dd * dd);
+      } else if (c.type === CYL && c.stand) {
+        if (Math.hypot(x - c.x, z - c.z) < c.r + radius * 0.5) top = c.y1;
+      }
+      if (top > g && top <= feetY + reach) { g = top; surf = c.surface; }
+    });
+    return { y: g, surface: surf };
+  }
+
+  // Push a vertical capsule (circle in XZ) out of colliders. pos = feet position (mutated).
+  resolve(pos, radius, height, step = 0.5) {
+    const lo = pos.y + step, hi = pos.y + height;
+    let pushed = false;
+    this.forEachNear(pos.x, pos.z, radius + 2, c => {
+      if (c.noBlock) return;
+      if (c.type === CYL) {
+        if (c.y1 < lo || c.y0 > hi) return;
+        const dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz), m = c.r + radius;
+        if (d < m && d > 1e-5) { pos.x = c.x + dx / d * m; pos.z = c.z + dz / d * m; pushed = true; }
+      } else if (c.type === SPH) {
+        if (c.y + c.r < lo || c.y - c.r > hi) return;
+        const yy = Math.min(Math.max(c.y, lo), hi);
+        const rs2 = c.r * c.r - (yy - c.y) * (yy - c.y);
+        if (rs2 <= 0) return;
+        const rs = Math.sqrt(rs2) * 0.95;
+        const dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz), m = rs + radius;
+        if (d < m && d > 1e-5) { pos.x = c.x + dx / d * m; pos.z = c.z + dz / d * m; pushed = true; }
+      } else {
+        if (c.y + c.hy < lo || c.y - c.hy > hi) return;
+        const px = pos.x - c.x, pz = pos.z - c.z;
+        let lx = px * c.c - pz * c.s, lz = px * c.s + pz * c.c;
+        const cx = Math.max(-c.hx, Math.min(c.hx, lx)), cz = Math.max(-c.hz, Math.min(c.hz, lz));
+        let ex = lx - cx, ez = lz - cz;
+        const d = Math.hypot(ex, ez);
+        if (d >= radius) return;
+        if (d > 1e-5) { lx = cx + ex / d * radius; lz = cz + ez / d * radius; }
+        else {
+          const penX = c.hx - Math.abs(lx), penZ = c.hz - Math.abs(lz);
+          if (penX < penZ) lx = Math.sign(lx || 1) * (c.hx + radius); else lz = Math.sign(lz || 1) * (c.hz + radius);
+        }
+        pos.x = c.x + lx * c.c + lz * c.s;
+        pos.z = c.z - lx * c.s + lz * c.c;
+        pushed = true;
+      }
+    });
+    return pushed;
+  }
+
+  // Is there any blocking collider overlapping a point volume (used for ceiling checks)
+  ceilingAt(x, z, y0, y1, radius) {
+    let blocked = false;
+    this.forEachNear(x, z, radius + 1, c => {
+      if (blocked || c.type !== BOX || c.noBlock) return;
+      const bot = c.y - c.hy;
+      if (bot < y0 || bot > y1) return;
+      const px = x - c.x, pz = z - c.z;
+      const lx = px * c.c - pz * c.s, lz = px * c.s + pz * c.c;
+      if (Math.abs(lx) < c.hx + radius && Math.abs(lz) < c.hz + radius) blocked = true;
+    });
+    return blocked;
+  }
+}

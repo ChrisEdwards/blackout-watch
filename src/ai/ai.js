@@ -1,0 +1,550 @@
+// Enemy squads: weather-aware perception (vision shrinks in fog, hearing in rain), cover-to-cover
+// bounding, flanking when suppressed, frag/smoke grenades, suppressive fire, loot drops.
+import * as THREE from 'three';
+import { SoldierModel } from './soldier.js';
+import { WEAPONS, HP_MAX } from '../rules/rules.js';
+import { raySphere, rayCapsule, segPointDist } from '../weapons/ballistics.js';
+import { damp, clamp } from '../core/noise.js';
+
+const _v = new THREE.Vector3(), _w = new THREE.Vector3();
+let NEXT_ID = 1;
+
+export class Enemy {
+  constructor(mgr, opts) {
+    this.mgr = mgr; this.ctx = mgr.ctx;
+    this.id = NEXT_ID++;
+    this.model = new SoldierModel(this.ctx.tex, { heavy: opts.heavy });
+    this.ctx.scene.add(this.model.root);
+    this.pos = new THREE.Vector3(opts.x, 0, opts.z);
+    this.pos.y = this.ctx.physics.groundAt(opts.x, opts.z, opts.y ?? (this.ctx.terrain.heightAt(opts.x, opts.z) + 0.3), opts.y != null ? 1.0 : 0.6).y;
+    this.vel = new THREE.Vector3();
+    this.yaw = opts.yaw ?? Math.random() * 6.28; this.aimYaw = this.yaw;
+    this.hp = opts.heavy ? 130 : HP_MAX;
+    this.armor = opts.heavy ? 0.15 : 0;
+    this.state = opts.state || 'patrol';
+    this.route = opts.route || null; this.routeIdx = 0;
+    this.guard = opts.guard || false;
+    this.squad = opts.squad || null;
+    this.role = opts.role || 'rifleman';
+    this.alert = 0;
+    this.know = { pos: null, time: -100, visible: false, seen: false };
+    this.moveTarget = null; this.run = false;
+    this.cover = null; this.inCover = false;
+    this.crouch = 0; this.aim = 0;
+    this.burstLeft = 0; this.fireCD = 1 + Math.random(); this.shotIdx = 0;
+    this.suppression = 0;
+    this.perceiveT = Math.random() * 0.2;
+    this.decideT = Math.random();
+    this.idleT = 0; this.lookYaw = 0;
+    this.stuckT = 0; this.lastPos = this.pos.clone();
+    this.revealed = 0;
+    this.dead = false; this.deadT = 0;
+    this.hitboxes = [];
+    this.weapon = WEAPONS.AK;
+    this.accuracy = opts.accuracy ?? 1;
+    this.reactT = 0;
+    this.stepDist = 0;
+    this.objective = opts.objective || null;
+    this.grenades = opts.grenades ?? (Math.random() < 0.5 ? 1 : 0);
+    this.smokes = this.role === 'leader' ? 1 : 0;
+    this.spawnT = this.ctx.time;
+    this._updateTransform();
+  }
+
+  get eye() { return _w.set(this.pos.x, this.pos.y + (this.crouch > 0.5 ? 1.05 : 1.55), this.pos.z); }
+  get chest() { return new THREE.Vector3(this.pos.x, this.pos.y + (this.crouch > 0.5 ? 0.85 : 1.25), this.pos.z); }
+
+  damage(amount, zone, shooter, dir, point) {
+    if (this.dead) return;
+    this.hp -= amount;
+    this.model.flinch = 1; this.model.flinchSide = Math.random() < 0.5 ? -1 : 1;
+    this.suppression = Math.min(1, this.suppression + 0.5);
+    if (shooter === 'player') {
+      this.ctx.events.emit('playerHitEnemy', { enemy: this, zone, amount, kill: this.hp <= 0 });
+      this._learn(this.ctx.player.pos, true);
+      this.mgr.alertSquad(this, this.ctx.player.pos);
+    }
+    if (this.hp <= 0) this.kill(dir, zone, shooter);
+  }
+
+  kill(dir, zone, shooter) {
+    this.dead = true; this.state = 'dead';
+    if (this.cover) { this.cover.taken = null; this.cover = null; }
+    const fwdX = Math.sin(this.yaw) * -1, fwdZ = Math.cos(this.yaw) * -1;
+    const fromFront = dir ? (dir.x * fwdX + dir.z * fwdZ) < 0 : true;
+    this.model.die(dir?.x ?? 0, dir?.z ?? 1, fromFront);
+    this.ctx.audio.play3D('bodyfall', this.pos, { volume: 0.7, delay: 0.5, maxDist: 60 });
+    this.ctx.events.emit('enemyKilled', { enemy: this, zone, shooter });
+    this.mgr.onDeath(this);
+  }
+
+  _learn(pos, seen) {
+    this.know.pos = pos.clone();
+    this.know.time = this.ctx.time;
+    if (seen) this.know.seen = true;
+    if (this.state !== 'combat') { this.state = 'combat'; this.reactT = 0.35 + Math.random() * 0.45; this.ctx.audio.play3D('squelch', this.pos, { volume: 0.5, maxDist: 40 }); }
+  }
+
+  _updateTransform() {
+    this.model.root.position.copy(this.pos);
+    this.model.root.rotation.y = this.yaw;
+  }
+}
+
+export class AIManager {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.enemies = [];
+    this.squads = [];
+    this.cover = ctx.cover;
+    this.grenadeCD = 6;
+    this.loot = [];
+    ctx.events.on('noise', n => this.onNoise(n));
+  }
+
+  get alive() { return this.enemies.filter(e => !e.dead); }
+
+  spawn(opts) {
+    const e = new Enemy(this, opts);
+    this.enemies.push(e);
+    return e;
+  }
+
+  squad(members, opts = {}) {
+    const sq = { id: this.squads.length, members: [], movers: 0, lastGrenade: -100, objective: opts.objective || null, tag: opts.tag };
+    for (const m of members) { const e = this.spawn({ ...m, squad: sq }); sq.members.push(e); }
+    if (sq.members[0]) sq.members[0].role = 'leader';
+    if (sq.members[2]) sq.members[2].role = 'flanker';
+    this.squads.push(sq);
+    return sq;
+  }
+
+  clear() {
+    for (const e of this.enemies) this.ctx.scene.remove(e.model.root);
+    this.enemies = []; this.squads = [];
+    for (const c of this.cover) c.taken = null;
+    for (const l of this.loot) this.ctx.scene.remove(l.mesh);
+    this.loot = [];
+  }
+
+  alertSquad(src, pos) {
+    if (!src.squad) return;
+    for (const m of src.squad.members) if (!m.dead && m !== src) setTimeout(() => { if (!m.dead) m._learn(pos, false); }, 400 + Math.random() * 900);
+  }
+
+  alertAll(pos) { for (const e of this.alive) e._learn(pos, false); }
+
+  onNoise({ pos, radius, kind, player }) {
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      const d = e.pos.distanceTo(pos);
+      if (d > radius) continue;
+      if (kind === 'step') {
+        if (e.state !== 'combat') { e.alert = Math.min(1.2, e.alert + 0.35); e.suspect = pos.clone(); if (e.state !== 'suspicious') e.state = 'suspicious'; e.suspT = 7; }
+      } else if (kind === 'shot' || kind === 'explosion') {
+        const err = Math.min(25, d * 0.18);
+        const guess = pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * err, 0, (Math.random() - 0.5) * err));
+        if (d < radius * 0.6 || kind === 'explosion') e._learn(guess, false);
+        else if (e.state !== 'combat') { e.state = 'suspicious'; e.suspect = guess; e.suspT = 10; e.alert = Math.max(e.alert, 0.6); }
+      }
+    }
+  }
+
+  // bullets fired by the player passing near enemies suppress them
+  bulletPassed(a, b) {
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      const r = segPointDist(a, b, e.chest);
+      if (r.d < 2.6 && r.t > 0.01) {
+        e.suppression = Math.min(1, e.suppression + 0.3 * (1 - r.d / 2.6));
+        if (e.state !== 'combat') e._learn(a, false);
+      }
+    }
+  }
+
+  raycast(o, d, maxT, shooter) {
+    let best = null;
+    for (const e of this.enemies) {
+      if (e.dead || e === shooter) continue;
+      if (e.pos.distanceToSquared(o) > (maxT + 3) * (maxT + 3)) continue;
+      // quick bounding sphere reject
+      const c = _v.set(e.pos.x, e.pos.y + 1, e.pos.z);
+      if (raySphere(o, d, c, 1.3) < 0) continue;
+      e.model.root.updateMatrixWorld(true);
+      e.model.hitboxes(e.hitboxes);
+      for (const h of e.hitboxes) {
+        const t = h.type === 's' ? raySphere(o, d, h.c, h.r) : rayCapsule(o, d, h.a, h.b, h.r);
+        if (t >= 0 && t < maxT && (!best || t < best.t)) {
+          const p = o.clone().addScaledVector(d, t);
+          best = { t, point: p, normal: d.clone().negate(), enemy: e, zone: h.zone };
+        }
+      }
+    }
+    return best;
+  }
+
+  reveal(pos, radius, dur) {
+    let n = 0;
+    for (const e of this.alive) if (e.pos.distanceTo(pos) < radius) { e.revealed = Math.max(e.revealed, dur); n++; }
+    return n;
+  }
+
+  findInCone(pos, dir, range, cosHalf) {
+    for (const e of this.alive) {
+      const dx = e.pos.x - pos.x, dz = e.pos.z - pos.z, d = Math.hypot(dx, dz);
+      if (d < range && (dx * dir.x + dz * dir.z) / (d || 1) > cosHalf) return e;
+    }
+    return null;
+  }
+
+  explosionDamage(pos, radius, maxDmg, owner, dir = null) {
+    for (const e of this.alive) {
+      const c = e.chest;
+      const d = c.distanceTo(pos);
+      if (d > radius) continue;
+      let k = Math.pow(1 - d / radius, 1.4);
+      if (dir) { const to = c.clone().sub(pos).normalize(); k *= clamp(to.dot(dir) * 1.5, 0.15, 1); }
+      const blocked = this.ctx.physics.segmentBlocked(pos.clone().add(new THREE.Vector3(0, 0.4, 0)), c);
+      const dmg = maxDmg * k * (blocked ? 0.3 : 1);
+      e.damage(dmg, 'torso', owner, c.clone().sub(pos).normalize(), c);
+    }
+  }
+
+  onDeath(e) {
+    // loot drops (scavenging)
+    const r = Math.random();
+    if (r < 0.38) this._dropLoot(e.pos, 'med');
+    else if (r < 0.85) this._dropLoot(e.pos, 'ammo');
+  }
+
+  _dropLoot(pos, kind) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.15), new THREE.MeshStandardMaterial({ color: kind === 'med' ? 0x6a2a20 : 0x4a5230, roughness: 0.7 }));
+    const p = pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.06, (Math.random() - 0.5) * 0.8));
+    p.y = this.ctx.physics.groundAt(p.x, p.z, pos.y + 0.5, 1).y + 0.05;
+    mesh.position.copy(p); mesh.castShadow = true;
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.03), new THREE.MeshBasicMaterial({ color: kind === 'med' ? new THREE.Color(4, 0.4, 0.3) : new THREE.Color(3, 2.2, 0.4) }));
+    glow.position.y = 0.08; mesh.add(glow);
+    this.ctx.scene.add(mesh);
+    this.loot.push({ kind, mesh, pos: p });
+  }
+
+  // ---------------- cover selection ----------------
+  findCover(e, threat, opts = {}) {
+    let best = null, bestS = -1e9;
+    const pref = opts.pref ?? 24;
+    const maxR = opts.radius ?? 32;
+    const flankDir = opts.flank ? opts.flank : 0;
+    for (const c of this.cover) {
+      if (c.taken && c.taken !== e) continue;
+      const dx = c.x - e.pos.x, dz = c.z - e.pos.z;
+      const travel = Math.hypot(dx, dz);
+      if (travel > maxR) continue;
+      const tx = threat.x - c.x, tz = threat.z - c.z;
+      const dist = Math.hypot(tx, tz);
+      if (dist < 7) continue;
+      // obstacle must sit between cover point and threat
+      const ox = c.ox - c.x, oz = c.oz - c.z;
+      const ol = Math.hypot(ox, oz) || 1;
+      const cosA = (ox * tx + oz * tz) / (ol * dist);
+      if (cosA < 0.55) continue;
+      let s = -Math.abs(dist - pref) * 0.8 - travel * 0.35 + cosA * 6;
+      if (opts.objective) s -= c.x !== undefined ? Math.hypot(c.x - opts.objective.x, c.z - opts.objective.z) * 0.5 : 0;
+      if (flankDir) {
+        // prefer cover rotated around the threat relative to current bearing
+        const a0 = Math.atan2(e.pos.z - threat.z, e.pos.x - threat.x), a1 = Math.atan2(c.z - threat.z, c.x - threat.x);
+        let da = a1 - a0; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+        s += clamp(da * flankDir, -0.5, 1.2) * 14;
+      }
+      // avoid crowding squadmates
+      for (const o of this.enemies) if (o !== e && !o.dead && o.cover && Math.hypot(o.cover.x - c.x, o.cover.z - c.z) < 3) s -= 8;
+      if (s > bestS) { bestS = s; best = c; }
+    }
+    return best;
+  }
+
+  // ---------------- per-frame ----------------
+  update(dt) {
+    const ctx = this.ctx;
+    this.grenadeCD -= dt;
+    const P = ctx.player;
+    for (const sq of this.squads) sq.movers = sq.members.filter(m => !m.dead && m.moving).length;
+    for (const e of this.enemies) {
+      if (e.dead) {
+        e.deadT += dt;
+        e.model.animate(dt, {});
+        e._updateTransform();
+        if (e.deadT > 90) { ctx.scene.remove(e.model.root); }
+        continue;
+      }
+      this._think(e, dt);
+      this._move(e, dt);
+      this._shoot(e, dt);
+      e.revealed = Math.max(0, e.revealed - dt);
+      e.suppression = Math.max(0, e.suppression - dt * 0.35);
+      const aimPitch = e.know.pos ? Math.atan2((P.pos.y + 1.2) - (e.pos.y + 1.4), Math.hypot(P.pos.x - e.pos.x, P.pos.z - e.pos.z)) : 0;
+      e.model.animate(dt, { speed: Math.hypot(e.vel.x, e.vel.z), crouch: e.crouch, aim: e.aim, aimPitch, firing: e.firingT > 0 });
+      e._updateTransform();
+      // shadows only for nearby soldiers
+      const near = e.pos.distanceToSquared(P.pos) < 70 * 70;
+      if (near !== e._near) { e._near = near; e.model.root.traverse(o => { if (o.isMesh) o.castShadow = near; }); }
+    }
+    // loot pickup
+    for (let i = 0; i < this.loot.length; i++) {
+      const l = this.loot[i];
+      l.mesh.rotation.y += dt * 1.5;
+      if (P.alive && l.pos.distanceTo(P.pos) < 1.6) {
+        if (l.kind === 'med') { P.meds++; ctx.hud?.toast('+1 MED-POUCH'); }
+        else { ctx.weapons.addAmmo(0.35); ctx.hud?.toast('+ AMMO'); }
+        ctx.audio.play('velcro', { volume: 0.5 });
+        ctx.scene.remove(l.mesh); this.loot.splice(i--, 1);
+      }
+    }
+  }
+
+  _perceive(e) {
+    const ctx = this.ctx, P = ctx.player;
+    if (!P.alive) { e.know.visible = false; return; }
+    const target = P.camera.position;
+    const d = e.pos.distanceTo(P.pos);
+    const wv = ctx.weather.visibility;
+    let range = wv * 1.05;
+    if (P.stance !== 'stand') range *= 0.68;
+    if (P.sprinting) range *= 1.2;
+    if (ctx.player.litByFlood) range *= 1.35;
+    if (e.state === 'combat') range *= 1.35;
+    // concealment in dense undergrowth
+    const veg = ctx.terrain.grassAt(P.pos.x, P.pos.z) * 0.3 + ctx.terrain.canopyAt(P.pos.x, P.pos.z) * 0.25;
+    if (P.stance !== 'stand') range *= 1 - veg;
+    let visible = false;
+    if (d < range) {
+      const dx = P.pos.x - e.pos.x, dz = P.pos.z - e.pos.z;
+      const fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw);
+      const cos = (dx * fx + dz * fz) / (d || 1);
+      const fov = e.state === 'combat' ? -0.2 : 0.42;
+      if (cos > fov || d < 4) {
+        const eye = e.eye.clone();
+        const chest = new THREE.Vector3(P.pos.x, P.pos.y + P.eyeSmooth * 0.75, P.pos.z);
+        const blocked = ctx.physics.segmentBlocked(eye, target, { ignore: c => c.noBlock }) && ctx.physics.segmentBlocked(eye, chest, { ignore: c => c.noBlock });
+        if (!blocked && !ctx.fx.smokeBlocks(eye, target)) visible = true;
+      }
+    }
+    e.know.visible = visible;
+    if (visible) {
+      const k = 1 - d / range;
+      const rate = (0.6 + k * 3.2) * (P.speed > 3 ? 1.5 : 1) * (e.state === 'combat' ? 4 : 1);
+      e.alert = Math.min(1.5, e.alert + rate * 0.15);
+      if (e.alert >= 1) { e._learn(P.pos, true); this.alertSquad(e, P.pos); }
+      else if (e.state === 'patrol' || e.state === 'guard') { e.state = 'suspicious'; e.suspect = P.pos.clone(); e.suspT = 6; }
+    } else e.alert = Math.max(0, e.alert - 0.15 * 0.12);
+  }
+
+  _think(e, dt) {
+    const ctx = this.ctx, P = ctx.player;
+    e.perceiveT -= dt;
+    if (e.perceiveT <= 0) { e.perceiveT = 0.15 + Math.random() * 0.08; this._perceive(e); }
+    if (e.reactT > 0) { e.reactT -= dt; }
+    e.decideT -= dt;
+    const now = ctx.time;
+    if (e.state === 'patrol') {
+      e.aim = 0; e.crouch = 0; e.run = false;
+      if (e.guard || !e.route) {
+        e.moveTarget = null;
+        e.lookT = (e.lookT ?? 0) - dt;
+        if (e.lookT <= 0) { e.lookT = 3 + Math.random() * 4; e.lookYaw = (e.baseYaw ?? (e.baseYaw = e.yaw)) + (Math.random() - 0.5) * 2.2; }
+        e.yaw = damp(e.yaw, e.lookYaw || e.yaw, 1.5, dt);
+      } else {
+        const wp = e.route[e.routeIdx];
+        if (!e.moveTarget) e.moveTarget = new THREE.Vector3(wp[0], 0, wp[1]);
+        if (Math.hypot(e.pos.x - e.moveTarget.x, e.pos.z - e.moveTarget.z) < 1.5) {
+          e.idleT += dt;
+          if (e.idleT > 2 + Math.random() * 3) { e.idleT = 0; e.routeIdx = (e.routeIdx + 1) % e.route.length; e.moveTarget = null; }
+        }
+      }
+    } else if (e.state === 'suspicious') {
+      e.suspT -= dt;
+      e.aim = 0.5; e.run = false;
+      if (e.suspect) {
+        const d = Math.hypot(e.suspect.x - e.pos.x, e.suspect.z - e.pos.z);
+        e.moveTarget = d > 3 && e.suspT < 5 ? e.suspect : null;
+        e.yaw = turnTo(e.yaw, Math.atan2(-(e.suspect.x - e.pos.x), -(e.suspect.z - e.pos.z)), 3, dt);
+      }
+      if (e.suspT <= 0) { e.state = 'patrol'; e.moveTarget = null; e.alert = 0.3; }
+    } else if (e.state === 'combat') {
+      const age = now - e.know.time;
+      const threat = e.know.pos || P.pos;
+      const dist = e.pos.distanceTo(threat);
+      e.aim = 1;
+      if (age > 22 && !e.objective) { e.state = 'search'; e.searchT = 15; e.moveTarget = threat.clone(); e.run = false; }
+      // decide movement
+      if (e.decideT <= 0) {
+        e.decideT = 0.6 + Math.random() * 0.9;
+        const sq = e.squad;
+        const coverOK = e.cover && e.inCover;
+        const flanking = e.role === 'flanker' && (e.suppression > 0.4 || (age > 4 && e.know.seen));
+        const tooFar = dist > 55;
+        const objectiveRush = e.objective && (!e.know.visible || dist > 25);
+        const canMove = !sq || dist > 40 || sq.movers < Math.max(1, Math.ceil(sq.members.filter(m => !m.dead).length / 2));
+        if ((!coverOK || flanking || tooFar || objectiveRush || (e.inCover && Math.random() < 0.12)) && canMove && !(e.suppression > 0.8 && coverOK)) {
+          const ref = objectiveRush ? e.objective : threat;
+          const c = this.findCover(e, threat, {
+            pref: e.objective ? 16 : (e.role === 'flanker' ? 18 : 26), radius: e.objective ? 40 : 30,
+            flank: flanking ? (e.flankSide || (e.flankSide = Math.random() < 0.5 ? 1 : -1)) : 0,
+            objective: objectiveRush ? ref : null,
+          });
+          if (c && c !== e.cover) {
+            if (e.cover) e.cover.taken = null;
+            e.cover = c; c.taken = e; e.inCover = false;
+            e.moveTarget = new THREE.Vector3(c.x, 0, c.z); e.run = true;
+          } else if (!c && (objectiveRush || tooFar)) {
+            // no cover: advance directly
+            const t = objectiveRush ? e.objective : threat;
+            const dir = new THREE.Vector3(t.x - e.pos.x, 0, t.z - e.pos.z).normalize();
+            e.moveTarget = e.pos.clone().addScaledVector(dir, 10); e.run = true;
+          }
+        }
+        // grenades: flush a player hiding in cover
+        if (e.grenades > 0 && this.grenadeCD <= 0 && !e.know.visible && age < 6 && age > 1.5 && dist > 8 && dist < 32 && (!sq || now - sq.lastGrenade > 14) && Math.random() < 0.5) {
+          this._throwGrenade(e, threat, 'frag');
+          e.grenades--; this.grenadeCD = 10; if (sq) sq.lastGrenade = now;
+        } else if (e.smokes > 0 && e.suppression > 0.6 && e.moving && Math.random() < 0.4) {
+          const mid = e.pos.clone().lerp(threat, 0.35);
+          this._throwGrenade(e, mid, 'smoke'); e.smokes--;
+        }
+      }
+      // in cover: crouch when hidden / suppressed, stand to peek & shoot
+      if (e.inCover) {
+        const peek = e.suppression < 0.55 && (e.burstLeft > 0 || e.fireCD < 0.4);
+        e.crouch = peek ? (e.cover && e.cover.h > 1.5 ? 0 : 0) : 1;
+        if (e.cover && e.cover.h < 1.0) e.crouch = peek ? 0.6 : 1;
+      } else e.crouch = e.run ? 0 : 0.3;
+      // face the threat when not running
+      const ty = Math.atan2(-(threat.x - e.pos.x), -(threat.z - e.pos.z));
+      if (!e.run || dist < 25) e.yaw = turnTo(e.yaw, ty, e.run ? 4 : 7, dt);
+    } else if (e.state === 'search') {
+      e.searchT -= dt; e.aim = 0.8; e.crouch = 0.2;
+      if (e.moveTarget && e.pos.distanceTo(e.moveTarget) < 2) e.moveTarget = e.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 20, 0, (Math.random() - 0.5) * 20));
+      if (e.searchT <= 0) { e.state = e.route ? 'patrol' : 'patrol'; e.moveTarget = null; }
+    }
+  }
+
+  _throwGrenade(e, target, kind) {
+    const from = e.pos.clone().add(new THREE.Vector3(0, 1.6, 0));
+    const T = Math.max(0.9, from.distanceTo(target) / 15 + 0.35);
+    const v = new THREE.Vector3((target.x - from.x) / T, (target.y + 0.2 - from.y + 0.5 * 9.8 * T * T) / T, (target.z - from.z) / T);
+    v.x += (Math.random() - 0.5) * 2; v.z += (Math.random() - 0.5) * 2;
+    this.ctx.throwables.throw(kind, from, v, { owner: e, fuse: T + 1.1 });
+    this.ctx.audio.play3D('throw', from, { volume: 0.5, maxDist: 40 });
+    if (kind === 'frag') this.ctx.hud?.grenadeWarning(target);
+  }
+
+  _move(e, dt) {
+    const ctx = this.ctx;
+    let tx = 0, tz = 0, speed = 0;
+    e.moving = false;
+    if (e.moveTarget && e.reactT <= 0) {
+      const dx = e.moveTarget.x - e.pos.x, dz = e.moveTarget.z - e.pos.z, d = Math.hypot(dx, dz);
+      if (d > 0.6) {
+        tx = dx / d; tz = dz / d;
+        speed = e.run ? (e.suppression > 0.5 ? 3.6 : 4.4) : (e.state === 'combat' ? 2.2 : 1.45);
+        if (e.crouch > 0.6) speed *= 0.55;
+        e.moving = true;
+        // obstacle avoidance + separation
+        let ax = 0, az = 0;
+        ctx.physics.forEachNear(e.pos.x, e.pos.z, 2.5, c => {
+          if (c.type === 1 && c.top < e.pos.y + 0.5) return;
+          const ox = e.pos.x - c.x, oz = e.pos.z - c.z, od = Math.hypot(ox, oz);
+          const rr = (c.type === 2 ? Math.max(c.hx, c.hz) : c.r) + 1.0;
+          if (od < rr && od > 0.01 && (ox * tx + oz * tz) < 0) { const k = (rr - od) / rr; ax += ox / od * k; az += oz / od * k; }
+        });
+        for (const o of this.enemies) {
+          if (o === e || o.dead) continue;
+          const ox = e.pos.x - o.pos.x, oz = e.pos.z - o.pos.z, od = Math.hypot(ox, oz);
+          if (od < 1.4 && od > 0.01) { ax += ox / od * (1.4 - od); az += oz / od * (1.4 - od); }
+        }
+        tx += ax * 1.2; tz += az * 1.2;
+        const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+        if (e.state !== 'combat' || e.run) e.yaw = turnTo(e.yaw, Math.atan2(-tx, -tz), 6, dt);
+      } else {
+        if (e.cover && e.state === 'combat') e.inCover = true;
+        e.moveTarget = e.state === 'combat' ? null : e.moveTarget;
+      }
+    }
+    e.vel.x = damp(e.vel.x, tx * speed, 8, dt);
+    e.vel.z = damp(e.vel.z, tz * speed, 8, dt);
+    e.pos.x += e.vel.x * dt; e.pos.z += e.vel.z * dt;
+    ctx.physics.resolve(e.pos, 0.32, 1.7, 0.55);
+    const g = ctx.physics.groundAt(e.pos.x, e.pos.z, e.pos.y + 0.6, 0.65, 0.3);
+    e.pos.y = damp(e.pos.y, g.y, 18, dt);
+    // stuck detection
+    e.stuckT += dt;
+    if (e.stuckT > 1.5) {
+      if (e.moving && e.pos.distanceTo(e.lastPos) < 0.5) {
+        const side = Math.random() < 0.5 ? 1 : -1;
+        e.moveTarget = e.pos.clone().add(new THREE.Vector3(-tz * side * 4 - tx * 2, 0, tx * side * 4 - tz * 2));
+        if (e.cover) { e.cover.taken = null; e.cover = null; }
+      }
+      e.stuckT = 0; e.lastPos.copy(e.pos);
+    }
+    // footsteps audible to the player
+    if (e.moving) {
+      e.stepDist += speed * dt;
+      if (e.stepDist > (e.run ? 2.3 : 1.8)) {
+        e.stepDist = 0;
+        const d = e.pos.distanceTo(ctx.player.pos);
+        if (d < 32) {
+          const s = ctx.terrain.surfaceAt(e.pos.x, e.pos.z);
+          const name = { mud: 'stepMud', gravel: 'stepGravel', grass: 'stepGrass', water: 'stepWater', rock: 'stepRock', dirt: 'stepDirt' }[s] || 'stepForest';
+          ctx.audio.play3D(name, e.pos, { volume: (e.run ? 0.8 : 0.45) * (1 - ctx.weather.rainAmount * 0.6), maxDist: 32, ref: 2, noDelay: true, reverb: 0.05 });
+        }
+      }
+    }
+    // reach objective (hold-phase interruption)
+    if (e.objective) e.atObjective = Math.hypot(e.pos.x - e.objective.x, e.pos.z - e.objective.z) < 3.2;
+  }
+
+  _shoot(e, dt) {
+    const ctx = this.ctx, P = ctx.player;
+    e.firingT = (e.firingT || 0) - dt;
+    e.fireCD -= dt;
+    if (e.state !== 'combat' || e.reactT > 0 || !P.alive) return;
+    const vis = e.know.visible;
+    const age = ctx.time - e.know.time;
+    const suppressive = !vis && age < 3 && e.know.seen && (e.role === 'leader' || e.inCover) && Math.random() < 0.5;
+    if (!vis && !suppressive) { e.burstLeft = 0; return; }
+    const target = vis ? P.pos : e.know.pos;
+    const d = e.pos.distanceTo(target);
+    if (d > (vis ? 110 : 60)) return;
+    // must face roughly toward the target
+    const ty = Math.atan2(-(target.x - e.pos.x), -(target.z - e.pos.z));
+    let dy = ty - e.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
+    if (Math.abs(dy) > 0.35) return;
+    if (e.run && d > 15) return;
+    if (e.fireCD > 0) return;
+    if (e.burstLeft <= 0) {
+      if (e.suppression > 0.75 && e.inCover && Math.random() < 0.6) { e.fireCD = 0.8; return; }
+      e.burstLeft = 3 + Math.floor(Math.random() * 4);
+      e.aimSettle = e.aimSettle ?? 0;
+    }
+    e.burstLeft--; e.shotIdx++;
+    e.fireCD = e.burstLeft > 0 ? 60 / e.weapon.rpm * (1 + Math.random() * 0.3) : 0.55 + Math.random() * 0.9;
+    e.firingT = 0.08;
+    // accuracy model
+    const muzzle = e.model.b.muzzle.getWorldPosition(new THREE.Vector3());
+    const aimPoint = vis
+      ? new THREE.Vector3(P.pos.x, P.pos.y + P.eyeSmooth * (Math.random() < 0.18 ? 1.0 : 0.72), P.pos.z)
+      : target.clone().add(new THREE.Vector3(0, 1.2, 0));
+    const weatherK = 1 + (1 - ctx.weather.visibility / 150) * 0.6;
+    const err = (0.22 + d * 0.016 + Math.min(1, P.speed / 6) * 0.5 + e.suppression * 0.9 + (vis ? 0 : 1.6) + (P.stance !== 'stand' ? 0.12 : 0)) * weatherK / e.accuracy * (e.shotIdx < 3 ? 1.35 : 1);
+    aimPoint.x += (Math.random() - 0.5) * 2 * err; aimPoint.y += (Math.random() - 0.5) * 1.6 * err; aimPoint.z += (Math.random() - 0.5) * 2 * err;
+    const from = e.eye.clone();
+    const dir = aimPoint.sub(from).normalize();
+    ctx.ballistics.fire({ origin: from, dir, def: e.weapon, shooter: e, tracer: e.shotIdx % 3 === 0, muzzle });
+    ctx.fx.muzzle(muzzle, dir, 1, false);
+    ctx.audio.play3D('enemyRifle', muzzle, { volume: 1.0, maxDist: 650, reverb: 0.9, absorb: 140, hrtf: d < 60 });
+  }
+}
+
+function turnTo(a, b, k, dt) {
+  let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+  return a + d * (1 - Math.exp(-k * dt));
+}
