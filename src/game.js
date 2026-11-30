@@ -309,7 +309,7 @@ export class Game {
     $('#death').classList.add('hidden'); $('#debrief').classList.add('hidden'); $('#pause').classList.add('hidden');
     if (fromCheckpoint && this.mission.checkpoint) {
       this.mission.restoreCheckpoint();
-      this.mode = 'play'; this.paused = false; this.deathT = null;
+      this.mode = 'play'; this.paused = false; this.deathT = null; this.completing = false;
       this.input.lock();
       return;
     }
@@ -334,10 +334,12 @@ export class Game {
   }
 
   _onDeath() {
+    if (this.completing || this.mission?.phase === 'complete') return; // already extracted: no KIA over the debrief
     this.deathT = 0;
     const sub = this.mission.checkpoint ? 'WRAITH-ONE IS DOWN · CHECKPOINT AVAILABLE' : 'WRAITH-ONE IS DOWN';
     $('#deathSub').textContent = sub;
     setTimeout(() => {
+      if (this.completing) return;
       this.mode = 'dead';
       this.input.unlock();
       $('#death').classList.remove('hidden');
@@ -345,7 +347,9 @@ export class Game {
   }
 
   _onComplete(s) {
-    this.ctx.hud.radio('DUSTOFF 2-1', 'Wraith-One aboard. Dustoff two-one, wheels up. Nice work out there.', 5);
+    this.completing = true;
+    this.ctx.hud.radio('DUSTOFF 2-1', 'Wraith-One aboard. Dustoff two-one, wheels up. Nice work out there.', 5, true);
+    this.ctx.audio.play('squelch', { bus: 'ui', volume: 0.6 });
     setTimeout(() => { $('#fade').style.opacity = 1; }, 3500);
     setTimeout(() => {
       this.mode = 'debrief';

@@ -88,7 +88,7 @@ export class Player {
   }
 
   takeDamage(amount, fromPos, zone = 'torso') {
-    if (!this.alive) return;
+    if (!this.alive || this.ctx.mission?.phase === 'complete') return; // safe once aboard the helicopter
     let dmg = amount;
     if (zone === 'torso') dmg *= 1 - (this.cls.torsoArmor || 0);
     this.hp -= dmg;

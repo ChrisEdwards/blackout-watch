@@ -66,7 +66,9 @@ export class HUD {
     while (this.toastEl.children.length > 4) this.toastEl.firstChild.remove();
   }
 
-  radio(who, text, dur = 5) {
+  // priority: drop anything queued/showing so this message appears immediately
+  radio(who, text, dur = 5, priority = false) {
+    if (priority) { this.radioQueue.length = 0; this.radioT = 0; }
     this.radioQueue.push({ who, text, dur });
   }
 
