@@ -95,8 +95,8 @@ export class WeaponSystem {
     }
     // ---- input ----
     if (canAct) {
-      if ((input.hit('Digit1') || input.hit('Digit2')) && this.state !== 'switchOut') {
-        const idx = input.hit('Digit1') ? 0 : 1;
+      if (this.state !== 'switchOut') {
+        const idx = input.actHit('primary') ? 0 : input.actHit('sidearm') ? 1 : input.actHit('swapWeapon') ? 1 - this.cur : this.cur;
         if (idx !== this.cur) this.switchTo(idx);
       }
       const wheel = this._wheel || 0; this._wheel = 0;
@@ -106,13 +106,19 @@ export class WeaponSystem {
           ctx.audio.play('uiClick', { volume: 0.4 });
         } else if (this.state === 'idle' || this.state === 'bolt') this.switchTo(1 - this.cur);
       }
-      if (input.hit('KeyR')) this.reload();
-      if (input.hit('KeyB') && def.modes.length > 1) { w.mode = (w.mode + 1) % def.modes.length; ctx.audio.play('dryFire', { volume: 0.5 }); ctx.hud?.toast(def.modes[w.mode].toUpperCase()); }
-      if (input.hit('KeyG')) this.throwGrenade();
-      if (input.hit('KeyQ')) this.useGadget('q');
-      if (input.hit('KeyX')) this.useGadget('x');
+      if (input.actHit('reload')) this.reload();
+      if (input.actHit('fireMode') && def.modes.length > 1) { w.mode = (w.mode + 1) % def.modes.length; ctx.audio.play('dryFire', { volume: 0.5 }); ctx.hud?.toast(def.modes[w.mode].toUpperCase()); }
+      if (input.actHit('grenade')) this.throwGrenade();
+      if (input.actHit('gadget')) this.useGadget('q');
+      if (input.actHit('ammoCrate')) this.useGadget('x');
     }
-    const wantAds = canAct && input.mouseDown(2) && !P.sprinting && this.state !== 'switchOut' && this.state !== 'throw' && !(this.state === 'reload' && def.kind !== 'shotgun');
+    const adsAllowed = canAct && !P.sprinting && this.state !== 'switchOut' && this.state !== 'throw' && !(this.state === 'reload' && def.kind !== 'shotgun');
+    // toggle aim: a tap latches ADS until tapped again or something forces the gun down (sprint, reload, swap, throw)
+    if (ctx.bindings?.mode('aim') === 'toggle') {
+      if (canAct && input.actHit('aim')) this.adsLatch = !this.adsLatch;
+      if (!adsAllowed) this.adsLatch = false;
+    } else this.adsLatch = false;
+    const wantAds = adsAllowed && (this.adsLatch || input.act('aim'));
     const adsTime = def.adsTime / (this.cls.move.ads || 1);
     this.ads = clamp(this.ads + (wantAds ? 1 : -1) * dt / adsTime, 0, 1);
     const zoom = def.zoom[Math.min(w.zoomIdx, def.zoom.length - 1)];
@@ -120,8 +126,8 @@ export class WeaponSystem {
     P.ads = ease(this.ads); P.adsZoom = zoom;
     this.scoped = def.optic === 'scope' && this.ads > 0.92;
     // ---- firing ----
-    const trigger = canAct && input.mouseDown(0);
-    const trigHit = canAct && input.mouseHit(0);
+    const trigger = canAct && input.act('fire');
+    const trigHit = canAct && input.actHit('fire');
     const mode = def.modes[w.mode];
     if (P.sprinting && trigHit) P.sprinting = false;
     if (trigger && (this.state === 'idle' || (this.state === 'reload' && def.perShell && w.mag > 0)) && this.cooldown <= 0 && !P.sprinting) {
@@ -313,8 +319,8 @@ export class WeaponSystem {
     this.swayVX += (-this.swayX * SK - this.swayVX * SC) * dt; this.swayVY += (-this.swayY * SK - this.swayVY * SC) * dt;
     this.swayX = clamp(this.swayX + this.swayVX * dt, -0.04, 0.04); this.swayY = clamp(this.swayY + this.swayVY * dt, -0.04, 0.04);
     this._lastMouse = { dx: 0, dy: 0 };
-    // breathing sway while ADS (hold Shift to steady scoped rifles)
-    const hold = def.holdBreath && this.ads > 0.6 && input.down('ShiftLeft');
+    // breathing sway while ADS (hold breath, Shift by default, to steady scoped rifles)
+    const hold = def.holdBreath && this.ads > 0.6 && input.act('holdBreath');
     this.holdBreath = hold ? Math.min(4, this.holdBreath + dt) : Math.max(0, this.holdBreath - dt * 0.5);
     const steady = hold && this.holdBreath < 3.5 ? 0.15 : (this.holdBreath >= 3.5 ? 1.8 : 1);
     const bAmp = (def.kind === 'sniper' ? 0.0035 : 0.0014) * steady * (P.stance === 'crouch' ? 0.6 : 1) * (1 + P.suppression) * (1 + (1 - P.stamina / P.staminaMax) * 1.5);

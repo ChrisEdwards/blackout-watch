@@ -111,17 +111,25 @@ export class Player {
     // ---- input ----
     let fx = 0, fz = 0;
     if (!blocked) {
-      if (input.down('KeyW')) fz -= 1; if (input.down('KeyS')) fz += 1;
-      if (input.down('KeyA')) fx -= 1; if (input.down('KeyD')) fx += 1;
+      if (input.act('moveForward')) fz -= 1; if (input.act('moveBack')) fz += 1;
+      if (input.act('moveLeft')) fx -= 1; if (input.act('moveRight')) fx += 1;
     }
     const wishLen = Math.hypot(fx, fz);
     if (wishLen > 0) { fx /= wishLen; fz /= wishLen; }
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     const wx = fx * cy + fz * sy, wz = -fx * sy + fz * cy;
-    const crouchHit = !blocked && (input.hit('KeyC') || input.hit('ControlLeft'));
-    const crouchHeld = !blocked && (input.down('KeyC') || input.down('ControlLeft'));
-    const jumpHit = !blocked && input.hit('Space');
-    const wantsSprint = !blocked && input.down('ShiftLeft') && fz < 0 && this.ads < 0.3 && this.healing === 0;
+    const B = ctx.bindings;
+    const crouchHit = !blocked && input.actHit('crouch');
+    const crouchHeld = !blocked && input.act('crouch');
+    const holdCrouch = B?.mode('crouch') === 'hold';
+    const jumpHit = !blocked && input.actHit('jump');
+    // sprint: held, or latched by a tap (toggle) until you stop pushing forward, aim, heal or run dry
+    const sprintOk = !blocked && fz < 0 && this.ads < 0.3 && this.healing === 0;
+    if (B?.mode('sprint') === 'toggle') {
+      if (!blocked && input.actHit('sprint')) this.sprintLatch = !this.sprintLatch;
+      if (!sprintOk || this.stamina <= 0.05) this.sprintLatch = false;
+    } else this.sprintLatch = false;
+    const wantsSprint = sprintOk && (this.sprintLatch || input.act('sprint'));
 
     // ---- stance / slide ----
     if (this.stance === 'slide') {
@@ -135,9 +143,11 @@ export class Player {
         this.vel.x = d.x * sp; this.vel.z = d.z * sp;
         ctx.audio?.play('slide', { volume: 0.7 });
         this.fovKick = 1;
-      } else {
-        this.stance = this.stance === 'crouch' ? (this._canStand() ? 'stand' : 'crouch') : 'crouch';
-      }
+      } else if (holdCrouch) this.stance = 'crouch';
+      else this.stance = this.stance === 'crouch' ? (this._canStand() ? 'stand' : 'crouch') : 'crouch';
+    } else if (holdCrouch) {
+      // hold-to-crouch: stand back up on release (or when the key is no longer down), headroom permitting
+      if (this.stance === 'crouch' && !crouchHeld && this._canStand()) this.stance = 'stand';
     }
     if (this.stance === 'crouch' && wantsSprint && this._canStand()) this.stance = 'stand';
     this.eye = this.stance === 'stand' ? STAND : this.stance === 'crouch' ? CROUCH : SLIDE;
@@ -227,7 +237,7 @@ export class Player {
       }
     }
     // ---- healing ----
-    if (!blocked && input.hit('KeyH') && this.healing === 0 && this.meds > 0 && this.hp < HP_MAX) {
+    if (!blocked && input.actHit('heal') && this.healing === 0 && this.meds > 0 && this.hp < HP_MAX) {
       this.healing = 0.0001; ctx.audio?.play('velcro', { volume: 0.7 });
     }
     if (this.healing > 0) {

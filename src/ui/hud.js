@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { SITES, ROAD, CREEK, RIDGE_TRAIL, CREEK_TRAIL, HELI_TRAIL } from '../world/layout.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
 export class HUD {
@@ -123,7 +124,6 @@ export class HUD {
     this.hpSegs.forEach((s, i) => s.classList.toggle('off', i >= on));
     $('#hpBar').classList.toggle('low', P.hp < 35);
     $('#stam i').style.width = (P.stamina / P.staminaMax * 100) + '%';
-    $('#meds').innerHTML = `MED-POUCH <b>${P.meds}</b>`;
     $('#classTag').textContent = `${P.cls.name} · ${P.cls.tier}`;
     // weapon
     const wp = W.w, def = wp.def;
@@ -135,14 +135,17 @@ export class HUD {
     const mode = def.modes[wp.mode];
     const zoom = def.zoom.length > 1 ? ` · ${W.adsZoom.toFixed(W.adsZoom % 1 ? 1 : 0)}X` : '';
     $('#wMode').textContent = (W.state === 'reload' ? 'RELOADING' : mode.toUpperCase()) + zoom;
-    const g = W.gadgets;
+    const g = W.gadgets, B = ctx.bindings;
+    const k = id => `<span class="k">${esc(B ? B.labelFor(id) : '?')}</span>`;
     const parts = [];
-    if (g.frag !== undefined) parts.push(`<span><span class="k">G</span>FRAG <b>${g.frag}</b></span>`);
-    if (g.smoke !== undefined) parts.push(`<span><span class="k">G</span>SMOKE <b>${g.smoke}</b></span>`);
-    if (g.pulse !== undefined) parts.push(`<span><span class="k">Q</span>PULSE <b>${g.pulse}</b></span>`);
-    if (g.claymore !== undefined) parts.push(`<span><span class="k">Q</span>CLAYMORE <b>${g.claymore}</b></span>`);
-    if (g.ammoCrate !== undefined) parts.push(`<span><span class="k">X</span>AMMO CRATE <b>${g.ammoCrate}</b></span>`);
-    $('#gadgets').innerHTML = parts.join('');
+    if (g.frag !== undefined) parts.push(`<span>${k('grenade')}FRAG <b>${g.frag}</b></span>`);
+    if (g.smoke !== undefined) parts.push(`<span>${k('grenade')}SMOKE <b>${g.smoke}</b></span>`);
+    if (g.pulse !== undefined) parts.push(`<span>${k('gadget')}PULSE <b>${g.pulse}</b></span>`);
+    if (g.claymore !== undefined) parts.push(`<span>${k('gadget')}CLAYMORE <b>${g.claymore}</b></span>`);
+    if (g.ammoCrate !== undefined) parts.push(`<span>${k('ammoCrate')}AMMO CRATE <b>${g.ammoCrate}</b></span>`);
+    const gh = parts.join('');
+    if (gh !== this._gh) { this._gh = gh; $('#gadgets').innerHTML = gh; }
+    $('#meds').innerHTML = `MED-POUCH <b>${P.meds}</b><span class="k">${esc(B ? B.labelFor('heal') : 'H')}</span>`;
     // crosshair: dynamic gap, hidden in ADS / sprint
     const ch = $('#crosshair');
     const gap = 6 + P.speed * 1.4 + W.spreadBloom * 4 + (P.onGround ? 0 : 10);
@@ -266,6 +269,7 @@ export class HUD {
     if (it && it.target) {
       pe.classList.remove('hidden');
       pe.querySelector('.txt').textContent = it.target.prompt.toUpperCase();
+      pe.querySelector('.key').textContent = ctx.bindings ? ctx.bindings.labelFor('interact') : 'F';
       pe.querySelector('.ring i').style.width = (it.progress * 100) + '%';
     } else pe.classList.add('hidden');
     // healing

@@ -1,7 +1,9 @@
 // Keyboard / mouse input with pointer lock, edge detection and wheel accumulation.
+// Gameplay reads actions (act / actHit / actUp) resolved through the player's Bindings.
 export class Input {
-  constructor(canvas) {
+  constructor(canvas, bindings = null) {
     this.canvas = canvas;
+    this.bindings = bindings;
     this.keys = new Set();
     this.pressed = new Set();
     this.released = new Set();
@@ -13,7 +15,8 @@ export class Input {
     this.raw = false; // true = bypass macOS pointer speed/acceleration (unadjustedMovement)
     window.addEventListener('keydown', e => {
       if (e.repeat) return;
-      if (['Tab', 'Space', 'AltLeft', 'ControlLeft'].includes(e.code) && this.locked) e.preventDefault();
+      // in play, any key the player has bound must not also scroll, focus, or open browser find
+      if (this.locked && (this.bindings?.isBound(e.code) || ['Tab', 'Space', 'AltLeft', 'ControlLeft', 'Quote', 'Slash'].includes(e.code))) e.preventDefault();
       this.keys.add(e.code); this.pressed.add(e.code);
     });
     window.addEventListener('keyup', e => { this.keys.delete(e.code); this.released.add(e.code); });
@@ -24,11 +27,15 @@ export class Input {
       if (Math.abs(e.movementX) > 2000 || Math.abs(e.movementY) > 2000) return;
       this.mouse.dx += e.movementX; this.mouse.dy += e.movementY;
     });
+    // side buttons (Mouse 4 / 5) are bindable: stop them from navigating the page back / forward
+    const side = e => { if (e.button > 2) e.preventDefault(); };
     document.addEventListener('mousedown', e => {
+      side(e);
       if (!this.locked) return;
       this.mouse.buttons |= (1 << e.button); this.mousePressed.add(e.button);
     });
-    document.addEventListener('mouseup', e => { this.mouse.buttons &= ~(1 << e.button); this.mouseReleased.add(e.button); });
+    document.addEventListener('auxclick', side);
+    document.addEventListener('mouseup', e => { side(e); this.mouse.buttons &= ~(1 << e.button); this.mouseReleased.add(e.button); });
     document.addEventListener('wheel', e => { if (this.locked) this.mouse.wheel += Math.sign(e.deltaY); }, { passive: true });
     document.addEventListener('contextmenu', e => e.preventDefault());
     document.addEventListener('pointerlockchange', () => {
@@ -48,6 +55,15 @@ export class Input {
   up(code) { return this.released.has(code); }
   mouseDown(b) { return this.enabled && (this.mouse.buttons & (1 << b)) !== 0; }
   mouseHit(b) { return this.enabled && this.mousePressed.has(b); }
+  // ---- actions: any of the action's bound keys / mouse buttons ----
+  _codes(id) { return this.bindings ? this.bindings.codes(id) : []; }
+  _down(c) { return c.startsWith('Mouse') ? (this.mouse.buttons & (1 << +c.slice(5))) !== 0 : this.keys.has(c); }
+  _hit(c) { return c.startsWith('Mouse') ? this.mousePressed.has(+c.slice(5)) : this.pressed.has(c); }
+  _up(c) { return c.startsWith('Mouse') ? this.mouseReleased.has(+c.slice(5)) : this.released.has(c); }
+  act(id) { return this.enabled && this._codes(id).some(c => c && this._down(c)); }
+  actHit(id) { return this.enabled && this._codes(id).some(c => c && this._hit(c)); }
+  /** released this frame, and no other binding of the action is still held */
+  actUp(id) { const cs = this._codes(id); return cs.some(c => c && this._up(c)) && !cs.some(c => c && this._down(c)); }
   consumeMouse() { const d = { dx: this.mouse.dx, dy: this.mouse.dy, wheel: this.mouse.wheel }; this.mouse.dx = this.mouse.dy = 0; this.mouse.wheel = 0; return d; }
   endFrame() { this.pressed.clear(); this.released.clear(); this.mousePressed.clear(); this.mouseReleased.clear(); }
 }

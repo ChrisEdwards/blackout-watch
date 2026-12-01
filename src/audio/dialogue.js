@@ -25,6 +25,7 @@ const PILOT = '[shouting over loud helicopter rotor noise]';
 export const LINES = {
   // ---- insertion
   'ow.insert1': ['overwatch', 'Wraith-One, Overwatch. You are feet dry on the overlook. The comms relay is two hundred meters north at the forward outpost.', OW],
+  'ow.clear': ['overwatch', 'The overlook is clear. Nearest sentries are a hundred meters out. Get your bearings.', OW],
   'ow.insert2': ['overwatch', 'Three ways in: the ridge trail east, the creek bed, or the old logging road west. Sentries are patrolling all three.', OW],
   'ow.insert3': ['overwatch', 'Optional: a fuel tanker at the western lumber mill is staging their reinforcement convoy. Blow it and the convoy stays home.', '[calm, matter-of-fact radio voice]'],
   'wr.insert': ['wraith', 'Wraith copies. Oscar Mike.', '[quiet, low, controlled]'],

@@ -1823,6 +1823,14 @@
   "score": 1,
   "heard": "Charge is hot. Eight seconds. Get some distance"
  },
+ "ow.clear": {
+  "file": "ow.clear.mp3",
+  "role": "overwatch",
+  "dur": 4.95,
+  "sig": "0c37a64dd2",
+  "score": 1,
+  "heard": "The overlook is clear. Nearest sentries are a hundred meters out. Get your bearings"
+ },
  "ow.complete": {
   "file": "ow.complete.mp3",
   "role": "overwatch",

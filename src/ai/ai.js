@@ -2,7 +2,7 @@
 // bounding, flanking when suppressed, frag/smoke grenades, suppressive fire, loot drops.
 import * as THREE from 'three';
 import { SoldierModel } from './soldier.js';
-import { WEAPONS, HP_MAX, difficultyOf } from '../rules/rules.js';
+import { WEAPONS, HP_MAX, difficultyOf, SPAWN_SAFETY } from '../rules/rules.js';
 import { raySphere, rayCapsule, segPointDist } from '../weapons/ballistics.js';
 import { damp, clamp } from '../core/noise.js';
 import { Barks } from './barks.js';
@@ -114,7 +114,94 @@ export class AIManager {
     this.grenadeCD = 6;
     this.loot = [];
     this.barks = new Barks(ctx);
+    this.safe = null;      // insertion safe area (see SPAWN_SAFETY)
+    this.shieldUntil = -1; // respawn shield after a checkpoint restart
     ctx.events.on('noise', n => this.onNoise(n));
+  }
+
+  // ---------------- spawn fairness ----------------
+  /**
+   * The insertion overlook is a safe area: while the player stays inside it, enemy sight and hearing
+   * are scaled by safeSight (no patrol comes near enough to matter). Leaving the area or making a loud
+   * noise ends it for good, and enemy senses fade back to normal over safeFade seconds.
+   */
+  startSafeArea(center, radius = SPAWN_SAFETY.safeRadius) {
+    this.safe = { center: new THREE.Vector3(center.x, 0, center.z), radius, endT: null, reason: null };
+  }
+  endSafeArea(reason) {
+    const g = this.safe;
+    if (!g || g.endT != null) return;
+    g.endT = this.ctx.time; g.reason = reason;
+    if (import.meta.env?.DEV) console.info(`[spawn safety] safe area ended: ${reason}`);
+  }
+  /** 1 = normal enemy senses; SPAWN_SAFETY.safeSight inside the safe area. */
+  concealment() {
+    const g = this.safe, S = SPAWN_SAFETY;
+    if (!g) return 1;
+    if (g.endT == null) return S.safeSight;
+    const k = Math.min(1, (this.ctx.time - g.endT) / S.safeFade);
+    if (k >= 1) { this.safe = null; return 1; }
+    return S.safeSight + (1 - S.safeSight) * (k * k * (3 - 2 * k));
+  }
+  shield(sec = SPAWN_SAFETY.respawnShield) { this.shieldUntil = this.ctx.time + sec; }
+  get shielded() { return this.ctx.time < this.shieldUntil; }
+
+  _updateSafeArea() {
+    const g = this.safe, P = this.ctx.player;
+    if (!g || g.endT != null || !P) return;
+    if (!P.alive) this.endSafeArea('dead');
+    else if (Math.hypot(P.pos.x - g.center.x, P.pos.z - g.center.z) > g.radius) this.endSafeArea('left');
+  }
+
+  /**
+   * Keep the opening layout honest: any hostile posted, or patrolling through, within `r` of the
+   * insertion point is pushed out to the edge of that circle. Mission data should already respect
+   * this; in development every correction is logged so the layout can be fixed at the source.
+   */
+  enforceClearance(center, r) {
+    const fixes = [];
+    const out = (x, z) => { const dx = x - center.x, dz = z - center.z, d = Math.hypot(dx, dz) || 1; return d >= r ? null : [center.x + dx / d * (r + 1), center.z + dz / d * (r + 1)]; };
+    for (const e of this.alive) {
+      const p = out(e.pos.x, e.pos.z);
+      if (p) { fixes.push(`${e.squad?.tag ?? '?'} post (${e.pos.x.toFixed(0)}, ${e.pos.z.toFixed(0)})`); e.pos.set(p[0], this.ctx.physics.groundAt(p[0], p[1], this.ctx.terrain.heightAt(p[0], p[1]) + 0.3, 0.6).y, p[1]); e.lastPos.copy(e.pos); e._updateTransform(); }
+      if (e.route) e.route = e.route.map(w => { const q = out(w[0], w[1]); if (q) fixes.push(`${e.squad?.tag ?? '?'} waypoint (${w[0]}, ${w[1]})`); return q || w; });
+      e.moveTarget = null;
+    }
+    if (fixes.length && import.meta.env?.DEV) console.warn(`[spawn safety] moved ${fixes.length} hostile positions out of the ${r} m insertion clearance:`, fixes);
+    return fixes;
+  }
+
+  /** Is ground point (x, z) inside the player's horizontal field of view with a clear line of sight? */
+  _inPlayerView(x, z) {
+    const ctx = this.ctx, P = ctx.player, cam = P.camera;
+    const eye = _w.set(P.pos.x, P.pos.y + 1.6, P.pos.z);
+    const pt = new THREE.Vector3(x, ctx.terrain.heightAt(x, z) + 1.5, z);
+    const dx = x - eye.x, dz = z - eye.z, d = Math.hypot(dx, dz) || 1;
+    if (d > ctx.weather.visibility * 1.1 + 10) return false; // swallowed by fog or rain anyway
+    const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * cam.aspect);
+    const cos = (dx * -Math.sin(P.yaw) + dz * -Math.cos(P.yaw)) / d;
+    if (cos < Math.cos(Math.min(Math.PI, hfov / 2 + 0.2))) return false;
+    return !ctx.physics.segmentBlocked(eye.clone(), pt);
+  }
+
+  /** Move a requested spawn point until it is neither on top of the player nor popping in before their eyes. */
+  _safeSpot(m) {
+    const ctx = this.ctx, P = ctx.player, S = SPAWN_SAFETY;
+    if (!P || m.y != null) return m; // structure posts (catwalks, towers) are placed by hand
+    const ok = (x, z) => {
+      if (Math.abs(x) > 194 || Math.abs(z) > 194) return false;
+      if (ctx.terrain.waterLevelAt(x, z) > ctx.terrain.heightAt(x, z) + 0.3) return false;
+      const d = Math.hypot(x - P.pos.x, z - P.pos.z);
+      return d >= S.minSpawnDist && !(d < S.viewSpawnDist && this._inPlayerView(x, z));
+    };
+    if (ok(m.x, m.z)) return m;
+    // search outward from the requested point, preferring directions that lead away from the player
+    const base = Math.atan2(m.z - P.pos.z, m.x - P.pos.x);
+    for (let r = 6; r <= 72; r += 6) for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) {
+      const x = m.x + Math.cos(base + da) * r, z = m.z + Math.sin(base + da) * r;
+      if (ok(x, z)) return { ...m, x, z };
+    }
+    return m;
   }
 
   // a sentry dropped without a sound: some seconds later their net asks for a check-in, heard from
@@ -144,6 +231,7 @@ export class AIManager {
     if (difficultyOf(this.ctx.settings).drop && members.length >= 3) members = members.slice(0, members.length >= 5 ? -2 : -1);
     const sq = { id: this.squads.length, members: [], movers: 0, lastGrenade: -100, objective: opts.objective || null, tag: opts.tag };
     // kit: the radio-carrying leader loadout only for real squads; pairs and lone sentries dress as riflemen
+    if (!opts.exempt) members = members.map(m => this._safeSpot(m));
     members.forEach((m, i) => { const e = this.spawn({ kit: i === 0 && members.length >= 3 ? 'leader' : 'rifleman', ...m, squad: sq }); sq.members.push(e); });
     if (sq.members[0]) sq.members[0].role = 'leader';
     if (sq.members[2]) sq.members[2].role = 'flanker';
@@ -157,6 +245,7 @@ export class AIManager {
     for (const c of this.cover) c.taken = null;
     for (const l of this.loot) this.ctx.scene.remove(l.mesh);
     this.loot = [];
+    this.safe = null;
   }
 
   alertSquad(src, pos) {
@@ -167,6 +256,9 @@ export class AIManager {
   alertAll(pos) { for (const e of this.alive) e._learn(pos, false); }
 
   onNoise({ pos, radius, kind, player }) {
+    // opening fire (or any blast) gives the position away
+    if (this.safe && ((kind === 'shot' && player) || kind === 'explosion')) this.endSafeArea('noise');
+    if (kind === 'step') radius *= this.concealment();
     for (const e of this.enemies) {
       if (e.dead) continue;
       const d = e.pos.distanceTo(pos);
@@ -318,6 +410,7 @@ export class AIManager {
   update(dt) {
     const ctx = this.ctx;
     this.grenadeCD -= dt;
+    this._updateSafeArea();
     const P = ctx.player;
     for (const sq of this.squads) sq.movers = sq.members.filter(m => !m.dead && m.moving).length;
     for (const e of this.enemies) {
@@ -373,7 +466,7 @@ export class AIManager {
     const d = e.pos.distanceTo(P.pos);
     const wv = ctx.weather.visibility;
     const D = difficultyOf(ctx.settings);
-    let range = wv * 1.05 * D.vis;
+    let range = wv * 1.05 * D.vis * this.concealment();
     if (P.stance !== 'stand') range *= 0.68;
     if (P.sprinting) range *= 1.2;
     if (ctx.player.litByFlood) range *= 1.35;
@@ -471,7 +564,7 @@ export class AIManager {
           }
         }
         // grenades: flush a player hiding in cover
-        if (e.grenades > 0 && this.grenadeCD <= 0 && !e.know.visible && age < 6 && age > 1.5 && dist > 8 && dist < 32 && (!sq || now - sq.lastGrenade > 14) && Math.random() < 0.5) {
+        if (e.grenades > 0 && this.grenadeCD <= 0 && this.concealment() >= 1 && !this.shielded && !e.know.visible && age < 6 && age > 1.5 && dist > 8 && dist < 32 && (!sq || now - sq.lastGrenade > 14) && Math.random() < 0.5) {
           this._throwGrenade(e, threat, 'frag');
           e.grenades--; this.grenadeCD = 10; if (sq) sq.lastGrenade = now;
         } else if (e.smokes > 0 && e.suppression > 0.6 && e.moving && Math.random() < 0.4) {
@@ -575,7 +668,7 @@ export class AIManager {
     const ctx = this.ctx, P = ctx.player;
     e.firingT = (e.firingT || 0) - dt;
     e.fireCD -= dt;
-    if (e.state !== 'combat' || e.reactT > 0 || !P.alive) return;
+    if (e.state !== 'combat' || e.reactT > 0 || !P.alive || this.shielded) return;
     const vis = e.know.visible;
     const age = ctx.time - e.know.time;
     const suppressive = !vis && age < 3 && e.know.seen && (e.role === 'leader' || e.inCover) && Math.random() < 0.5;

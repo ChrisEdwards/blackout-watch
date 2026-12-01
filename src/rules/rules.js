@@ -132,6 +132,19 @@ export const DIFFICULTY = {
 export const difficultyOf = settings => DIFFICULTY[settings && settings.difficulty] || DIFFICULTY.normal;
 
 // Hold-phase / match timing constants (shared with future modes).
+// Spawn fairness. The player starts in a safe area: no hostile posts or patrols within
+// `insertionClear` of the insertion point, and while the player stays within `safeRadius` enemies
+// can't make them out (senses x`safeSight`) unless they fire. No hostile ever spawns close by or in view.
+export const SPAWN_SAFETY = {
+  insertionClear: 95,  // m: no patrol post or waypoint this close to the insertion point
+  safeRadius: 60,      // m: the safe area around the insertion point
+  safeSight: 0.2,      // enemy sight / hearing multiplier inside it (150 m sight → 30 m, short of every patrol)
+  safeFade: 4,         // s: after leaving or firing, enemy senses come back over this long
+  minSpawnDist: 38,    // m: a hostile never spawns closer than this to the player
+  viewSpawnDist: 90,   // m: ...nor inside the player's view with clear line of sight within this range
+  respawnShield: 3,    // s: after a checkpoint restart, nobody shoots or throws for this long
+};
+
 export const MATCH = {
   holdDuration: 60,
   extractionHold: 20,

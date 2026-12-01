@@ -2,7 +2,7 @@
 // Signal Decryption Spike -> 60s hold in an escalating storm -> uphill fog extraction -> green smoke + 20s LZ hold.
 import * as THREE from 'three';
 import { SITES, ASSAULT_VECTORS, smoothPoly, polyAt, polyLength } from '../world/layout.js';
-import { MATCH } from '../rules/rules.js';
+import { MATCH, SPAWN_SAFETY } from '../rules/rules.js';
 import { Helicopter } from './helicopter.js';
 import { makePickup } from '../world/structures.js';
 import { Comms } from './comms.js';
@@ -67,10 +67,13 @@ export class Mission01 {
     const I = SITES.insertion;
     ctx.player.spawn(I.x, I.z - 1, 0.25);
     this._spawnInitial();
+    // the overlook is a safe area: nobody patrols near it, and nobody can make Wraith out there
+    ctx.ai.enforceClearance(I, SPAWN_SAFETY.insertionClear);
+    ctx.ai.startSafeArea(I);
     this._addInteractables();
     this.setObjectives();
     ctx.radio.clear();
-    this.radio('ow.insert1', 1.5); this.radio('ow.insert2', 0.6); this.radio('ow.insert3', 0.6); this.radio('wr.insert', 0.2);
+    this.radio('ow.insert1', 1.5); this.radio('ow.clear', 0.4); this.radio('ow.insert2', 0.6); this.radio('ow.insert3', 0.6); this.radio('wr.insert', 0.2);
     ctx.audio.stopMusic(5);
   }
 
@@ -99,6 +102,7 @@ export class Mission01 {
     this.heli.group.visible = false; this.heli.state = 'idle'; this.heli.sound?.stop();
     if (c.phase === 'hold') this._enterHold(true);
     else if (c.phase === 'extract') this._enterExtract(true);
+    ctx.ai.shield(); // a beat to get your hands on the gun before anyone opens up
     return true;
   }
 
@@ -106,11 +110,11 @@ export class Mission01 {
   _spawnInitial() {
     const ai = this.ctx.ai, st = this.ctx.structures;
     const pat = (x, z, route, extra = {}) => ({ x, z, route, state: 'patrol', ...extra });
-    // lane sentries
-    ai.squad([pat(122, 72, [[124, 70], [128, 30], [116, -6], [128, 30]]), pat(126, 66, [[128, 30], [124, 70], [104, 110], [124, 70]])], { tag: 'ridge' });
-    ai.squad([pat(2, 80, [[0, 84], [8, 56], [18, 22], [8, 56]]), pat(10, 52, [[8, 56], [0, 84], [-4, 112], [0, 84]])], { tag: 'creek' });
-    ai.squad([pat(-110, 108, [[-112, 104], [-120, 62], [-112, 104], [-92, 140]]), pat(-96, 136, [[-92, 140], [-112, 104], [-92, 140], [-48, 162]])], { tag: 'road' });
-    ai.squad([pat(60, 128, [[60, 128], [30, 120], [60, 128], [80, 100]])], { tag: 'scout' });
+    // lane sentries (every post and waypoint stays SPAWN_SAFETY.insertionClear from the overlook)
+    ai.squad([pat(122, 72, [[124, 70], [128, 30], [116, -6], [128, 30]]), pat(126, 66, [[128, 30], [124, 70], [112, 98], [124, 70]])], { tag: 'ridge' });
+    ai.squad([pat(2, 78, [[2, 78], [8, 56], [18, 22], [8, 56]]), pat(10, 52, [[8, 56], [2, 78], [8, 56], [18, 22]])], { tag: 'creek' });
+    ai.squad([pat(-110, 108, [[-112, 104], [-120, 62], [-112, 104], [-92, 140]]), pat(-96, 136, [[-92, 140], [-112, 104], [-92, 140], [-60, 156]])], { tag: 'road' });
+    ai.squad([pat(-30, 96, [[-30, 96], [-14, 84], [-30, 96], [-50, 104]])], { tag: 'scout' });
     // lumber mill guards
     const M = SITES.mill;
     ai.squad([
@@ -268,7 +272,7 @@ export class Mission01 {
       c.sound.set(0.4, 1);
       const T = SITES.terminal;
       const members = [0, 1, 2, 3].map(i => ({ x: p.x + (i - 1.5) * 1.6, z: p.z + 2.5, state: 'combat', heavy: i < 2, objective: v3(T.x, 0, T.z) }));
-      const sq = ctx.ai.squad(members, { tag: 'convoy' });
+      const sq = ctx.ai.squad(members, { tag: 'convoy', exempt: true }); // they climb out of the truck you watched arrive
       for (const m of sq.members) m._learn(ctx.player.pos, false);
       ctx.physics.addBox(p.x, y + 1, p.z, 2.6, 1, 1.05, c.truck.rotation.y, 'metal');
     }

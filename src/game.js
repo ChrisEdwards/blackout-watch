@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { Events } from './core/events.js';
 import { Input, Settings, QUALITY } from './core/input.js';
+import { Bindings } from './core/bindings.js';
+import { ControlsMenu } from './ui/controlsMenu.js';
 import { U } from './render/shared.js';
 import { TexGen } from './render/texgen.js';
 import { Sky, SKY_U } from './render/sky.js';
@@ -36,11 +38,12 @@ export class Game {
     this.settings = new Settings();
     this.quality = QUALITY[this.settings.quality] || QUALITY.high;
     this.events = new Events();
-    this.input = new Input(canvas); this.input.raw = this.settings.rawInput;
+    this.bindings = new Bindings();
+    this.input = new Input(canvas, this.bindings); this.input.raw = this.settings.rawInput;
     this.mode = 'loading';
     this.time = 0;
     this.ctx = {
-      settings: this.settings, quality: this.quality, events: this.events, cover: [], interactables: [], uniforms: U, audio,
+      settings: this.settings, bindings: this.bindings, quality: this.quality, events: this.events, cover: [], interactables: [], uniforms: U, audio,
       time: 0, hearingLoss: 0,
     };
     this.ctx.sitesExclusion = (x, z, m = 0) => {
@@ -193,9 +196,12 @@ export class Game {
       audio.resume(); audio.play('uiClick', { bus: 'ui' });
       if (a === 'deploy') this.showClassSelect();
       if (a === 'settings') this._openSettings();
-      if (a === 'controls') show('#controls', true);
+      if (a === 'controls') this.controlsMenu.open();
     });
-    $('#controls').addEventListener('click', e => { if (e.target.dataset.act === 'close') show('#controls', false); });
+    this.controlsMenu = new ControlsMenu({
+      root: $('#controls'), bindings: this.bindings, settings: this.settings, audio,
+      onMouseSetting: k => { if (k === 'rawInput') this.input.raw = this.settings.rawInput; },
+    });
     $('#settings').addEventListener('click', e => { if (e.target.dataset.act === 'close') { show('#settings', false); this.settings.save(); } });
     $('#classSelect').addEventListener('click', e => {
       const a = e.target.dataset.act;
@@ -207,7 +213,7 @@ export class Game {
       audio.play('uiClick', { bus: 'ui' });
       if (a === 'resume') this.input.lock();
       if (a === 'settings') this._openSettings();
-      if (a === 'controls') show('#controls', true);
+      if (a === 'controls') this.controlsMenu.open();
       if (a === 'checkpoint') this._retry(true);
       if (a === 'restart') this._retry(false);
       if (a === 'quit') location.reload();
@@ -266,15 +272,14 @@ export class Game {
   _openSettings() {
     const s = this.settings;
     const rows = [
-      ['fov', 'Field of view', 70, 110, 1], ['sensitivity', 'Mouse sensitivity', 0.05, 6, 0.05], ['adsSensitivity', 'ADS sensitivity', 0.3, 1.5, 0.05], ['aimAssist', 'Aim assist (slows view over enemies, forgiving hits)', 0, 1, 0.05],
+      ['fov', 'Field of view', 70, 110, 1], ['aimAssist', 'Aim assist (slows view over enemies, forgiving hits)', 0, 1, 0.05],
       ['headBob', 'Head-bob / camera roll', 0, 1.5, 0.05], ['shake', 'Camera shake', 0, 1.5, 0.05], ['volume', 'Master volume', 0, 1, 0.01],
     ];
     const el = $('#settingsRows');
     el.innerHTML = rows.map(([k, l, a, b, st]) => `<div class="row"><label>${l}</label><input type="range" min="${a}" max="${b}" step="${st}" value="${s[k]}" data-k="${k}"><span class="val">${(+s[k]).toFixed(st < 1 ? 2 : 0)}</span></div>`).join('')
       + `<div class="row"><label>Difficulty (Easy: fewer, slower, weaker enemies)</label><select data-k="difficulty">${[['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']].map(([v, l]) => `<option value="${v}" ${s.difficulty === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`
       + `<div class="row"><label>Enemy fire markers (show where shots come from)</label><input type="checkbox" data-k="fireMarkers" ${s.fireMarkers ? 'checked' : ''}></div>`
-      + `<div class="row"><label>Invert Y</label><input type="checkbox" data-k="invertY" ${s.invertY ? 'checked' : ''}></div>`
-      + `<div class="row"><label>Raw mouse input (ignores macOS speed; re-click to apply)</label><input type="checkbox" data-k="rawInput" ${s.rawInput ? 'checked' : ''}></div>`
+      + `<div class="row"><label>Mouse sensitivity, invert Y and key bindings</label><button class="btn small" data-act="toControls">Controls ▸</button></div>`
       + `<div class="row"><label>Show FPS</label><input type="checkbox" data-k="showFps" ${s.showFps ? 'checked' : ''}></div>`
       + `<div class="row"><label>Graphics quality</label><select data-k="quality">${['low', 'medium', 'high', 'ultra'].map(qq => `<option ${s.quality === qq ? 'selected' : ''}>${qq}</option>`).join('')}</select></div>`
       + `<div class="row"><label style="color:var(--amber)">Quality changes apply after reload</label><button class="btn small" data-act="reload">Reload</button></div>`;
@@ -288,6 +293,7 @@ export class Game {
       s.save();
     }));
     el.querySelector('[data-act=reload]').addEventListener('click', () => { s.save(); location.reload(); });
+    el.querySelector('[data-act=toControls]').addEventListener('click', () => { s.save(); $('#settings').classList.add('hidden'); this.controlsMenu.open(); });
     $('#settings').classList.remove('hidden');
   }
 
@@ -339,7 +345,7 @@ export class Game {
       this.paused = false;
       $('#pause').classList.add('hidden');
       $('#settings').classList.add('hidden');
-      $('#controls').classList.add('hidden');
+      if (this.controlsMenu.isOpen) this.controlsMenu.close();
       $('#clickToPlay').classList.add('hidden');
     }
   }
@@ -469,7 +475,7 @@ export class Game {
     const ctx = this.ctx, input = this.input, P = this.player;
     const mouse = input.consumeMouse();
     const mapOpen = !$('#map').classList.contains('hidden');
-    if (input.hit('KeyM')) this._toggleMap();
+    if (input.actHit('map')) this._toggleMap();
     const blocked = mapOpen;
     P.assistNear = THREE.MathUtils.damp(P.assistNear, this.settings.aimAssist > 0 && !blocked ? this.ai.aimAssistAt(P.camera.position, P.forward, 200) : 0, 18, dt);
     if (!blocked) { P.look(mouse.dx, mouse.dy); this.weapons.feedMouse(mouse.dx, mouse.dy); }
@@ -530,7 +536,7 @@ export class Game {
     const I = ctx.interaction || (ctx.interaction = { target: null, progress: 0 });
     if (best !== I.target) { I.target = best; I.progress = 0; }
     this._interacting = false;
-    if (best && !blocked && input.down('KeyF') && P.alive) {
+    if (best && !blocked && input.act('interact') && P.alive) {
       this._interacting = true;
       I.progress += dt / best.time;
       if (I.progress >= 1) {

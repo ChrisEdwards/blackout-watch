@@ -21,7 +21,7 @@ npm run build    # production bundle in dist/
 - **Classes:** Recon, Assault and Support (Light / Medium / Heavy). Loadout weight drives speed, stamina, aim-down-sights speed and footstep volume. Gadgets: smoke, pulse dart, frag, claymore, ammo crate.
 - **Health:** finite 100 HP. Med-pouches take 3 s and restore 40 HP. More can be scavenged from fallen enemies and supply crates.
 - **AI:** squads move from cover to cover, flank when suppressed, throw grenades and smoke, and react to the weather.
-- **Mission:** insertion → optional tanker sabotage → plant the decryption spike → 60 s hold in a storm (plus a convoy if the tanker survived) → push uphill to the LZ in fog → green smoke → 20 s hold → helicopter extraction. Checkpoints are saved at the hold and at extraction.
+- **Mission:** insertion from a safe overlook → optional tanker sabotage → plant the decryption spike → 60 s hold in a storm (plus a convoy if the tanker survived) → push uphill to the LZ in fog → green smoke → 20 s hold → helicopter extraction. Checkpoints are saved at the hold and at extraction.
 
 ## Code map
 `src/rules` holds rendering-free match data: weapons, classes, damage, timings. It is shared with the future Control / Sabotage modes, and the map's multiplayer metadata lives in `src/world/layout.js`.
@@ -46,4 +46,10 @@ node scripts/audio/music.mjs list | record [ids…]                             
 ```
 `voices.mjs record` transcribes every take with speech-to-text and re-records any that don't match the script. `sfx.mjs sheet` renders spectrogram contact sheets to `audio-raw/sheets/`. With `npm run dev`, `/dev/audio-lab.html` plays every take, line and track through the game's own engine and radio chain.
 
-Graphics quality (Low / Medium / High / Ultra), FOV, sensitivity, head-bob and shake intensity are under **Settings**.
+Graphics quality (Low / Medium / High / Ultra), FOV, head-bob and shake intensity are under **Settings**.
+
+## Controls
+Every action can be rebound under **Controls** (title screen or pause menu). Each action gets a primary and an alternate key, and mouse buttons count too, including the side buttons. Aim, crouch and sprint can each be hold or toggle. There are presets (WASD, ESDF, and a left-handed IJKL layout) and a live keyboard and mouse map that lights up whatever you hover. If you bind a key that's already in use, the two actions swap keys, the menu explains the change, and Undo puts it back. Bindings are physical key positions, so they work on any layout. Key names follow your layout where the browser exposes it, so an AZERTY board shows Z where QWERTY shows W. HUD prompts always show your current keys. Mouse sensitivity and invert Y live here as well. The action list is `src/core/bindings.js`, and the menu is `src/ui/controlsMenu.js`.
+
+## Spawn safety
+The insertion overlook is a safe area. No hostile is posted or patrols within 95 m of it, and enemies can't pick you out there until you leave it or open fire. No enemy ever spawns within 38 m of you, or inside your view within 90 m. After a checkpoint restart, nobody fires or throws for 3 s. The tuning lives in `SPAWN_SAFETY` in `src/rules/rules.js`.
