@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Soldier Lab</title>
+  <style>
+    html, body { margin: 0; background: #1b1f24; color: #cfd6de; font: 12px ui-monospace, Menlo, monospace; overflow: hidden; }
+    canvas { display: block; }
+    #ui { position: fixed; top: 8px; left: 8px; background: rgba(0,0,0,0.55); padding: 8px 10px; border-radius: 6px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; max-width: calc(100vw - 40px); }
+    #ui select, #ui button, #ui input { font: inherit; }
+    #stats { position: fixed; bottom: 8px; left: 8px; background: rgba(0,0,0,0.55); padding: 4px 8px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <select id="pose">
+      <option>idle</option><option>aim</option><option>walk</option><option>patrol</option><option>run</option><option>strafe</option><option>back</option>
+      <option>kneel</option><option>crouchwalk</option><option>turn</option><option>fire</option><option>die</option>
+    </select>
+    <select id="cam"><option>orbit</option><option>front</option><option>side</option><option>back</option><option>three4</option><option>head</option><option>hands</option><option>feet</option><option>far</option></select>
+    <select id="lod"><option value="0">LOD0</option><option value="1">LOD1</option></select>
+    <label>pitch <input type="range" id="pitch" min="-0.6" max="0.6" step="0.01" value="0" /></label>
+    <label><input type="checkbox" id="slope" /> slope</label>
+    <label><input type="checkbox" id="pause" /> pause</label>
+    <button id="reset">reset</button>
+  </div>
+  <div id="stats"></div>
+  <script type="module" src="./soldier-lab.js"></script>
+</body>
+</html>

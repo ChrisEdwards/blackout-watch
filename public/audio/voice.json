@@ -1,0 +1,2138 @@
+{
+ "df.board": {
+  "file": "df.board.mp3",
+  "role": "dustoff",
+  "dur": 5.16,
+  "sig": "1220d24814",
+  "score": 1,
+  "heard": "Wraith one aboard. Dust off two one, wheels up. Nice work out there"
+ },
+ "df.fire": {
+  "file": "df.fire.mp3",
+  "role": "dustoff",
+  "dur": 3.02,
+  "sig": "0d2bd5d006",
+  "score": 1,
+  "heard": "Taking fire from the tree line. Make it quick, Wraith"
+ },
+ "df.landed": {
+  "file": "df.landed.mp3",
+  "role": "dustoff",
+  "dur": 2.52,
+  "sig": "f47d9aa4b8",
+  "score": 1,
+  "heard": "Wheels down. Get aboard, Wraith"
+ },
+ "df.smoke": {
+  "file": "df.smoke.mp3",
+  "role": "dustoff",
+  "dur": 5.84,
+  "sig": "f08d924f4b",
+  "score": 1,
+  "heard": "Wraith One, dust off two one. I see green smoke. Twenty seconds out. Hold the perimeter"
+ },
+ "df.ten": {
+  "file": "df.ten.mp3",
+  "role": "dustoff",
+  "dur": 3.29,
+  "sig": "06f9d5ec21",
+  "score": 1,
+  "heard": "10 seconds. Coming in hot. Keep their heads down"
+ },
+ "hq.alert": {
+  "file": "hq.alert.mp3",
+  "role": "hq",
+  "dur": 5.41,
+  "sig": "ae164c4595",
+  "score": 1,
+  "heard": "All units, all units, intruder at the relay. Converge on the outpost now"
+ },
+ "hq.check1": {
+  "file": "hq.check1.mp3",
+  "role": "hq",
+  "dur": 3.2,
+  "sig": "7a3f43188f",
+  "score": 1,
+  "heard": "Patrol, radio check. Patrol, respond"
+ },
+ "hq.check2": {
+  "file": "hq.check2.mp3",
+  "role": "hq",
+  "dur": 3.14,
+  "sig": "e95e9aa34e",
+  "score": 1,
+  "heard": "Sentry, check in. Sentry, do you copy?"
+ },
+ "hq.convoy": {
+  "file": "hq.convoy.mp3",
+  "role": "hq",
+  "dur": 3.83,
+  "sig": "891d419c33",
+  "score": 1,
+  "heard": "Convoy is rolling. Dismounts, prepare to deploy"
+ },
+ "hq.lz": {
+  "file": "hq.lz.mp3",
+  "role": "hq",
+  "dur": 2.68,
+  "sig": "1ddacc212e",
+  "score": 1,
+  "heard": "They're heading for the helipad. Cut them off"
+ },
+ "hq.mill": {
+  "file": "hq.mill.mp3",
+  "role": "hq",
+  "dur": 3.24,
+  "sig": "40f0a81be9",
+  "score": 0.33,
+  "heard": "MilTeam, report. MilTeam, respond"
+ },
+ "merc1.clear.0": {
+  "file": "merc1.clear.0.mp3",
+  "role": "merc1",
+  "dur": 2.28,
+  "sig": "c5c14a829e",
+  "score": 1,
+  "heard": "Nothing. Probably a deer"
+ },
+ "merc1.clear.1": {
+  "file": "merc1.clear.1.mp3",
+  "role": "merc1",
+  "dur": 2.73,
+  "sig": "149f323e2b",
+  "score": 1,
+  "heard": "All clear. Back to it"
+ },
+ "merc1.clear.2": {
+  "file": "merc1.clear.2.mp3",
+  "role": "merc1",
+  "dur": 1.42,
+  "sig": "06bb954ac5",
+  "score": 1,
+  "heard": "Jumping at shadows"
+ },
+ "merc1.contact.0": {
+  "file": "merc1.contact.0.mp3",
+  "role": "merc1",
+  "dur": 1.73,
+  "sig": "ab85992a4d",
+  "score": 1,
+  "heard": "Contact! Contact!"
+ },
+ "merc1.contact.1": {
+  "file": "merc1.contact.1.mp3",
+  "role": "merc1",
+  "dur": 1.86,
+  "sig": "9a2e9cda01",
+  "score": 1,
+  "heard": "There! In the trees!"
+ },
+ "merc1.contact.2": {
+  "file": "merc1.contact.2.mp3",
+  "role": "merc1",
+  "dur": 1.43,
+  "sig": "6c91569383",
+  "score": 1,
+  "heard": "Shooter, front!"
+ },
+ "merc1.contact.3": {
+  "file": "merc1.contact.3.mp3",
+  "role": "merc1",
+  "dur": 2.14,
+  "sig": "9066a3f73e",
+  "score": 1,
+  "heard": "Eyes on. Engaging"
+ },
+ "merc1.death.0": {
+  "file": "merc1.death.0.mp3",
+  "role": "merc1",
+  "dur": 1.93,
+  "sig": "63df32c0ae",
+  "score": 1,
+  "heard": ""
+ },
+ "merc1.death.1": {
+  "file": "merc1.death.1.mp3",
+  "role": "merc1",
+  "dur": 0.89,
+  "sig": "f99434de6c",
+  "score": 1,
+  "heard": ""
+ },
+ "merc1.death.2": {
+  "file": "merc1.death.2.mp3",
+  "role": "merc1",
+  "dur": 1.64,
+  "sig": "d59402e111",
+  "score": 1,
+  "heard": ""
+ },
+ "merc1.dodge.0": {
+  "file": "merc1.dodge.0.mp3",
+  "role": "merc1",
+  "dur": 1.79,
+  "sig": "953b5361a6",
+  "score": 1,
+  "heard": "Grenade! Move, move!"
+ },
+ "merc1.dodge.1": {
+  "file": "merc1.dodge.1.mp3",
+  "role": "merc1",
+  "dur": 0.85,
+  "sig": "a6695ed8ff",
+  "score": 1,
+  "heard": "Get clear!"
+ },
+ "merc1.flank.0": {
+  "file": "merc1.flank.0.mp3",
+  "role": "merc1",
+  "dur": 1.46,
+  "sig": "9ca34758e6",
+  "score": 1,
+  "heard": "Moving left!"
+ },
+ "merc1.flank.1": {
+  "file": "merc1.flank.1.mp3",
+  "role": "merc1",
+  "dur": 1.25,
+  "sig": "ae6a22c7fb",
+  "score": 1,
+  "heard": "Flanking!"
+ },
+ "merc1.flank.2": {
+  "file": "merc1.flank.2.mp3",
+  "role": "merc1",
+  "dur": 2.24,
+  "sig": "164e0a2460",
+  "score": 1,
+  "heard": "Go around! Go around!"
+ },
+ "merc1.frag.0": {
+  "file": "merc1.frag.0.mp3",
+  "role": "merc1",
+  "dur": 1.06,
+  "sig": "6cb523f040",
+  "score": 1,
+  "heard": "Frag out!"
+ },
+ "merc1.frag.1": {
+  "file": "merc1.frag.1.mp3",
+  "role": "merc1",
+  "dur": 1.7,
+  "sig": "4901432660",
+  "score": 1,
+  "heard": "Grenade! Heads down"
+ },
+ "merc1.hit.0": {
+  "file": "merc1.hit.0.mp3",
+  "role": "merc1",
+  "dur": 1.55,
+  "sig": "23a325ab9e",
+  "score": 1,
+  "heard": ""
+ },
+ "merc1.hit.1": {
+  "file": "merc1.hit.1.mp3",
+  "role": "merc1",
+  "dur": 1.48,
+  "sig": "bd37ea2e2a",
+  "score": 1,
+  "heard": ""
+ },
+ "merc1.hit.2": {
+  "file": "merc1.hit.2.mp3",
+  "role": "merc1",
+  "dur": 1.64,
+  "sig": "5a6203db31",
+  "score": 1,
+  "heard": ""
+ },
+ "merc1.mandown.0": {
+  "file": "merc1.mandown.0.mp3",
+  "role": "merc1",
+  "dur": 1.13,
+  "sig": "762ced2bf0",
+  "score": 1,
+  "heard": "Man down!"
+ },
+ "merc1.mandown.1": {
+  "file": "merc1.mandown.1.mp3",
+  "role": "merc1",
+  "dur": 1.15,
+  "sig": "13d6f40721",
+  "score": 1,
+  "heard": "We lost one!"
+ },
+ "merc1.mandown.2": {
+  "file": "merc1.mandown.2.mp3",
+  "role": "merc1",
+  "dur": 1.81,
+  "sig": "4dd5748ea5",
+  "score": 1,
+  "heard": "I have got one down"
+ },
+ "merc1.push.0": {
+  "file": "merc1.push.0.mp3",
+  "role": "merc1",
+  "dur": 1.26,
+  "sig": "4693db98e6",
+  "score": 1,
+  "heard": "Push the terminal"
+ },
+ "merc1.push.1": {
+  "file": "merc1.push.1.mp3",
+  "role": "merc1",
+  "dur": 2.11,
+  "sig": "1ee5fc87c2",
+  "score": 1,
+  "heard": "Move up! Move up!"
+ },
+ "merc1.push.2": {
+  "file": "merc1.push.2.mp3",
+  "role": "merc1",
+  "dur": 1.6,
+  "sig": "b2b88f6cbe",
+  "score": 1,
+  "heard": "Take back the relay!"
+ },
+ "merc1.reload.0": {
+  "file": "merc1.reload.0.mp3",
+  "role": "merc1",
+  "dur": 0.89,
+  "sig": "5a5b65c2b8",
+  "score": 1,
+  "heard": "Reloading!"
+ },
+ "merc1.reload.1": {
+  "file": "merc1.reload.1.mp3",
+  "role": "merc1",
+  "dur": 1.09,
+  "sig": "fbf0de6529",
+  "score": 1,
+  "heard": "Changing mag!"
+ },
+ "merc1.reload.2": {
+  "file": "merc1.reload.2.mp3",
+  "role": "merc1",
+  "dur": 1.56,
+  "sig": "b327ea2356",
+  "score": 1,
+  "heard": "Cover me. Reloading"
+ },
+ "merc1.search.0": {
+  "file": "merc1.search.0.mp3",
+  "role": "merc1",
+  "dur": 1.23,
+  "sig": "dd2a9e4fc4",
+  "score": 1,
+  "heard": "Where did they go?"
+ },
+ "merc1.search.1": {
+  "file": "merc1.search.1.mp3",
+  "role": "merc1",
+  "dur": 1.88,
+  "sig": "7f5e176190",
+  "score": 1,
+  "heard": "Spread out! Find them!"
+ },
+ "merc1.search.2": {
+  "file": "merc1.search.2.mp3",
+  "role": "merc1",
+  "dur": 1.37,
+  "sig": "9ff12bdc92",
+  "score": 1,
+  "heard": "Lost visual"
+ },
+ "merc1.smoke.0": {
+  "file": "merc1.smoke.0.mp3",
+  "role": "merc1",
+  "dur": 1.04,
+  "sig": "7fc686812b",
+  "score": 1,
+  "heard": "Popping smoke"
+ },
+ "merc1.smoke.1": {
+  "file": "merc1.smoke.1.mp3",
+  "role": "merc1",
+  "dur": 1.77,
+  "sig": "5b4c3e8b1e",
+  "score": 1,
+  "heard": "Smoke out! Move!"
+ },
+ "merc1.suppressed.0": {
+  "file": "merc1.suppressed.0.mp3",
+  "role": "merc1",
+  "dur": 1.09,
+  "sig": "adeedcd12a",
+  "score": 1,
+  "heard": "Taking fire!"
+ },
+ "merc1.suppressed.1": {
+  "file": "merc1.suppressed.1.mp3",
+  "role": "merc1",
+  "dur": 1.34,
+  "sig": "41c14b700f",
+  "score": 1,
+  "heard": "I am pinned down!"
+ },
+ "merc1.suppressed.2": {
+  "file": "merc1.suppressed.2.mp3",
+  "role": "merc1",
+  "dur": 1.24,
+  "sig": "83f11c3131",
+  "score": 1,
+  "heard": "Covering fire!"
+ },
+ "merc1.suspicious.0": {
+  "file": "merc1.suspicious.0.mp3",
+  "role": "merc1",
+  "dur": 1.82,
+  "sig": "ed2af0d07c",
+  "score": 1,
+  "heard": "Hold up. You hear that?"
+ },
+ "merc1.suspicious.1": {
+  "file": "merc1.suspicious.1.mp3",
+  "role": "merc1",
+  "dur": 1.9,
+  "sig": "b03d988a81",
+  "score": 1,
+  "heard": "Something is moving out there"
+ },
+ "merc1.suspicious.2": {
+  "file": "merc1.suspicious.2.mp3",
+  "role": "merc1",
+  "dur": 0.82,
+  "sig": "93662284d8",
+  "score": 1,
+  "heard": "Who is there?"
+ },
+ "merc1.suspicious.3": {
+  "file": "merc1.suspicious.3.mp3",
+  "role": "merc1",
+  "dur": 1.06,
+  "sig": "30ebf969ef",
+  "score": 1,
+  "heard": "I heard something"
+ },
+ "merc2.clear.0": {
+  "file": "merc2.clear.0.mp3",
+  "role": "merc2",
+  "dur": 2.2,
+  "sig": "01d0df933a",
+  "score": 1,
+  "heard": "Nothing. Probably a deer"
+ },
+ "merc2.clear.1": {
+  "file": "merc2.clear.1.mp3",
+  "role": "merc2",
+  "dur": 2.51,
+  "sig": "98c800c39d",
+  "score": 1,
+  "heard": "All clear. Back to it"
+ },
+ "merc2.clear.2": {
+  "file": "merc2.clear.2.mp3",
+  "role": "merc2",
+  "dur": 1.59,
+  "sig": "567663df49",
+  "score": 1,
+  "heard": "Jumping at shadows"
+ },
+ "merc2.contact.0": {
+  "file": "merc2.contact.0.mp3",
+  "role": "merc2",
+  "dur": 1.85,
+  "sig": "2aaa6240c8",
+  "score": 1,
+  "heard": "Contact! Contact!"
+ },
+ "merc2.contact.1": {
+  "file": "merc2.contact.1.mp3",
+  "role": "merc2",
+  "dur": 1.79,
+  "sig": "12ba5daca4",
+  "score": 1,
+  "heard": "There, in the trees!"
+ },
+ "merc2.contact.2": {
+  "file": "merc2.contact.2.mp3",
+  "role": "merc2",
+  "dur": 1.29,
+  "sig": "eb12c71cb0",
+  "score": 1,
+  "heard": "Shooter, front"
+ },
+ "merc2.contact.3": {
+  "file": "merc2.contact.3.mp3",
+  "role": "merc2",
+  "dur": 1.97,
+  "sig": "02b4f2474c",
+  "score": 1,
+  "heard": "Eyes on. Engaging"
+ },
+ "merc2.death.0": {
+  "file": "merc2.death.0.mp3",
+  "role": "merc2",
+  "dur": 1.81,
+  "sig": "cf6fa331ff",
+  "score": 1,
+  "heard": ""
+ },
+ "merc2.death.1": {
+  "file": "merc2.death.1.mp3",
+  "role": "merc2",
+  "dur": 1.62,
+  "sig": "e3fdaee8df",
+  "score": 1,
+  "heard": ""
+ },
+ "merc2.death.2": {
+  "file": "merc2.death.2.mp3",
+  "role": "merc2",
+  "dur": 1.73,
+  "sig": "96e0a2a3b2",
+  "score": 1,
+  "heard": ""
+ },
+ "merc2.dodge.0": {
+  "file": "merc2.dodge.0.mp3",
+  "role": "merc2",
+  "dur": 1.79,
+  "sig": "a11365b860",
+  "score": 1,
+  "heard": "Grenade! Move, move!"
+ },
+ "merc2.dodge.1": {
+  "file": "merc2.dodge.1.mp3",
+  "role": "merc2",
+  "dur": 0.86,
+  "sig": "f1dda9ee70",
+  "score": 1,
+  "heard": "Get clear!"
+ },
+ "merc2.flank.0": {
+  "file": "merc2.flank.0.mp3",
+  "role": "merc2",
+  "dur": 1.3,
+  "sig": "525b7b4748",
+  "score": 1,
+  "heard": "Moving left"
+ },
+ "merc2.flank.1": {
+  "file": "merc2.flank.1.mp3",
+  "role": "merc2",
+  "dur": 0.82,
+  "sig": "6fee43aff0",
+  "score": 1,
+  "heard": "Flanking!"
+ },
+ "merc2.flank.2": {
+  "file": "merc2.flank.2.mp3",
+  "role": "merc2",
+  "dur": 2.41,
+  "sig": "70a10ae010",
+  "score": 1,
+  "heard": "Go around. Go around"
+ },
+ "merc2.frag.0": {
+  "file": "merc2.frag.0.mp3",
+  "role": "merc2",
+  "dur": 1.05,
+  "sig": "2ea1fbd4b2",
+  "score": 1,
+  "heard": "Frag out"
+ },
+ "merc2.frag.1": {
+  "file": "merc2.frag.1.mp3",
+  "role": "merc2",
+  "dur": 1.89,
+  "sig": "200a5474ad",
+  "score": 1,
+  "heard": "Grenade! Heads down!"
+ },
+ "merc2.hit.0": {
+  "file": "merc2.hit.0.mp3",
+  "role": "merc2",
+  "dur": 1.37,
+  "sig": "35b446ac91",
+  "score": 1,
+  "heard": ""
+ },
+ "merc2.hit.1": {
+  "file": "merc2.hit.1.mp3",
+  "role": "merc2",
+  "dur": 1.61,
+  "sig": "f3af7618fb",
+  "score": 1,
+  "heard": ""
+ },
+ "merc2.hit.2": {
+  "file": "merc2.hit.2.mp3",
+  "role": "merc2",
+  "dur": 1.45,
+  "sig": "0c02a9dfb7",
+  "score": 1,
+  "heard": ""
+ },
+ "merc2.mandown.0": {
+  "file": "merc2.mandown.0.mp3",
+  "role": "merc2",
+  "dur": 1.05,
+  "sig": "08331601d5",
+  "score": 1,
+  "heard": "Man down!"
+ },
+ "merc2.mandown.1": {
+  "file": "merc2.mandown.1.mp3",
+  "role": "merc2",
+  "dur": 1.17,
+  "sig": "67f10ee021",
+  "score": 1,
+  "heard": "We lost one!"
+ },
+ "merc2.mandown.2": {
+  "file": "merc2.mandown.2.mp3",
+  "role": "merc2",
+  "dur": 1.7,
+  "sig": "fb179f5430",
+  "score": 1,
+  "heard": "I have got one down"
+ },
+ "merc2.push.0": {
+  "file": "merc2.push.0.mp3",
+  "role": "merc2",
+  "dur": 1.16,
+  "sig": "9b42fca660",
+  "score": 1,
+  "heard": "Push the terminal"
+ },
+ "merc2.push.1": {
+  "file": "merc2.push.1.mp3",
+  "role": "merc2",
+  "dur": 1.77,
+  "sig": "65f12ba8c5",
+  "score": 1,
+  "heard": "Move up! Move up!"
+ },
+ "merc2.push.2": {
+  "file": "merc2.push.2.mp3",
+  "role": "merc2",
+  "dur": 1.88,
+  "sig": "ddb1af84ed",
+  "score": 1,
+  "heard": "Take back the relay"
+ },
+ "merc2.reload.0": {
+  "file": "merc2.reload.0.mp3",
+  "role": "merc2",
+  "dur": 0.98,
+  "sig": "f15485613c",
+  "score": 1,
+  "heard": "Reloading"
+ },
+ "merc2.reload.1": {
+  "file": "merc2.reload.1.mp3",
+  "role": "merc2",
+  "dur": 0.96,
+  "sig": "2f26ac5821",
+  "score": 1,
+  "heard": "Changing mag"
+ },
+ "merc2.reload.2": {
+  "file": "merc2.reload.2.mp3",
+  "role": "merc2",
+  "dur": 1.38,
+  "sig": "4a24e66cba",
+  "score": 1,
+  "heard": "Cover me, reloading"
+ },
+ "merc2.search.0": {
+  "file": "merc2.search.0.mp3",
+  "role": "merc2",
+  "dur": 1.47,
+  "sig": "0bc90e0621",
+  "score": 1,
+  "heard": "Where did they go?"
+ },
+ "merc2.search.1": {
+  "file": "merc2.search.1.mp3",
+  "role": "merc2",
+  "dur": 1.77,
+  "sig": "dc4b5cd412",
+  "score": 1,
+  "heard": "Spread out. Find them"
+ },
+ "merc2.search.2": {
+  "file": "merc2.search.2.mp3",
+  "role": "merc2",
+  "dur": 1.21,
+  "sig": "7e4d7a70da",
+  "score": 1,
+  "heard": "Lost visual"
+ },
+ "merc2.smoke.0": {
+  "file": "merc2.smoke.0.mp3",
+  "role": "merc2",
+  "dur": 0.98,
+  "sig": "3bbd287ae4",
+  "score": 1,
+  "heard": "Popping smoke"
+ },
+ "merc2.smoke.1": {
+  "file": "merc2.smoke.1.mp3",
+  "role": "merc2",
+  "dur": 1.87,
+  "sig": "840fe8b63e",
+  "score": 1,
+  "heard": "Smoke out. Move"
+ },
+ "merc2.suppressed.0": {
+  "file": "merc2.suppressed.0.mp3",
+  "role": "merc2",
+  "dur": 1.05,
+  "sig": "9e96b10b6d",
+  "score": 1,
+  "heard": "Taking fire!"
+ },
+ "merc2.suppressed.1": {
+  "file": "merc2.suppressed.1.mp3",
+  "role": "merc2",
+  "dur": 1.38,
+  "sig": "12c6cc49c2",
+  "score": 1,
+  "heard": "I am pinned down"
+ },
+ "merc2.suppressed.2": {
+  "file": "merc2.suppressed.2.mp3",
+  "role": "merc2",
+  "dur": 1.12,
+  "sig": "87ae44e0c1",
+  "score": 1,
+  "heard": "Covering fire"
+ },
+ "merc2.suspicious.0": {
+  "file": "merc2.suspicious.0.mp3",
+  "role": "merc2",
+  "dur": 2.08,
+  "sig": "ce490d0480",
+  "score": 1,
+  "heard": "Hold up. You hear that?"
+ },
+ "merc2.suspicious.1": {
+  "file": "merc2.suspicious.1.mp3",
+  "role": "merc2",
+  "dur": 1.88,
+  "sig": "549cddee88",
+  "score": 1,
+  "heard": "Something is moving out there."
+ },
+ "merc2.suspicious.2": {
+  "file": "merc2.suspicious.2.mp3",
+  "role": "merc2",
+  "dur": 0.81,
+  "sig": "87cb0fb507",
+  "score": 1,
+  "heard": "Who is there?"
+ },
+ "merc2.suspicious.3": {
+  "file": "merc2.suspicious.3.mp3",
+  "role": "merc2",
+  "dur": 1.32,
+  "sig": "30799408fe",
+  "score": 1,
+  "heard": "I heard something"
+ },
+ "merc3.clear.0": {
+  "file": "merc3.clear.0.mp3",
+  "role": "merc3",
+  "dur": 1.94,
+  "sig": "ed6df3da06",
+  "score": 1,
+  "heard": "Nothing. Probably a deer"
+ },
+ "merc3.clear.1": {
+  "file": "merc3.clear.1.mp3",
+  "role": "merc3",
+  "dur": 2.63,
+  "sig": "4ed5313e7c",
+  "score": 1,
+  "heard": "All clear. Back to it"
+ },
+ "merc3.clear.2": {
+  "file": "merc3.clear.2.mp3",
+  "role": "merc3",
+  "dur": 1.82,
+  "sig": "52cf4355f9",
+  "score": 1,
+  "heard": "Jumping at shadows"
+ },
+ "merc3.contact.0": {
+  "file": "merc3.contact.0.mp3",
+  "role": "merc3",
+  "dur": 1.68,
+  "sig": "a24570f1d4",
+  "score": 1,
+  "heard": "Contact! Contact!"
+ },
+ "merc3.contact.1": {
+  "file": "merc3.contact.1.mp3",
+  "role": "merc3",
+  "dur": 1.6,
+  "sig": "5d8836c544",
+  "score": 1,
+  "heard": "There, in the trees!"
+ },
+ "merc3.contact.2": {
+  "file": "merc3.contact.2.mp3",
+  "role": "merc3",
+  "dur": 1.23,
+  "sig": "1ee5d26fec",
+  "score": 1,
+  "heard": "Shooter, front"
+ },
+ "merc3.contact.3": {
+  "file": "merc3.contact.3.mp3",
+  "role": "merc3",
+  "dur": 1.72,
+  "sig": "53104847e5",
+  "score": 1,
+  "heard": "Eyes on. Engaging"
+ },
+ "merc3.death.0": {
+  "file": "merc3.death.0.mp3",
+  "role": "merc3",
+  "dur": 1.6,
+  "sig": "c6561f7617",
+  "score": 1,
+  "heard": ""
+ },
+ "merc3.death.1": {
+  "file": "merc3.death.1.mp3",
+  "role": "merc3",
+  "dur": 1.28,
+  "sig": "993bc503ff",
+  "score": 1,
+  "heard": ""
+ },
+ "merc3.death.2": {
+  "file": "merc3.death.2.mp3",
+  "role": "merc3",
+  "dur": 1.53,
+  "sig": "576ca0e270",
+  "score": 1,
+  "heard": ""
+ },
+ "merc3.dodge.0": {
+  "file": "merc3.dodge.0.mp3",
+  "role": "merc3",
+  "dur": 1.65,
+  "sig": "050473406e",
+  "score": 1,
+  "heard": "Grenade! Move, move"
+ },
+ "merc3.dodge.1": {
+  "file": "merc3.dodge.1.mp3",
+  "role": "merc3",
+  "dur": 1.03,
+  "sig": "a1758401bd",
+  "score": 1,
+  "heard": "Get clear!"
+ },
+ "merc3.flank.0": {
+  "file": "merc3.flank.0.mp3",
+  "role": "merc3",
+  "dur": 1.11,
+  "sig": "8007a17fe3",
+  "score": 1,
+  "heard": "Moving left"
+ },
+ "merc3.flank.1": {
+  "file": "merc3.flank.1.mp3",
+  "role": "merc3",
+  "dur": 0.81,
+  "sig": "b1fdbb2b5a",
+  "score": 1,
+  "heard": "Flanking!"
+ },
+ "merc3.flank.2": {
+  "file": "merc3.flank.2.mp3",
+  "role": "merc3",
+  "dur": 2.02,
+  "sig": "280f7519de",
+  "score": 1,
+  "heard": "Go around! Go around!"
+ },
+ "merc3.frag.0": {
+  "file": "merc3.frag.0.mp3",
+  "role": "merc3",
+  "dur": 0.74,
+  "sig": "0a79c569f9",
+  "score": 1,
+  "heard": "Frag out!"
+ },
+ "merc3.frag.1": {
+  "file": "merc3.frag.1.mp3",
+  "role": "merc3",
+  "dur": 1.57,
+  "sig": "157adde1ac",
+  "score": 1,
+  "heard": "Grenade! Heads down!"
+ },
+ "merc3.hit.0": {
+  "file": "merc3.hit.0.mp3",
+  "role": "merc3",
+  "dur": 1.34,
+  "sig": "c3f52d9201",
+  "score": 1,
+  "heard": ""
+ },
+ "merc3.hit.1": {
+  "file": "merc3.hit.1.mp3",
+  "role": "merc3",
+  "dur": 1.46,
+  "sig": "535d154922",
+  "score": 1,
+  "heard": ""
+ },
+ "merc3.hit.2": {
+  "file": "merc3.hit.2.mp3",
+  "role": "merc3",
+  "dur": 1.47,
+  "sig": "0628d78bb2",
+  "score": 1,
+  "heard": ""
+ },
+ "merc3.mandown.0": {
+  "file": "merc3.mandown.0.mp3",
+  "role": "merc3",
+  "dur": 1.01,
+  "sig": "4e59cd87ae",
+  "score": 1,
+  "heard": "Man down!"
+ },
+ "merc3.mandown.1": {
+  "file": "merc3.mandown.1.mp3",
+  "role": "merc3",
+  "dur": 1.3,
+  "sig": "a7a84aa264",
+  "score": 1,
+  "heard": "We lost one!"
+ },
+ "merc3.mandown.2": {
+  "file": "merc3.mandown.2.mp3",
+  "role": "merc3",
+  "dur": 1.96,
+  "sig": "c94587cf74",
+  "score": 1,
+  "heard": "I have got one down"
+ },
+ "merc3.push.0": {
+  "file": "merc3.push.0.mp3",
+  "role": "merc3",
+  "dur": 1.37,
+  "sig": "72f02bcefe",
+  "score": 1,
+  "heard": "Push the terminal"
+ },
+ "merc3.push.1": {
+  "file": "merc3.push.1.mp3",
+  "role": "merc3",
+  "dur": 1.82,
+  "sig": "c5e7182dd2",
+  "score": 1,
+  "heard": "Move up! Move up"
+ },
+ "merc3.push.2": {
+  "file": "merc3.push.2.mp3",
+  "role": "merc3",
+  "dur": 1.59,
+  "sig": "49c77da73f",
+  "score": 1,
+  "heard": "Take back the relay"
+ },
+ "merc3.reload.0": {
+  "file": "merc3.reload.0.mp3",
+  "role": "merc3",
+  "dur": 1.16,
+  "sig": "7014f70b52",
+  "score": 1,
+  "heard": "Reloading"
+ },
+ "merc3.reload.1": {
+  "file": "merc3.reload.1.mp3",
+  "role": "merc3",
+  "dur": 0.99,
+  "sig": "f4c6cb1d14",
+  "score": 1,
+  "heard": "Changing mag"
+ },
+ "merc3.reload.2": {
+  "file": "merc3.reload.2.mp3",
+  "role": "merc3",
+  "dur": 1.5,
+  "sig": "8a9a9a84b6",
+  "score": 1,
+  "heard": "Cover me, reloading!"
+ },
+ "merc3.search.0": {
+  "file": "merc3.search.0.mp3",
+  "role": "merc3",
+  "dur": 1.26,
+  "sig": "097ebb3af6",
+  "score": 1,
+  "heard": "Where did they go?"
+ },
+ "merc3.search.1": {
+  "file": "merc3.search.1.mp3",
+  "role": "merc3",
+  "dur": 1.75,
+  "sig": "5fa13cfebb",
+  "score": 1,
+  "heard": "Spread out! Find them!"
+ },
+ "merc3.search.2": {
+  "file": "merc3.search.2.mp3",
+  "role": "merc3",
+  "dur": 1.39,
+  "sig": "ca21f49cc9",
+  "score": 1,
+  "heard": "Lost visual"
+ },
+ "merc3.smoke.0": {
+  "file": "merc3.smoke.0.mp3",
+  "role": "merc3",
+  "dur": 0.99,
+  "sig": "5125210577",
+  "score": 1,
+  "heard": "Popping smoke"
+ },
+ "merc3.smoke.1": {
+  "file": "merc3.smoke.1.mp3",
+  "role": "merc3",
+  "dur": 1.43,
+  "sig": "5095d9a322",
+  "score": 1,
+  "heard": "Smoke out! Move!"
+ },
+ "merc3.suppressed.0": {
+  "file": "merc3.suppressed.0.mp3",
+  "role": "merc3",
+  "dur": 1.01,
+  "sig": "44b965456d",
+  "score": 1,
+  "heard": "Taking fire!"
+ },
+ "merc3.suppressed.1": {
+  "file": "merc3.suppressed.1.mp3",
+  "role": "merc3",
+  "dur": 1.36,
+  "sig": "3e94ab64f7",
+  "score": 1,
+  "heard": "I am pinned down"
+ },
+ "merc3.suppressed.2": {
+  "file": "merc3.suppressed.2.mp3",
+  "role": "merc3",
+  "dur": 1.33,
+  "sig": "fb5e70da94",
+  "score": 1,
+  "heard": "Covering fire"
+ },
+ "merc3.suspicious.0": {
+  "file": "merc3.suspicious.0.mp3",
+  "role": "merc3",
+  "dur": 1.87,
+  "sig": "5621cc2d65",
+  "score": 1,
+  "heard": "Hold up. You hear that?"
+ },
+ "merc3.suspicious.1": {
+  "file": "merc3.suspicious.1.mp3",
+  "role": "merc3",
+  "dur": 1.96,
+  "sig": "41eab16267",
+  "score": 1,
+  "heard": "Something is moving out there"
+ },
+ "merc3.suspicious.2": {
+  "file": "merc3.suspicious.2.mp3",
+  "role": "merc3",
+  "dur": 0.76,
+  "sig": "e4d5272d8b",
+  "score": 1,
+  "heard": "Who is there?"
+ },
+ "merc3.suspicious.3": {
+  "file": "merc3.suspicious.3.mp3",
+  "role": "merc3",
+  "dur": 1.38,
+  "sig": "ebcd8f68b5",
+  "score": 1,
+  "heard": "I heard something"
+ },
+ "merc4.clear.0": {
+  "file": "merc4.clear.0.mp3",
+  "role": "merc4",
+  "dur": 2.49,
+  "sig": "70bc4c8e84",
+  "score": 1,
+  "heard": "Nothing. Probably a deer"
+ },
+ "merc4.clear.1": {
+  "file": "merc4.clear.1.mp3",
+  "role": "merc4",
+  "dur": 3.01,
+  "sig": "76c7029993",
+  "score": 1,
+  "heard": "All clear. Back to it"
+ },
+ "merc4.clear.2": {
+  "file": "merc4.clear.2.mp3",
+  "role": "merc4",
+  "dur": 1.71,
+  "sig": "ddfa486254",
+  "score": 1,
+  "heard": "Jumping at shadows"
+ },
+ "merc4.contact.0": {
+  "file": "merc4.contact.0.mp3",
+  "role": "merc4",
+  "dur": 2.22,
+  "sig": "8ec4b2d580",
+  "score": 1,
+  "heard": "Contact! Contact!"
+ },
+ "merc4.contact.1": {
+  "file": "merc4.contact.1.mp3",
+  "role": "merc4",
+  "dur": 1.98,
+  "sig": "68fe475f6e",
+  "score": 1,
+  "heard": "There, in the trees"
+ },
+ "merc4.contact.2": {
+  "file": "merc4.contact.2.mp3",
+  "role": "merc4",
+  "dur": 1.72,
+  "sig": "e8b1966021",
+  "score": 1,
+  "heard": "Shooter, front"
+ },
+ "merc4.contact.3": {
+  "file": "merc4.contact.3.mp3",
+  "role": "merc4",
+  "dur": 2.21,
+  "sig": "6e7dad7a43",
+  "score": 1,
+  "heard": "Eyes on engaging"
+ },
+ "merc4.death.0": {
+  "file": "merc4.death.0.mp3",
+  "role": "merc4",
+  "dur": 1.73,
+  "sig": "2493077969",
+  "score": 1,
+  "heard": ""
+ },
+ "merc4.death.1": {
+  "file": "merc4.death.1.mp3",
+  "role": "merc4",
+  "dur": 0.6,
+  "sig": "5afda800ed",
+  "score": 1,
+  "heard": ""
+ },
+ "merc4.death.2": {
+  "file": "merc4.death.2.mp3",
+  "role": "merc4",
+  "dur": 1.66,
+  "sig": "880991b515",
+  "score": 1,
+  "heard": ""
+ },
+ "merc4.dodge.0": {
+  "file": "merc4.dodge.0.mp3",
+  "role": "merc4",
+  "dur": 2,
+  "sig": "92f37f586a",
+  "score": 1,
+  "heard": "Grenade! Move! Move!"
+ },
+ "merc4.dodge.1": {
+  "file": "merc4.dodge.1.mp3",
+  "role": "merc4",
+  "dur": 1.01,
+  "sig": "a81a628bd4",
+  "score": 1,
+  "heard": "Get clear!"
+ },
+ "merc4.flank.0": {
+  "file": "merc4.flank.0.mp3",
+  "role": "merc4",
+  "dur": 1.3,
+  "sig": "77bda3fc69",
+  "score": 1,
+  "heard": "Moving left"
+ },
+ "merc4.flank.1": {
+  "file": "merc4.flank.1.mp3",
+  "role": "merc4",
+  "dur": 0.96,
+  "sig": "e5518029ab",
+  "score": 1,
+  "heard": "Flanking!"
+ },
+ "merc4.flank.2": {
+  "file": "merc4.flank.2.mp3",
+  "role": "merc4",
+  "dur": 2.66,
+  "sig": "82d48b9e3a",
+  "score": 1,
+  "heard": "Go around! Go around!"
+ },
+ "merc4.frag.0": {
+  "file": "merc4.frag.0.mp3",
+  "role": "merc4",
+  "dur": 1.18,
+  "sig": "99d5b9759c",
+  "score": 1,
+  "heard": "Frag out!"
+ },
+ "merc4.frag.1": {
+  "file": "merc4.frag.1.mp3",
+  "role": "merc4",
+  "dur": 1.75,
+  "sig": "7c426bd67c",
+  "score": 1,
+  "heard": "Grenade! Heads down!"
+ },
+ "merc4.hit.0": {
+  "file": "merc4.hit.0.mp3",
+  "role": "merc4",
+  "dur": 1.77,
+  "sig": "cbf21ce56d",
+  "score": 1,
+  "heard": ""
+ },
+ "merc4.hit.1": {
+  "file": "merc4.hit.1.mp3",
+  "role": "merc4",
+  "dur": 1.69,
+  "sig": "c6d1271da3",
+  "score": 1,
+  "heard": ""
+ },
+ "merc4.hit.2": {
+  "file": "merc4.hit.2.mp3",
+  "role": "merc4",
+  "dur": 1.65,
+  "sig": "8650d811b7",
+  "score": 1,
+  "heard": ""
+ },
+ "merc4.mandown.0": {
+  "file": "merc4.mandown.0.mp3",
+  "role": "merc4",
+  "dur": 1.24,
+  "sig": "b5d5cf06bf",
+  "score": 1,
+  "heard": "Man down!"
+ },
+ "merc4.mandown.1": {
+  "file": "merc4.mandown.1.mp3",
+  "role": "merc4",
+  "dur": 1.32,
+  "sig": "915541ff73",
+  "score": 1,
+  "heard": "We lost one"
+ },
+ "merc4.mandown.2": {
+  "file": "merc4.mandown.2.mp3",
+  "role": "merc4",
+  "dur": 2.01,
+  "sig": "c68ee658d8",
+  "score": 1,
+  "heard": "I have got one down"
+ },
+ "merc4.push.0": {
+  "file": "merc4.push.0.mp3",
+  "role": "merc4",
+  "dur": 1.38,
+  "sig": "c96725282e",
+  "score": 1,
+  "heard": "Push the terminal"
+ },
+ "merc4.push.1": {
+  "file": "merc4.push.1.mp3",
+  "role": "merc4",
+  "dur": 2.5,
+  "sig": "3508962a0c",
+  "score": 1,
+  "heard": "Move up! Move up!"
+ },
+ "merc4.push.2": {
+  "file": "merc4.push.2.mp3",
+  "role": "merc4",
+  "dur": 1.67,
+  "sig": "08119b2cab",
+  "score": 1,
+  "heard": "Take back the relay"
+ },
+ "merc4.reload.0": {
+  "file": "merc4.reload.0.mp3",
+  "role": "merc4",
+  "dur": 0.98,
+  "sig": "6949b777b1",
+  "score": 1,
+  "heard": "Reloading"
+ },
+ "merc4.reload.1": {
+  "file": "merc4.reload.1.mp3",
+  "role": "merc4",
+  "dur": 1.2,
+  "sig": "bbd30344ba",
+  "score": 1,
+  "heard": "Changing mag"
+ },
+ "merc4.reload.2": {
+  "file": "merc4.reload.2.mp3",
+  "role": "merc4",
+  "dur": 1.64,
+  "sig": "2e4b72d79a",
+  "score": 1,
+  "heard": "Cover me. Reloading"
+ },
+ "merc4.search.0": {
+  "file": "merc4.search.0.mp3",
+  "role": "merc4",
+  "dur": 1.36,
+  "sig": "cc1cc3ec93",
+  "score": 1,
+  "heard": "Where did they go?"
+ },
+ "merc4.search.1": {
+  "file": "merc4.search.1.mp3",
+  "role": "merc4",
+  "dur": 1.96,
+  "sig": "889e0c49ef",
+  "score": 1,
+  "heard": "Spread out! Find them!"
+ },
+ "merc4.search.2": {
+  "file": "merc4.search.2.mp3",
+  "role": "merc4",
+  "dur": 1.27,
+  "sig": "a4778887a9",
+  "score": 1,
+  "heard": "Lost visual"
+ },
+ "merc4.smoke.0": {
+  "file": "merc4.smoke.0.mp3",
+  "role": "merc4",
+  "dur": 1.32,
+  "sig": "07e2dd67ab",
+  "score": 1,
+  "heard": "Popping smoke"
+ },
+ "merc4.smoke.1": {
+  "file": "merc4.smoke.1.mp3",
+  "role": "merc4",
+  "dur": 1.83,
+  "sig": "b95e806bf6",
+  "score": 1,
+  "heard": "Smoke out! Move!"
+ },
+ "merc4.suppressed.0": {
+  "file": "merc4.suppressed.0.mp3",
+  "role": "merc4",
+  "dur": 1.14,
+  "sig": "f7842c4c9c",
+  "score": 1,
+  "heard": "Taking fire!"
+ },
+ "merc4.suppressed.1": {
+  "file": "merc4.suppressed.1.mp3",
+  "role": "merc4",
+  "dur": 1.45,
+  "sig": "a455f318dd",
+  "score": 1,
+  "heard": "I am pinned down"
+ },
+ "merc4.suppressed.2": {
+  "file": "merc4.suppressed.2.mp3",
+  "role": "merc4",
+  "dur": 1.31,
+  "sig": "7c0efbba10",
+  "score": 1,
+  "heard": "Covering fire!"
+ },
+ "merc4.suspicious.0": {
+  "file": "merc4.suspicious.0.mp3",
+  "role": "merc4",
+  "dur": 2.02,
+  "sig": "d4a2adcda6",
+  "score": 1,
+  "heard": "Hold up you hear that?"
+ },
+ "merc4.suspicious.1": {
+  "file": "merc4.suspicious.1.mp3",
+  "role": "merc4",
+  "dur": 2.12,
+  "sig": "be0e94aa18",
+  "score": 1,
+  "heard": "Something is moving out there"
+ },
+ "merc4.suspicious.2": {
+  "file": "merc4.suspicious.2.mp3",
+  "role": "merc4",
+  "dur": 0.88,
+  "sig": "a597d03df9",
+  "score": 1,
+  "heard": "Who is there?"
+ },
+ "merc4.suspicious.3": {
+  "file": "merc4.suspicious.3.mp3",
+  "role": "merc4",
+  "dur": 1.11,
+  "sig": "1c91c69bcd",
+  "score": 1,
+  "heard": "I heard something"
+ },
+ "merc5.clear.0": {
+  "file": "merc5.clear.0.mp3",
+  "role": "merc5",
+  "dur": 2.01,
+  "sig": "d546c51a5d",
+  "score": 1,
+  "heard": "Nothing. Probably a deer"
+ },
+ "merc5.clear.1": {
+  "file": "merc5.clear.1.mp3",
+  "role": "merc5",
+  "dur": 2.5,
+  "sig": "fb03dcf287",
+  "score": 1,
+  "heard": "All clear. Back to it"
+ },
+ "merc5.clear.2": {
+  "file": "merc5.clear.2.mp3",
+  "role": "merc5",
+  "dur": 1.69,
+  "sig": "1a7bae8028",
+  "score": 1,
+  "heard": "Jumping at shadows"
+ },
+ "merc5.contact.0": {
+  "file": "merc5.contact.0.mp3",
+  "role": "merc5",
+  "dur": 1.71,
+  "sig": "7690ab29a5",
+  "score": 1,
+  "heard": "Contact. Contact"
+ },
+ "merc5.contact.1": {
+  "file": "merc5.contact.1.mp3",
+  "role": "merc5",
+  "dur": 1.82,
+  "sig": "6c1bd3dfa7",
+  "score": 1,
+  "heard": "There, in the trees!"
+ },
+ "merc5.contact.2": {
+  "file": "merc5.contact.2.mp3",
+  "role": "merc5",
+  "dur": 1.38,
+  "sig": "712d796e90",
+  "score": 1,
+  "heard": "Shooter, front"
+ },
+ "merc5.contact.3": {
+  "file": "merc5.contact.3.mp3",
+  "role": "merc5",
+  "dur": 1.85,
+  "sig": "aa92514668",
+  "score": 1,
+  "heard": "Eyes on. Engaging"
+ },
+ "merc5.death.0": {
+  "file": "merc5.death.0.mp3",
+  "role": "merc5",
+  "dur": 1.77,
+  "sig": "9cff73dcff",
+  "score": 1,
+  "heard": ""
+ },
+ "merc5.death.1": {
+  "file": "merc5.death.1.mp3",
+  "role": "merc5",
+  "dur": 0.98,
+  "sig": "d692a1f9a6",
+  "score": 1,
+  "heard": ""
+ },
+ "merc5.death.2": {
+  "file": "merc5.death.2.mp3",
+  "role": "merc5",
+  "dur": 1.38,
+  "sig": "a5377ebd80",
+  "score": 1,
+  "heard": ""
+ },
+ "merc5.dodge.0": {
+  "file": "merc5.dodge.0.mp3",
+  "role": "merc5",
+  "dur": 1.72,
+  "sig": "4d2efd3de5",
+  "score": 1,
+  "heard": "Grenade! Move, move"
+ },
+ "merc5.dodge.1": {
+  "file": "merc5.dodge.1.mp3",
+  "role": "merc5",
+  "dur": 0.96,
+  "sig": "a8b0734ee7",
+  "score": 1,
+  "heard": "Get clear"
+ },
+ "merc5.flank.0": {
+  "file": "merc5.flank.0.mp3",
+  "role": "merc5",
+  "dur": 1.06,
+  "sig": "bf9375d52d",
+  "score": 1,
+  "heard": "Moving left"
+ },
+ "merc5.flank.1": {
+  "file": "merc5.flank.1.mp3",
+  "role": "merc5",
+  "dur": 0.83,
+  "sig": "ae47a494e9",
+  "score": 1,
+  "heard": "Flanking"
+ },
+ "merc5.flank.2": {
+  "file": "merc5.flank.2.mp3",
+  "role": "merc5",
+  "dur": 2.69,
+  "sig": "03c1e9f89f",
+  "score": 1,
+  "heard": "Go around. Go around"
+ },
+ "merc5.frag.0": {
+  "file": "merc5.frag.0.mp3",
+  "role": "merc5",
+  "dur": 0.85,
+  "sig": "8031cfcfd3",
+  "score": 1,
+  "heard": "Frag out!"
+ },
+ "merc5.frag.1": {
+  "file": "merc5.frag.1.mp3",
+  "role": "merc5",
+  "dur": 1.63,
+  "sig": "cff9d4ac3e",
+  "score": 1,
+  "heard": "Grenade! Heads down!"
+ },
+ "merc5.hit.0": {
+  "file": "merc5.hit.0.mp3",
+  "role": "merc5",
+  "dur": 1.27,
+  "sig": "58873a9220",
+  "score": 1,
+  "heard": ""
+ },
+ "merc5.hit.1": {
+  "file": "merc5.hit.1.mp3",
+  "role": "merc5",
+  "dur": 1.59,
+  "sig": "91d84be13f",
+  "score": 1,
+  "heard": ""
+ },
+ "merc5.hit.2": {
+  "file": "merc5.hit.2.mp3",
+  "role": "merc5",
+  "dur": 1.41,
+  "sig": "dad2eccb40",
+  "score": 1,
+  "heard": ""
+ },
+ "merc5.mandown.0": {
+  "file": "merc5.mandown.0.mp3",
+  "role": "merc5",
+  "dur": 1.07,
+  "sig": "6a7adab1e8",
+  "score": 1,
+  "heard": "Man down!"
+ },
+ "merc5.mandown.1": {
+  "file": "merc5.mandown.1.mp3",
+  "role": "merc5",
+  "dur": 1.22,
+  "sig": "b028259b6e",
+  "score": 1,
+  "heard": "We lost one!"
+ },
+ "merc5.mandown.2": {
+  "file": "merc5.mandown.2.mp3",
+  "role": "merc5",
+  "dur": 1.7,
+  "sig": "f33c7fcac4",
+  "score": 1,
+  "heard": "I have got one down"
+ },
+ "merc5.push.0": {
+  "file": "merc5.push.0.mp3",
+  "role": "merc5",
+  "dur": 1.3,
+  "sig": "40089a2d56",
+  "score": 1,
+  "heard": "Push the terminal"
+ },
+ "merc5.push.1": {
+  "file": "merc5.push.1.mp3",
+  "role": "merc5",
+  "dur": 1.93,
+  "sig": "56cab571b7",
+  "score": 1,
+  "heard": "Move up. Move up"
+ },
+ "merc5.push.2": {
+  "file": "merc5.push.2.mp3",
+  "role": "merc5",
+  "dur": 1.57,
+  "sig": "bd041bf41b",
+  "score": 1,
+  "heard": "Take back the relay"
+ },
+ "merc5.reload.0": {
+  "file": "merc5.reload.0.mp3",
+  "role": "merc5",
+  "dur": 0.82,
+  "sig": "c2749b4eb1",
+  "score": 1,
+  "heard": "Reloading"
+ },
+ "merc5.reload.1": {
+  "file": "merc5.reload.1.mp3",
+  "role": "merc5",
+  "dur": 1.17,
+  "sig": "305d0e8e28",
+  "score": 1,
+  "heard": "Changing mag"
+ },
+ "merc5.reload.2": {
+  "file": "merc5.reload.2.mp3",
+  "role": "merc5",
+  "dur": 1.46,
+  "sig": "1346dbd2d6",
+  "score": 1,
+  "heard": "Cover me. Reloading"
+ },
+ "merc5.search.0": {
+  "file": "merc5.search.0.mp3",
+  "role": "merc5",
+  "dur": 1.45,
+  "sig": "7befb17adf",
+  "score": 1,
+  "heard": "Where did they go?"
+ },
+ "merc5.search.1": {
+  "file": "merc5.search.1.mp3",
+  "role": "merc5",
+  "dur": 1.81,
+  "sig": "14f8a59a9c",
+  "score": 1,
+  "heard": "Spread out. Find them"
+ },
+ "merc5.search.2": {
+  "file": "merc5.search.2.mp3",
+  "role": "merc5",
+  "dur": 1.13,
+  "sig": "391bf544f0",
+  "score": 1,
+  "heard": "Lost visual"
+ },
+ "merc5.smoke.0": {
+  "file": "merc5.smoke.0.mp3",
+  "role": "merc5",
+  "dur": 1.08,
+  "sig": "cf548b9587",
+  "score": 1,
+  "heard": "Popping smoke"
+ },
+ "merc5.smoke.1": {
+  "file": "merc5.smoke.1.mp3",
+  "role": "merc5",
+  "dur": 1.6,
+  "sig": "b161de47dc",
+  "score": 1,
+  "heard": "Smoke out. Move"
+ },
+ "merc5.suppressed.0": {
+  "file": "merc5.suppressed.0.mp3",
+  "role": "merc5",
+  "dur": 0.98,
+  "sig": "44b9aca15f",
+  "score": 1,
+  "heard": "Taking fire!"
+ },
+ "merc5.suppressed.1": {
+  "file": "merc5.suppressed.1.mp3",
+  "role": "merc5",
+  "dur": 1.34,
+  "sig": "b695f5dc2e",
+  "score": 1,
+  "heard": "I am pinned down"
+ },
+ "merc5.suppressed.2": {
+  "file": "merc5.suppressed.2.mp3",
+  "role": "merc5",
+  "dur": 1.24,
+  "sig": "93364437ff",
+  "score": 1,
+  "heard": "Covering fire"
+ },
+ "merc5.suspicious.0": {
+  "file": "merc5.suspicious.0.mp3",
+  "role": "merc5",
+  "dur": 1.89,
+  "sig": "7b033d916c",
+  "score": 1,
+  "heard": "Hold up you hear that?"
+ },
+ "merc5.suspicious.1": {
+  "file": "merc5.suspicious.1.mp3",
+  "role": "merc5",
+  "dur": 1.88,
+  "sig": "1106a94b5d",
+  "score": 1,
+  "heard": "Something is moving out there"
+ },
+ "merc5.suspicious.2": {
+  "file": "merc5.suspicious.2.mp3",
+  "role": "merc5",
+  "dur": 0.89,
+  "sig": "1a38ca0b69",
+  "score": 1,
+  "heard": "Who is there?"
+ },
+ "merc5.suspicious.3": {
+  "file": "merc5.suspicious.3.mp3",
+  "role": "merc5",
+  "dur": 1.16,
+  "sig": "73b274ee19",
+  "score": 1,
+  "heard": "I heard something"
+ },
+ "net.a1": {
+  "file": "net.a1.mp3",
+  "role": "overwatch",
+  "dur": 2.75,
+  "sig": "2dc205b0a7",
+  "score": 1,
+  "heard": "Saber Two Two, overwatch. Say status"
+ },
+ "net.a2": {
+  "file": "net.a2.mp3",
+  "role": "saber",
+  "dur": 5,
+  "sig": "b3bb39e837",
+  "score": 1,
+  "heard": "Overwatch, Sabre 2-2 holding at phase line Juniper. No contact"
+ },
+ "net.b1": {
+  "file": "net.b1.mp3",
+  "role": "saber",
+  "dur": 4.87,
+  "sig": "2eef1a48a6",
+  "score": 1,
+  "heard": "Overwatch, Sabre two two. Ridge Road is washed out. Rerouting south"
+ },
+ "net.b2": {
+  "file": "net.b2.mp3",
+  "role": "overwatch",
+  "dur": 2.28,
+  "sig": "abe1fca4cb",
+  "score": 1,
+  "heard": "Copy, two two. Advise when set"
+ },
+ "net.c1": {
+  "file": "net.c1.mp3",
+  "role": "overwatch",
+  "dur": 5.17,
+  "sig": "b2fdef552c",
+  "score": 1,
+  "heard": "All stations, overwatch. Weather cell moving up the valley. Expect lightning within the hour"
+ },
+ "net.d1": {
+  "file": "net.d1.mp3",
+  "role": "saber",
+  "dur": 1.98,
+  "sig": "db1961004d",
+  "score": 1,
+  "heard": "Saber two two, set"
+ },
+ "net.d2": {
+  "file": "net.d2.mp3",
+  "role": "overwatch",
+  "dur": 1.95,
+  "sig": "354b93353e",
+  "score": 1,
+  "heard": "Roger, two two. Hold there"
+ },
+ "net.e1": {
+  "file": "net.e1.mp3",
+  "role": "overwatch",
+  "dur": 3.85,
+  "sig": "95a184c075",
+  "score": 1,
+  "heard": "Dust off two one, overwatch. Stand by for extraction tasking"
+ },
+ "net.e2": {
+  "file": "net.e2.mp3",
+  "role": "dustoff",
+  "dur": 3.46,
+  "sig": "ffe5dbd519",
+  "score": 1,
+  "heard": "Dustoff two-one standing by, spun up and ready"
+ },
+ "ow.blocked1": {
+  "file": "ow.blocked1.mp3",
+  "role": "overwatch",
+  "dur": 2.99,
+  "sig": "fa660dbc9f",
+  "score": 0.88,
+  "heard": "They're on the terminal. Upload stalled. Clear it"
+ },
+ "ow.blocked2": {
+  "file": "ow.blocked2.mp3",
+  "role": "overwatch",
+  "dur": 2.58,
+  "sig": "6e5242384d",
+  "score": 1,
+  "heard": "Upload interrupted. Get them off the relay"
+ },
+ "ow.charge": {
+  "file": "ow.charge.mp3",
+  "role": "overwatch",
+  "dur": 3.09,
+  "sig": "a90aafe36b",
+  "score": 1,
+  "heard": "Charge is hot. Eight seconds. Get some distance"
+ },
+ "ow.complete": {
+  "file": "ow.complete.mp3",
+  "role": "overwatch",
+  "dur": 8.36,
+  "sig": "aa217d0d15",
+  "score": 1,
+  "heard": "Overwatch, all stations. Relay is dark and the package is ours. Wraith One, outstanding work. Overwatch out"
+ },
+ "ow.convoy": {
+  "file": "ow.convoy.mp3",
+  "role": "overwatch",
+  "dur": 3.91,
+  "sig": "735cd06a6c",
+  "score": 1,
+  "heard": "Vehicle inbound on the logging road from the west. Dismounts incoming"
+ },
+ "ow.extract": {
+  "file": "ow.extract.mp3",
+  "role": "overwatch",
+  "dur": 7.59,
+  "sig": "56ca9d2322",
+  "score": 1,
+  "heard": "Upload complete. Relay is ours. Get to the southern helipad, 150 meters uphill. Ridge fog is rolling in thick"
+ },
+ "ow.heavies": {
+  "file": "ow.heavies.mp3",
+  "role": "overwatch",
+  "dur": 3.1,
+  "sig": "4179f3c0a6",
+  "score": 1,
+  "heard": "Heavy gunners in the tree line. They're armored. Go for the head"
+ },
+ "ow.hold1": {
+  "file": "ow.hold1.mp3",
+  "role": "overwatch",
+  "dur": 4.97,
+  "sig": "5b7af1365f",
+  "score": 1,
+  "heard": "Spike is live. Upload in 60 seconds. They know you are there. Hold that terminal"
+ },
+ "ow.hold2": {
+  "file": "ow.hold2.mp3",
+  "role": "overwatch",
+  "dur": 5.21,
+  "sig": "fd0d608239",
+  "score": 1,
+  "heard": "Storm front is on top of you. Multiple contacts massing in the northwest and northeast tree lines"
+ },
+ "ow.hurt1": {
+  "file": "ow.hurt1.mp3",
+  "role": "overwatch",
+  "dur": 3.39,
+  "sig": "0da2425a77",
+  "score": 1,
+  "heard": "Wraith, your vitals are dropping. Get in cover and patch up"
+ },
+ "ow.hurt2": {
+  "file": "ow.hurt2.mp3",
+  "role": "overwatch",
+  "dur": 2.79,
+  "sig": "5d2f8c1790",
+  "score": 1,
+  "heard": "You're bleeding bad, Wraith. Use a med pouch"
+ },
+ "ow.hurt3": {
+  "file": "ow.hurt3.mp3",
+  "role": "overwatch",
+  "dur": 2.05,
+  "sig": "23a56be7f6",
+  "score": 1,
+  "heard": "Wraith, you're hit. Find cover"
+ },
+ "ow.insert1": {
+  "file": "ow.insert1.mp3",
+  "role": "overwatch",
+  "dur": 7.12,
+  "sig": "efc26932dd",
+  "score": 1,
+  "heard": "Wraith One, overwatch. You are feet dry on the overlook. The comms relay is 200 meters north at the forward outpost"
+ },
+ "ow.insert2": {
+  "file": "ow.insert2.mp3",
+  "role": "overwatch",
+  "dur": 7.25,
+  "sig": "8cbfc325f6",
+  "score": 1,
+  "heard": "Three ways in: the ridge trail east, the creek bed, or the old logging road west. Sentries are patrolling all three"
+ },
+ "ow.insert3": {
+  "file": "ow.insert3.mp3",
+  "role": "overwatch",
+  "dur": 7.34,
+  "sig": "cee3ba1772",
+  "score": 1,
+  "heard": "Optional. A fuel tanker at the Western Lumber Mill is staging their reinforcement convoy. Blow it, and the convoy stays home"
+ },
+ "ow.kia1": {
+  "file": "ow.kia1.mp3",
+  "role": "overwatch",
+  "dur": 2.87,
+  "sig": "175fd47691",
+  "score": 1,
+  "heard": "Wraith One, overwatch. Wraith, respond"
+ },
+ "ow.kia2": {
+  "file": "ow.kia2.mp3",
+  "role": "overwatch",
+  "dur": 6.83,
+  "sig": "327ac18ffc",
+  "score": 1,
+  "heard": "Wraith One come in Wraith One is down I say again Wraith One is down"
+ },
+ "ow.kill1": {
+  "file": "ow.kill1.mp3",
+  "role": "overwatch",
+  "dur": 1.01,
+  "sig": "9d6dc6209e",
+  "score": 1,
+  "heard": "Tango down"
+ },
+ "ow.kill2": {
+  "file": "ow.kill2.mp3",
+  "role": "overwatch",
+  "dur": 0.99,
+  "sig": "b392b09da6",
+  "score": 1,
+  "heard": "Good kill"
+ },
+ "ow.kill3": {
+  "file": "ow.kill3.mp3",
+  "role": "overwatch",
+  "dur": 1.01,
+  "sig": "0fe7441434",
+  "score": 1,
+  "heard": "Hostile down"
+ },
+ "ow.kill4": {
+  "file": "ow.kill4.mp3",
+  "role": "overwatch",
+  "dur": 1.5,
+  "sig": "19c4dccd9f",
+  "score": 1,
+  "heard": "That's one less"
+ },
+ "ow.lz": {
+  "file": "ow.lz.mp3",
+  "role": "overwatch",
+  "dur": 3.75,
+  "sig": "a3da386916",
+  "score": 0.86,
+  "heard": "You are at the LZ. Pop green smoke to mark it for dust-off"
+ },
+ "ow.mill": {
+  "file": "ow.mill.mp3",
+  "role": "overwatch",
+  "dur": 4.42,
+  "sig": "7ca22da437",
+  "score": 1,
+  "heard": "Eyes on the lumber mill. Fuel tanker is in the yard. Set a charge and get clear"
+ },
+ "ow.outpost": {
+  "file": "ow.outpost.mp3",
+  "role": "overwatch",
+  "dur": 5.87,
+  "sig": "02853c2455",
+  "score": 1,
+  "heard": "You're on the outpost perimeter. The relay terminal is inside the wire. Plant the spike and we'll do the rest"
+ },
+ "ow.pursuit": {
+  "file": "ow.pursuit.mp3",
+  "role": "overwatch",
+  "dur": 2.9,
+  "sig": "23475fa14d",
+  "score": 1,
+  "heard": "Pursuit team on your six, coming down from the tower road"
+ },
+ "ow.spotted": {
+  "file": "ow.spotted.mp3",
+  "role": "overwatch",
+  "dur": 2.25,
+  "sig": "d4e83a9d23",
+  "score": 1,
+  "heard": "Wraith, you've been made. Weapons free"
+ },
+ "ow.streak": {
+  "file": "ow.streak.mp3",
+  "role": "overwatch",
+  "dur": 1.5,
+  "sig": "3e88aa064e",
+  "score": 1,
+  "heard": "Nice shooting, Wraith"
+ },
+ "ow.tanker": {
+  "file": "ow.tanker.mp3",
+  "role": "overwatch",
+  "dur": 7.06,
+  "sig": "355cfce3f4",
+  "score": 1,
+  "heard": "Good burn, Wraith. Fuel cache is gone. Their reinforcement convoy is stalled at the mill. Grab what you need from the wreckage"
+ },
+ "ow.upload10": {
+  "file": "ow.upload10.mp3",
+  "role": "overwatch",
+  "dur": 2.15,
+  "sig": "ab98edae8d",
+  "score": 1,
+  "heard": "10 seconds. Almost there, Wraith"
+ },
+ "ow.upload50": {
+  "file": "ow.upload50.mp3",
+  "role": "overwatch",
+  "dur": 3.2,
+  "sig": "5100bcc439",
+  "score": 1,
+  "heard": "Upload at 50%. Keep them off that terminal"
+ },
+ "wr.ack1": {
+  "file": "wr.ack1.mp3",
+  "role": "wraith",
+  "dur": 0.98,
+  "sig": "037678ae6d",
+  "score": 1,
+  "heard": "Wraith copies"
+ },
+ "wr.ack2": {
+  "file": "wr.ack2.mp3",
+  "role": "wraith",
+  "dur": 0.86,
+  "sig": "a75896e60e",
+  "score": 1,
+  "heard": "Solid copy"
+ },
+ "wr.board": {
+  "file": "wr.board.mp3",
+  "role": "wraith",
+  "dur": 1.74,
+  "sig": "33c8ab63b0",
+  "score": 1,
+  "heard": "I'm on. Go, go"
+ },
+ "wr.charge": {
+  "file": "wr.charge.mp3",
+  "role": "wraith",
+  "dur": 1.34,
+  "sig": "5bd87230f6",
+  "score": 1,
+  "heard": "Charge set. Moving"
+ },
+ "wr.frag": {
+  "file": "wr.frag.mp3",
+  "role": "wraith",
+  "dur": 0.79,
+  "sig": "b4d910f0b4",
+  "score": 1,
+  "heard": "Frag out!"
+ },
+ "wr.hurt1": {
+  "file": "wr.hurt1.mp3",
+  "role": "wraith",
+  "dur": 1.06,
+  "sig": "c88d7b7b91",
+  "score": 1,
+  "heard": ""
+ },
+ "wr.hurt2": {
+  "file": "wr.hurt2.mp3",
+  "role": "wraith",
+  "dur": 1.48,
+  "sig": "b5797f9bd7",
+  "score": 1,
+  "heard": ""
+ },
+ "wr.hurt3": {
+  "file": "wr.hurt3.mp3",
+  "role": "wraith",
+  "dur": 1.85,
+  "sig": "f44e7ba15a",
+  "score": 1,
+  "heard": ""
+ },
+ "wr.hurt4": {
+  "file": "wr.hurt4.mp3",
+  "role": "wraith",
+  "dur": 1.44,
+  "sig": "967ab5da33",
+  "score": 1,
+  "heard": ""
+ },
+ "wr.insert": {
+  "file": "wr.insert.mp3",
+  "role": "wraith",
+  "dur": 1.87,
+  "sig": "00db368094",
+  "score": 1,
+  "heard": "Wraith copies Oscar Mike"
+ },
+ "wr.smoke": {
+  "file": "wr.smoke.mp3",
+  "role": "wraith",
+  "dur": 3.48,
+  "sig": "57f8bb51df",
+  "score": 1,
+  "heard": "Dustoff, Wraith. Smoke is out. LZ is hot"
+ },
+ "wr.spike": {
+  "file": "wr.spike.mp3",
+  "role": "wraith",
+  "dur": 1.01,
+  "sig": "f94b8c36b5",
+  "score": 1,
+  "heard": "Spikes in"
+ }
+}

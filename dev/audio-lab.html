@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Audio Lab</title>
+  <style>
+    html, body { margin: 0; background: #14181c; color: #cfd6de; font: 12px ui-monospace, Menlo, monospace; }
+    header { position: sticky; top: 0; z-index: 2; background: #1b2026; border-bottom: 1px solid #2c333b; padding: 10px 14px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+    header h1 { font-size: 13px; margin: 0; color: #ffb347; letter-spacing: 0.2em; }
+    main { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; padding: 10px 14px 120px; }
+    h2 { grid-column: 1 / -1; font-size: 12px; color: #ffb347; letter-spacing: 0.25em; margin: 22px 0 6px; border-bottom: 1px solid #2c333b; padding-bottom: 4px; }
+    .row { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; border-bottom: 1px solid #1f252b; }
+    .row .name { min-width: 150px; color: #e6ecf1; }
+    .row .txt { color: #8e9aa6; flex: 1; }
+    button { font: inherit; background: #262d35; color: #dfe6ec; border: 1px solid #39424c; border-radius: 3px; padding: 1px 7px; cursor: pointer; }
+    button:hover { border-color: #ffb347; }
+    #sub { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); text-align: center; font-size: 17px; max-width: 760px; transition: opacity 0.3s; }
+    #sub .who { display: block; font-size: 11px; color: #ffb347; letter-spacing: 0.3em; }
+    #sub .txt { background: rgba(0,0,0,0.55); padding: 3px 10px; }
+    #status { color: #8e9aa6; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>AUDIO LAB</h1>
+    <label>3D distance <input type="range" id="dist" min="2" max="300" value="20" /> <span id="distV">20 m</span></label>
+    <label>azimuth <input type="range" id="az" min="-180" max="180" value="30" /></label>
+    <button id="stop">stop music</button>
+    <span id="status">click anything to start audio…</span>
+  </header>
+  <main id="list"></main>
+  <div id="sub" style="opacity:0"><span class="who"></span><span class="txt"></span></div>
+  <script type="module" src="./audio-lab.js"></script>
+</body>
+</html>

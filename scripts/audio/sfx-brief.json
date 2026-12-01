@@ -1,0 +1,639 @@
+{
+ "_doc": "name: { p: prompt (or several, cycled across takes), s: seconds per generation, n: generations, g: in-game gain, split: keep up to N separate hits per generation (footsteps, casings), loop: seamless loop, pi: prompt influence, fadeIn: seconds }. Names match the synth recipes in src/audio/audio.js, which stay as the fallback.",
+ "model": "eleven_text_to_sound_v3",
+ "style": "Realistic field recording for a grounded military first-person shooter. No music, no voices, no speech.",
+ "sounds": {
+  "rifle": {
+   "p": [
+    "Close-miked single gunshot of an M4 carbine firing 5.56 outdoors: violent sharp crack, punchy chest-thumping boom, short bolt carrier clack, brief dry decay",
+    "Single M4A1 assault rifle shot recorded right next to the shooter: hard supersonic crack, deep low punch, metallic action clatter"
+   ],
+   "s": 0.9,
+   "n": 6,
+   "g": 1,
+   "pi": 0.6
+  },
+  "carbineSup": {
+   "p": [
+    "Single shot from a suppressed MK18 short-barrel rifle, close to the shooter: muffled thudding pop, loud mechanical bolt carrier clack, gas hiss",
+    "Suppressed 5.56 carbine firing one round: deep muted cough, sharp metallic action cycling, no crack"
+   ],
+   "s": 0.7,
+   "n": 6,
+   "g": 0.9,
+   "pi": 0.6,
+   "shape": [
+    0.05,
+    0.13
+   ],
+   "reject": [
+    1
+   ]
+  },
+  "sniper": {
+   "p": [
+    "Single shot from a bolt-action 7.62 sniper rifle, close to the shooter, outdoors: enormous sharp crack and deep heavy boom",
+    "M24 sniper rifle firing one round from a ridge: thunderous crack, powerful low concussion"
+   ],
+   "s": 1.2,
+   "n": 4,
+   "g": 1,
+   "pi": 0.6
+  },
+  "lmg": {
+   "p": [
+    "Single shot from an M249 light machine gun, close to the gunner: heavy crack, deep punchy thump, rattling metallic belt-fed action",
+    "One round from a belt-fed 5.56 machine gun next to the shooter: hard crack, chunky mechanical rattle"
+   ],
+   "s": 0.8,
+   "n": 6,
+   "g": 1,
+   "pi": 0.6
+  },
+  "shotgun": {
+   "p": [
+    "Single 12 gauge combat shotgun blast close to the shooter outdoors: massive deep boom, wide punchy roar",
+    "Benelli tactical shotgun firing one shell: huge low blast, sharp report, brief metallic action"
+   ],
+   "s": 1,
+   "n": 4,
+   "g": 1,
+   "pi": 0.6
+  },
+  "pistol": {
+   "p": [
+    "Single 9mm handgun shot close to the shooter outdoors: sharp snappy crack, tight punch, slide clack",
+    "Glock pistol firing one round: crisp loud pop, quick metallic slide cycling"
+   ],
+   "s": 0.7,
+   "n": 5,
+   "g": 0.95,
+   "pi": 0.6
+  },
+  "enemyRifle": {
+   "p": [
+    "Single AK-74 assault rifle shot fired 40 meters away in a forest: sharp crack, booming report, echo off the hills",
+    "Kalashnikov rifle firing one round from across a clearing: loud crack and thump, natural forest echo"
+   ],
+   "s": 1.4,
+   "n": 6,
+   "g": 1,
+   "pi": 0.55
+  },
+  "enemyRifleFar": {
+   "p": [
+    "Very distant single rifle shot far across a mountain valley: muffled pop followed by a long rolling echo",
+    "Faraway gunshot echoing between forested ridges, soft distant crack and rumbling reverberation"
+   ],
+   "s": 2.6,
+   "n": 4,
+   "g": 1,
+   "pi": 0.5
+  },
+  "tailRifle": {
+   "p": "Rolling echo of rifle fire reverberating across a forested mountain valley, only the fading echo tail, no initial gunshot",
+   "s": 2.8,
+   "n": 3,
+   "g": 0.55,
+   "fadeIn": 0.12,
+   "skip": 0.18
+  },
+  "tailSniper": {
+   "p": "Long thunderous echo of a heavy rifle shot rolling across mountains and dying away, only the echo tail, no initial gunshot",
+   "s": 3.5,
+   "n": 2,
+   "g": 0.6,
+   "fadeIn": 0.12,
+   "skip": 0.18
+  },
+  "tailShotgun": {
+   "p": "Deep rolling echo of a shotgun blast fading across a forest valley, only the echo tail, no initial gunshot",
+   "s": 2.5,
+   "n": 2,
+   "g": 0.55,
+   "fadeIn": 0.12,
+   "skip": 0.18,
+   "shape": [
+    0.08,
+    0.45
+   ]
+  },
+  "tailPistol": {
+   "p": "Short echo of a pistol shot bouncing off nearby trees and hills, only the echo tail, no initial gunshot",
+   "s": 1.6,
+   "n": 2,
+   "g": 0.45,
+   "fadeIn": 0.12,
+   "skip": 0.18,
+   "shape": [
+    0.08,
+    0.45
+   ]
+  },
+  "snap": {
+   "p": [
+    "Supersonic bullet passing inches from the listener's head: violent sharp crack and short whip, no gunshot",
+    "Bullet whizzing past the ear: quick zip and snap",
+    "Near miss bullet flyby: tearing whoosh and crack"
+   ],
+   "s": 0.5,
+   "n": 6,
+   "g": 0.9,
+   "pi": 0.55,
+   "shape": [
+    0.025,
+    0.1
+   ]
+  },
+  "ricochet": {
+   "p": "Bullet ricochet off granite rock: sharp impact and high-pitched whining zing flying away",
+   "s": 1,
+   "n": 4,
+   "g": 0.6
+  },
+  "impDirt": {
+   "p": "Single bullet impact into packed dirt ground: dull thud with a spray of soil",
+   "s": 0.5,
+   "n": 4,
+   "g": 0.8,
+   "shape": [
+    0.03,
+    0.07
+   ]
+  },
+  "impMud": {
+   "p": "Single bullet impact into wet mud: heavy wet splat thud",
+   "s": 0.5,
+   "n": 4,
+   "g": 0.8,
+   "shape": [
+    0.03,
+    0.07
+   ]
+  },
+  "impRock": {
+   "p": "Single bullet hitting a granite boulder: hard sharp crack, chipped stone fragments",
+   "s": 0.5,
+   "n": 4,
+   "g": 0.8,
+   "shape": [
+    0.03,
+    0.07
+   ]
+  },
+  "impMetal": {
+   "p": "Single bullet hitting a steel shipping container: loud ringing metallic clang",
+   "s": 0.7,
+   "n": 5,
+   "g": 0.8,
+   "shape": [
+    0.02,
+    0.2
+   ]
+  },
+  "impWood": {
+   "p": "Single bullet impact into a thick wooden beam: sharp woody thunk, splintering",
+   "s": 0.5,
+   "n": 4,
+   "g": 0.8,
+   "shape": [
+    0.03,
+    0.07
+   ]
+  },
+  "impFlesh": {
+   "p": "Bullet hitting a human body through heavy clothing and body armor: dull wet thwack",
+   "s": 0.5,
+   "n": 5,
+   "g": 0.8,
+   "shape": [
+    0.03,
+    0.07
+   ]
+  },
+  "impWater": {
+   "p": "Single bullet hitting shallow creek water: sharp splash plop",
+   "s": 0.6,
+   "n": 4,
+   "g": 0.8,
+   "shape": [
+    0.03,
+    0.07
+   ]
+  },
+  "impFoliage": {
+   "p": "Bullet tearing through ferns and leafy bushes: quick leafy rip and rustle",
+   "s": 0.5,
+   "n": 3,
+   "g": 0.6,
+   "shape": [
+    0.03,
+    0.07
+   ]
+  },
+  "casingHard": {
+   "p": [
+    "One single brass rifle shell casing dropping onto granite rock and bouncing twice: bright metallic tink tink",
+    "A single spent 5.56 brass casing landing on stone: light ringing metallic clink and tiny bounce"
+   ],
+   "s": 0.6,
+   "n": 6,
+   "g": 0.7,
+   "pi": 0.6
+  },
+  "casingSoft": {
+   "p": "One single brass shell casing dropping onto soft forest dirt and pine needles: dull muted tap",
+   "s": 0.5,
+   "n": 3,
+   "g": 0.6,
+   "pi": 0.6,
+   "shape": [
+    0.02,
+    0.05
+   ]
+  },
+  "shellHard": {
+   "p": "One single plastic shotgun shell dropping onto rock: hollow plastic clack and bounce",
+   "s": 0.6,
+   "n": 3,
+   "g": 0.6,
+   "pi": 0.6
+  },
+  "stepMud": {
+   "p": "Eight separate footsteps of a soldier's combat boots walking slowly through thick wet mud, squelching, each step clearly separated by silence",
+   "s": 6,
+   "n": 2,
+   "split": 8,
+   "g": 0.8,
+   "shape": [
+    0.06,
+    0.1
+   ]
+  },
+  "stepGravel": {
+   "p": "Eight separate footsteps of combat boots walking slowly on loose gravel, crunchy, each step clearly separated by silence",
+   "s": 6,
+   "n": 2,
+   "split": 8,
+   "g": 0.8,
+   "shape": [
+    0.06,
+    0.1
+   ]
+  },
+  "stepForest": {
+   "p": "Eight separate footsteps of combat boots walking slowly on a forest floor of pine needles and small twigs, each step clearly separated by silence",
+   "s": 6,
+   "n": 2,
+   "split": 8,
+   "g": 0.8,
+   "shape": [
+    0.06,
+    0.1
+   ]
+  },
+  "stepGrass": {
+   "p": "Eight separate footsteps of combat boots walking slowly through tall damp grass, swishing, each step clearly separated by silence",
+   "s": 6,
+   "n": 2,
+   "split": 8,
+   "g": 0.8,
+   "shape": [
+    0.06,
+    0.1
+   ]
+  },
+  "stepDirt": {
+   "p": "Eight separate footsteps of combat boots walking slowly on a packed dirt trail, each step clearly separated by silence",
+   "s": 6,
+   "n": 2,
+   "split": 8,
+   "g": 0.8,
+   "shape": [
+    0.04,
+    0.07
+   ]
+  },
+  "stepRock": {
+   "p": "Eight separate footsteps of combat boots walking slowly on solid granite rock, gritty scuffs, each step clearly separated by silence",
+   "s": 6,
+   "n": 2,
+   "split": 8,
+   "g": 0.8,
+   "shape": [
+    0.04,
+    0.07
+   ]
+  },
+  "stepConcrete": {
+   "p": "Eight separate footsteps of combat boots walking slowly on a concrete pad outdoors, each step clearly separated by silence",
+   "s": 6,
+   "n": 2,
+   "split": 8,
+   "g": 0.8,
+   "shape": [
+    0.04,
+    0.07
+   ]
+  },
+  "stepWood": {
+   "p": "Eight separate footsteps of combat boots walking slowly on wooden planks of a deck, hollow knocks, each step clearly separated by silence",
+   "s": 6,
+   "n": 2,
+   "split": 8,
+   "g": 0.8,
+   "shape": [
+    0.04,
+    0.07
+   ]
+  },
+  "stepMetal": {
+   "p": "Eight separate footsteps of combat boots walking slowly on a steel grating catwalk, metallic clanks, each step clearly separated by silence",
+   "s": 6,
+   "n": 2,
+   "split": 8,
+   "g": 0.8,
+   "shape": [
+    0.04,
+    0.07
+   ]
+  },
+  "stepWater": {
+   "p": "Eight separate footsteps of combat boots wading slowly through a shallow creek, splashing, each step clearly separated by silence",
+   "s": 6,
+   "n": 2,
+   "split": 8,
+   "g": 0.8,
+   "shape": [
+    0.06,
+    0.1
+   ]
+  },
+  "magOut": {
+   "p": "Rifle magazine release button pressed and an empty M4 magazine pulled out of the magazine well: click and metallic slide",
+   "s": 0.7,
+   "n": 3,
+   "g": 0.8,
+   "pi": 0.6
+  },
+  "magIn": {
+   "p": "Loaded rifle magazine inserted and slapped firmly into an M4 magazine well: solid metallic click as it seats",
+   "s": 0.6,
+   "n": 3,
+   "g": 0.85,
+   "pi": 0.6
+  },
+  "boltRelease": {
+   "p": "M4 rifle bolt catch slapped: bolt slams forward with a sharp heavy metallic clack",
+   "s": 0.5,
+   "n": 3,
+   "g": 0.85,
+   "pi": 0.6
+  },
+  "boltCycle": {
+   "p": "Bolt-action rifle bolt cycled quickly: lift, pull back, spent casing ejects, push forward, lock down, crisp metallic sounds",
+   "s": 1,
+   "n": 3,
+   "g": 0.8,
+   "pi": 0.6
+  },
+  "shellLoad": {
+   "p": "One 12 gauge shotgun shell pushed into a tube magazine: plastic and metal click",
+   "s": 0.5,
+   "n": 4,
+   "g": 0.8,
+   "pi": 0.6
+  },
+  "lmgCover": {
+   "p": "Machine gun feed tray cover opened and slammed shut: heavy metallic clank and latch",
+   "s": 0.8,
+   "n": 2,
+   "g": 0.8,
+   "pi": 0.6
+  },
+  "rustle": {
+   "p": "Hand reaching into a nylon tactical magazine pouch on a plate carrier: rustling cordura fabric",
+   "s": 0.6,
+   "n": 3,
+   "g": 0.6
+  },
+  "chargePull": {
+   "p": "Rifle charging handle pulled back and released: metallic rasp and spring snap forward",
+   "s": 0.6,
+   "n": 3,
+   "g": 0.75,
+   "pi": 0.6
+  },
+  "dryFire": {
+   "p": "Gun trigger pulled on an empty chamber: one single dry hollow metal click",
+   "s": 0.5,
+   "n": 3,
+   "g": 0.7,
+   "pi": 0.6,
+   "shape": [
+    0.01,
+    0.03
+   ]
+  },
+  "switchWpn": {
+   "p": "Soldier swapping weapons: rifle sling and gear rattle, pistol drawn from a polymer holster with a click",
+   "s": 0.8,
+   "n": 3,
+   "g": 0.7
+  },
+  "pin": {
+   "p": "Hand grenade safety pin pulled: metallic ring ping and spring-loaded spoon flick",
+   "s": 0.5,
+   "n": 3,
+   "g": 0.7,
+   "pi": 0.6
+  },
+  "throw": {
+   "p": "Arm throwing an object hard: fast fabric sleeve whoosh",
+   "s": 0.5,
+   "n": 3,
+   "g": 0.6
+  },
+  "bounce": {
+   "p": "Hand grenade bouncing and rolling on rocky ground: heavy metallic clunks",
+   "s": 1,
+   "n": 3,
+   "g": 0.7
+  },
+  "land": {
+   "p": "Soldier in full gear landing from a jump onto dirt: heavy boot thud, equipment and magazines rattling",
+   "s": 0.6,
+   "n": 3,
+   "g": 0.8
+  },
+  "slide": {
+   "p": "Soldier sliding across gravel and dirt on their knees and side: gritty scraping slide",
+   "s": 1,
+   "n": 3,
+   "g": 0.7
+  },
+  "velcro": {
+   "p": "Velcro medical pouch ripped open and a bandage package torn: loud velcro rip, plastic crinkle",
+   "s": 0.9,
+   "n": 3,
+   "g": 0.7
+  },
+  "bodyfall": {
+   "p": "Body of a fully equipped soldier collapsing onto the forest floor: heavy thud with rifle and gear clattering",
+   "s": 1.5,
+   "n": 4,
+   "g": 0.8
+  },
+  "glassBreak": {
+   "p": "Window glass shattering from a bullet: sharp crash and tinkling shards",
+   "s": 1.2,
+   "n": 2,
+   "g": 0.8
+  },
+  "explosion": {
+   "p": [
+    "Hand grenade explosion outdoors in a forest: violent sharp blast, deep concussion boom, dirt and debris falling, echo across the valley",
+    "Frag grenade detonating close by: ear-splitting crack, heavy thump, shrapnel and earth raining down"
+   ],
+   "s": 3.5,
+   "n": 4,
+   "g": 1,
+   "pi": 0.5
+  },
+  "explosionBig": {
+   "p": "Massive fuel tanker explosion: enormous deep fireball roar, ripping metal, rolling thunderous echo across a mountain valley, burning debris crashing down",
+   "s": 7,
+   "n": 2,
+   "g": 1,
+   "pi": 0.5
+  },
+  "smokePop": {
+   "p": "Smoke grenade igniting: spoon flick, pop, then a strong pressurized hiss",
+   "s": 1.6,
+   "n": 3,
+   "g": 0.7
+  },
+  "thunder": {
+   "p": "Distant rolling thunder rumbling for a long time across a mountain valley during a rainstorm",
+   "s": 8,
+   "n": 3,
+   "g": 0.9
+  },
+  "thunderClose": {
+   "p": "Close lightning strike: violent tearing thunder crack, then a deep rolling rumble across the mountains",
+   "s": 7,
+   "n": 2,
+   "g": 1
+  },
+  "heartbeat": {
+   "p": "One slow heavy human heartbeat heard from inside the body: deep muffled lub-dub",
+   "s": 1,
+   "n": 3,
+   "g": 0.9,
+   "pi": 0.6
+  },
+  "breath": {
+   "p": [
+    "Exhausted soldier breathing heavily after sprinting: two deep ragged breaths in and out",
+    "Wounded soldier gasping for breath: shaky strained inhales and exhales"
+   ],
+   "s": 2.5,
+   "n": 4,
+   "g": 0.6
+  },
+  "squelchOpen": {
+   "p": "Military handheld radio push-to-talk key click with a short burst of static as the channel opens",
+   "s": 0.5,
+   "n": 4,
+   "g": 0.55,
+   "pi": 0.6,
+   "shape": [
+    0.05,
+    0.05
+   ]
+  },
+  "squelchClose": {
+   "p": "Military radio squelch tail: short harsh hiss of static as a transmission ends",
+   "s": 0.5,
+   "n": 4,
+   "g": 0.55,
+   "pi": 0.6,
+   "shape": [
+    0.09,
+    0.07
+   ]
+  },
+  "radioStatic": {
+   "p": "Harsh crackling radio static interference burst from lightning",
+   "s": 1.2,
+   "n": 3,
+   "g": 0.45
+  },
+  "rainLoop": {
+   "p": "Steady rain falling on a dense evergreen forest canopy and ferns, constant patter and dripping leaves, no thunder",
+   "s": 24,
+   "loop": true,
+   "g": 0.9
+  },
+  "rainHeavy": {
+   "p": "Torrential downpour, heavy rain hammering the forest floor and puddles, intense and constant, no thunder",
+   "s": 24,
+   "loop": true,
+   "g": 0.9
+  },
+  "windLoop": {
+   "p": "Gusting mountain wind roaring through tall fir trees, branches creaking and swaying, rising and falling, no rain",
+   "s": 28,
+   "loop": true,
+   "g": 0.9
+  },
+  "forestLoop": {
+   "p": "Quiet Pacific Northwest evergreen forest at dusk: sparse distant birdsong, a far-off raven call, soft breeze in the firs, calm",
+   "s": 30,
+   "loop": true,
+   "g": 0.9
+  },
+  "fogLoop": {
+   "p": "Eerie still foggy forest at night: slow water drips from branches, a very distant owl, near silence, damp and cold",
+   "s": 28,
+   "loop": true,
+   "g": 0.9
+  },
+  "creekLoop": {
+   "p": "Mountain creek babbling over rocks, close and steady flowing water",
+   "s": 20,
+   "loop": true,
+   "g": 0.9
+  },
+  "heliLoop": {
+   "p": "Military utility helicopter hovering close overhead: heavy thumping rotor blades and loud turbine whine, steady",
+   "s": 18,
+   "loop": true,
+   "g": 1
+  },
+  "alarmLoop": {
+   "p": "Military base warning siren wailing continuously, rising and falling, outdoors",
+   "s": 14,
+   "loop": true,
+   "g": 0.9
+  },
+  "truckLoop": {
+   "p": "Old diesel pickup truck driving steadily on a gravel logging road: rumbling engine, tires crunching gravel",
+   "s": 14,
+   "loop": true,
+   "g": 1
+  },
+  "fireLoop": {
+   "p": "Large fuel fire burning steadily: roaring flames, crackling and popping, hissing",
+   "s": 20,
+   "loop": true,
+   "g": 0.9
+  },
+  "hissLoop": {
+   "p": "Smoke grenade billowing: continuous strong pressurized hissing",
+   "s": 10,
+   "loop": true,
+   "g": 0.8
+  }
+ }
+}

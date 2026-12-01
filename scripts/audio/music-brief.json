@@ -1,0 +1,10 @@
+{
+ "style": "Instrumental cinematic score for a grounded military tactical shooter set in a rain-soaked Pacific Northwest forest at dusk. No vocals, no choir.",
+ "tracks": {
+  "title": { "prompt": "Dark, brooding menu theme: low cello drones, sparse felt piano notes, distant taiko hits, a subtle pulsing synth, rain-soaked atmosphere, slow build, mysterious and tense, ends where it began so it can loop", "seconds": 96, "loop": true, "gain": 0.8 },
+  "hold": { "prompt": "Intense driving action cue for defending an objective in a thunderstorm for sixty seconds: pounding taiko and orchestral percussion, urgent staccato low strings, distorted synth bass pulse, relentless rising tension", "seconds": 72, "gain": 0.65 },
+  "extract": { "prompt": "Tense creeping suspense cue for moving uphill through thick fog toward an extraction helicopter: low pulsing synth, heartbeat-like muffled percussion, eerie high string harmonics, slowly building anticipation", "seconds": 90, "gain": 0.6 },
+  "debrief": { "prompt": "Resolved, somber yet triumphant theme after a successful night mission: warm low brass, swelling strings, soft piano, quiet pride and exhaustion", "seconds": 60, "gain": 0.8 },
+  "kia": { "prompt": "Short mournful sting after a soldier falls: a low dissonant string swell that fades into a single distant piano note", "seconds": 14, "gain": 0.8 }
+ }
+}

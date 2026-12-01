@@ -5,6 +5,7 @@ import { SoldierModel } from './soldier.js';
 import { WEAPONS, HP_MAX, difficultyOf } from '../rules/rules.js';
 import { raySphere, rayCapsule, segPointDist } from '../weapons/ballistics.js';
 import { damp, clamp } from '../core/noise.js';
+import { Barks } from './barks.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 let NEXT_ID = 1;
@@ -13,7 +14,9 @@ export class Enemy {
   constructor(mgr, opts) {
     this.mgr = mgr; this.ctx = mgr.ctx;
     this.id = NEXT_ID++;
-    this.model = new SoldierModel(this.ctx.tex, { heavy: opts.heavy });
+    this.model = new SoldierModel(this.ctx.tex, { heavy: opts.heavy, role: opts.kit || opts.role });
+    // feet follow the ground (terrain and walkable structures) while the soldier is close to the player
+    this.model.groundAt = (x, z, y) => this.ctx.physics.groundAt(x, z, y, 0.4, 0.05).y;
     this.ctx.scene.add(this.model.root);
     this.pos = new THREE.Vector3(opts.x, 0, opts.z);
     this.pos.y = this.ctx.physics.groundAt(opts.x, opts.z, opts.y ?? (this.ctx.terrain.heightAt(opts.x, opts.z) + 0.3), opts.y != null ? 1.0 : 0.6).y;
@@ -65,6 +68,7 @@ export class Enemy {
       this.mgr.alertSquad(this, this.ctx.player.pos);
     }
     if (this.hp <= 0) this.kill(dir, zone, shooter);
+    else this.mgr.barks.say(this, 'hit', { chance: 0.55, force: true, cd: 1.5 });
   }
 
   kill(dir, zone, shooter) {
@@ -74,6 +78,12 @@ export class Enemy {
     const fromFront = dir ? (dir.x * fwdX + dir.z * fwdZ) < 0 : true;
     this.model.die(dir?.x ?? 0, dir?.z ?? 1, fromFront);
     this.ctx.audio.play3D('bodyfall', this.pos, { volume: 0.7, delay: 0.5, maxDist: 60 });
+    const B = this.mgr.barks;
+    if (zone !== 'head') B.say(this, 'death', { chance: 0.8, force: true });
+    // a squadmate who sees it calls it; a kill nobody noticed brings a radio check instead
+    const mate = this.squad?.members.find(m => !m.dead && m !== this && m.pos.distanceTo(this.pos) < 45 && m.state === 'combat');
+    if (mate) B.say(mate, 'mandown', { delay: 0.9 + Math.random() * 0.6, squadCD: 7, force: true });
+    else if (shooter === 'player' && this.state !== 'combat') this.mgr.silentKill(this);
     this.ctx.events.emit('enemyKilled', { enemy: this, zone, shooter });
     this.mgr.onDeath(this);
   }
@@ -82,7 +92,11 @@ export class Enemy {
     this.know.pos = pos.clone();
     this.know.time = this.ctx.time;
     if (seen) this.know.seen = true;
-    if (this.state !== 'combat') { this.state = 'combat'; this.reactT = (0.35 + Math.random() * 0.45) * difficultyOf(this.ctx.settings).react; this.ctx.audio.play3D('squelch', this.pos, { volume: 0.5, maxDist: 40 }); }
+    if (this.state !== 'combat') {
+      this.state = 'combat'; this.reactT = (0.35 + Math.random() * 0.45) * difficultyOf(this.ctx.settings).react;
+      if (seen) { this.mgr.barks.say(this, 'contact', { squadCD: 12, force: true }); this.ctx.events.emit('playerSpotted', { enemy: this }); }
+      else this.ctx.audio.play3D('squelch', this.pos, { volume: 0.5, maxDist: 40 });
+    }
   }
 
   _updateTransform() {
@@ -99,7 +113,22 @@ export class AIManager {
     this.cover = ctx.cover;
     this.grenadeCD = 6;
     this.loot = [];
+    this.barks = new Barks(ctx);
     ctx.events.on('noise', n => this.onNoise(n));
+  }
+
+  // a sentry dropped without a sound: some seconds later their net asks for a check-in, heard from
+  // the radio of whichever hostile is near the player (if any is)
+  silentKill(e) {
+    const ctx = this.ctx;
+    const t0 = ctx.time;
+    if (t0 - (this._lastCheck ?? -99) < 30) return;
+    this._lastCheck = t0;
+    setTimeout(() => {
+      if (!ctx.player?.alive) return;
+      const near = this.barks.nearest(ctx.player.pos, 55, o => o.state !== 'combat');
+      if (near) this.barks.radio(near, Math.random() < 0.5 ? 'hq.check1' : 'hq.check2');
+    }, 8000 + Math.random() * 5000);
   }
 
   get alive() { return this.enemies.filter(e => !e.dead); }
@@ -114,7 +143,8 @@ export class AIManager {
     // easy: thin out squads (new spawns only)
     if (difficultyOf(this.ctx.settings).drop && members.length >= 3) members = members.slice(0, members.length >= 5 ? -2 : -1);
     const sq = { id: this.squads.length, members: [], movers: 0, lastGrenade: -100, objective: opts.objective || null, tag: opts.tag };
-    for (const m of members) { const e = this.spawn({ ...m, squad: sq }); sq.members.push(e); }
+    // kit: the radio-carrying leader loadout only for real squads; pairs and lone sentries dress as riflemen
+    members.forEach((m, i) => { const e = this.spawn({ kit: i === 0 && members.length >= 3 ? 'leader' : 'rifleman', ...m, squad: sq }); sq.members.push(e); });
     if (sq.members[0]) sq.members[0].role = 'leader';
     if (sq.members[2]) sq.members[2].role = 'flanker';
     this.squads.push(sq);
@@ -142,7 +172,7 @@ export class AIManager {
       const d = e.pos.distanceTo(pos);
       if (d > radius) continue;
       if (kind === 'step') {
-        if (e.state !== 'combat') { e.alert = Math.min(1.2, e.alert + 0.35); e.suspect = pos.clone(); if (e.state !== 'suspicious') e.state = 'suspicious'; e.suspT = 7; }
+        if (e.state !== 'combat') { e.alert = Math.min(1.2, e.alert + 0.35); e.suspect = pos.clone(); if (e.state !== 'suspicious') { e.state = 'suspicious'; this.barks.say(e, 'suspicious', { chance: 0.6, cd: 12 }); } e.suspT = 7; }
       } else if (kind === 'shot' || kind === 'explosion') {
         const err = Math.min(25, d * 0.18);
         const guess = pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * err, 0, (Math.random() - 0.5) * err));
@@ -304,12 +334,24 @@ export class AIManager {
       e.revealed = Math.max(0, e.revealed - dt);
       e.markT = Math.max(0, (e.markT || 0) - dt);
       e.suppression = Math.max(0, e.suppression - dt * 0.35);
+      if (e.suppression > 0.6 && !e._pinned) { e._pinned = true; this.barks.say(e, 'suppressed', { chance: 0.6, cd: 8 }); }
+      else if (e.suppression < 0.3) e._pinned = false;
       const aimPitch = e.know.pos ? Math.atan2((P.pos.y + 1.2) - (e.pos.y + 1.4), Math.hypot(P.pos.x - e.pos.x, P.pos.z - e.pos.z)) : 0;
-      e.model.animate(dt, { speed: Math.hypot(e.vel.x, e.vel.z), crouch: e.crouch, aim: e.aim, aimPitch, firing: e.firingT > 0 });
+      const d2 = e.pos.distanceToSquared(P.pos);
+      e.model.setDetail(d2 < 28 * 28 ? 0 : 1);
+      const gnd = e.model.groundAt; if (d2 > 35 * 35) e.model.groundAt = null;
+      e.model.animate(dt, { speed: Math.hypot(e.vel.x, e.vel.z), crouch: e.crouch, aim: e.aim, aimPitch, firing: e.firingT > 0, vx: e.vel.x, vz: e.vel.z, yaw: e.yaw });
+      e.model.groundAt = gnd;
       e._updateTransform();
       // shadows only for nearby soldiers
-      const near = e.pos.distanceToSquared(P.pos) < 70 * 70;
+      const near = d2 < 70 * 70;
       if (near !== e._near) { e._near = near; e.model.root.traverse(o => { if (o.isMesh) o.castShadow = near; }); }
+    }
+    // the player's frags: whoever is closest to one shouts a warning
+    for (const it of ctx.throwables?.items ?? []) {
+      if (it.kind !== 'frag' || it.owner !== 'player' || it.warned || it.t < 0.5) continue;
+      const e = this.barks.nearest(it.pos, 8);
+      if (e) { it.warned = true; this.barks.say(e, 'dodge', { force: true, cd: 0 }); }
     }
     // loot pickup
     for (let i = 0; i < this.loot.length; i++) {
@@ -358,7 +400,7 @@ export class AIManager {
       const rate = (0.6 + k * 3.2) * (P.speed > 3 ? 1.5 : 1) * (e.state === 'combat' ? 4 : 1) * D.alert;
       e.alert = Math.min(1.5, e.alert + rate * 0.15);
       if (e.alert >= 1) { e._learn(P.pos, true); this.alertSquad(e, P.pos); }
-      else if (e.state === 'patrol' || e.state === 'guard') { e.state = 'suspicious'; e.suspect = P.pos.clone(); e.suspT = 6; }
+      else if (e.state === 'patrol' || e.state === 'guard') { e.state = 'suspicious'; e.suspect = P.pos.clone(); e.suspT = 6; this.barks.say(e, 'suspicious', { chance: 0.7, cd: 12 }); }
     } else e.alert = Math.max(0, e.alert - 0.15 * 0.12);
   }
 
@@ -392,13 +434,13 @@ export class AIManager {
         e.moveTarget = d > 3 && e.suspT < 5 ? e.suspect : null;
         e.yaw = turnTo(e.yaw, Math.atan2(-(e.suspect.x - e.pos.x), -(e.suspect.z - e.pos.z)), 3, dt);
       }
-      if (e.suspT <= 0) { e.state = 'patrol'; e.moveTarget = null; e.alert = 0.3; }
+      if (e.suspT <= 0) { e.state = 'patrol'; e.moveTarget = null; e.alert = 0.3; this.barks.say(e, 'clear', { chance: 0.5, cd: 12 }); }
     } else if (e.state === 'combat') {
       const age = now - e.know.time;
       const threat = e.know.pos || P.pos;
       const dist = e.pos.distanceTo(threat);
       e.aim = 1;
-      if (age > 22 && !e.objective) { e.state = 'search'; e.searchT = 15; e.moveTarget = threat.clone(); e.run = false; }
+      if (age > 22 && !e.objective) { e.state = 'search'; e.searchT = 15; e.moveTarget = threat.clone(); e.run = false; this.barks.say(e, 'search', { squadCD: 15 }); }
       // decide movement
       if (e.decideT <= 0) {
         e.decideT = 0.6 + Math.random() * 0.9;
@@ -419,6 +461,8 @@ export class AIManager {
             if (e.cover) e.cover.taken = null;
             e.cover = c; c.taken = e; e.inCover = false;
             e.moveTarget = new THREE.Vector3(c.x, 0, c.z); e.run = true;
+            if (flanking) this.barks.say(e, 'flank', { chance: 0.7, squadCD: 12 });
+            else if (objectiveRush) this.barks.say(e, 'push', { chance: 0.5, squadCD: 14 });
           } else if (!c && (objectiveRush || tooFar)) {
             // no cover: advance directly
             const t = objectiveRush ? e.objective : threat;
@@ -458,6 +502,7 @@ export class AIManager {
     v.x += (Math.random() - 0.5) * 2; v.z += (Math.random() - 0.5) * 2;
     this.ctx.throwables.throw(kind, from, v, { owner: e, fuse: T + 1.1 });
     this.ctx.audio.play3D('throw', from, { volume: 0.5, maxDist: 40 });
+    this.barks.say(e, kind === 'frag' ? 'frag' : 'smoke', { force: true, cd: 0 });
     if (kind === 'frag') this.ctx.hud?.grenadeWarning(target);
   }
 
@@ -489,7 +534,7 @@ export class AIManager {
         const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
         if (e.state !== 'combat' || e.run) e.yaw = turnTo(e.yaw, Math.atan2(-tx, -tz), 6, dt);
       } else {
-        if (e.cover && e.state === 'combat') e.inCover = true;
+        if (e.state === 'combat') { if (e.cover) e.inCover = true; e.run = false; } // arrived: stop sprinting so it can return fire
         e.moveTarget = e.state === 'combat' ? null : e.moveTarget;
       }
     }
@@ -547,6 +592,7 @@ export class AIManager {
     if (e.burstLeft <= 0) {
       if (e.suppression > 0.75 && e.inCover && Math.random() < 0.6) { e.fireCD = 0.8; return; }
       e.burstLeft = 3 + Math.floor(Math.random() * 4);
+      if (e.shotIdx > 18 && Math.random() < 0.12) { e.shotIdx = 0; e.fireCD = 1.6; this.barks.say(e, 'reload', { cd: 30, squadCD: 12 }); return; }
       e.aimSettle = e.aimSettle ?? 0;
     }
     e.burstLeft--; e.shotIdx++;
@@ -565,7 +611,7 @@ export class AIManager {
     const dir = aimPoint.sub(from).normalize();
     ctx.ballistics.fire({ origin: from, dir, def: e.weapon, shooter: e, tracer: e.shotIdx % 3 === 0, muzzle });
     ctx.fx.muzzle(muzzle, dir, 1, false);
-    ctx.audio.play3D('enemyRifle', muzzle, { volume: 1.0, maxDist: 650, reverb: 0.9, absorb: 140, hrtf: d < 60 });
+    ctx.audio.play3D('enemyRifle', muzzle, { volume: 1.0, maxDist: 650, reverb: 0.9, absorb: 140, hrtf: d < 60, far: ['enemyRifleFar', 130] });
   }
 }
 

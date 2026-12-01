@@ -411,6 +411,114 @@ export const RECIPES = {
       s.alpha = smoothstep(0.3, 0.6, a);
       return s;
     }` },
+
+  // ---- soldier kit (one texture array; UVs are in metres, scaled per layer in the soldier shader) ----
+  // uniform cloth: arid multi-tone camo on ripstop twill. Tile = 0.6 m.
+  clothCamo: { n: 3.0, src: /* glsl */`
+    float blot(vec2 uv, float f, float off, float thr){
+      vec2 q = uv + vec2(fbm(uv+off, 2.0, 3), fbm(uv+off+5.3, 2.0, 3))*0.12;
+      return smoothstep(thr, thr+0.025, fbm(q+off*1.7, f, 4));
+    }
+    Surf surf(vec2 uv){
+      Surf s;
+      vec3 c = vec3(0.56,0.50,0.39);                                     // tan base
+      c = mix(c, vec3(0.64,0.59,0.47), blot(uv, 3.0, 1.0, 0.56)*0.8);    // pale sand
+      c = mix(c, vec3(0.40,0.40,0.27), blot(uv, 3.0, 4.0, 0.55));        // olive
+      c = mix(c, vec3(0.43,0.32,0.21), blot(uv, 4.0, 7.0, 0.58));        // brown
+      c = mix(c, vec3(0.28,0.30,0.20), blot(uv, 6.0, 9.0, 0.62));        // dark green
+      c = mix(c, vec3(0.20,0.16,0.12), blot(uv, 8.0, 12.0, 0.66));       // dark brown flecks
+      // ripstop grid (5 mm) over a fine twill
+      vec2 g = fract(uv*120.0);
+      float rip = max(smoothstep(0.9, 0.97, g.x), smoothstep(0.9, 0.97, g.y));
+      float twill = sin((uv.x + uv.y)*3.14159*900.0)*0.5+0.5;
+      float wear = fbm(uv+2.0, 5.0, 4);
+      c *= 0.9 + twill*0.07 + rip*0.06;
+      c = mix(c, c*vec3(0.78,0.72,0.64), smoothstep(0.55,0.8,wear)*0.5);  // grime
+      s.albedo = c; s.height = 0.45 + rip*0.25 + twill*0.12 + wear*0.15; s.rough = 0.93 - rip*0.05; s.ao = 0.85 + 0.15*twill; s.metal = 0.0; s.alpha = 1.0;
+      return s;
+    }` },
+  // 500D cordura (plain). Tile = 0.25 m.
+  nylon: { n: 2.5, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      vec2 w = uv*vec2(260.0);
+      float weave = (sin(w.x*3.14159)*0.5+0.5)*(sin(w.y*3.14159)*0.5+0.5);
+      float mott = fbm(uv, 6.0, 5);
+      float scuff = smoothstep(0.62, 0.8, fbm(uv+3.0, 9.0, 4));
+      vec3 c = vec3(0.50) * (0.88 + mott*0.2) * (0.92 + weave*0.12);
+      c = mix(c, vec3(0.62,0.6,0.55), scuff*0.35);
+      s.albedo = c; s.height = weave*0.35 + mott*0.3; s.rough = 0.8 - scuff*0.1; s.ao = 0.9+0.1*weave; s.metal = 0.0; s.alpha = 1.0;
+      return s;
+    }` },
+  // PALS / MOLLE webbing rows on cordura. Tile = 0.254 m (5 rows, bar-tacks every 36 mm).
+  molle: { n: 5.0, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      vec2 w = uv*vec2(260.0);
+      float weave = (sin(w.x*3.14159)*0.5+0.5)*(sin(w.y*3.14159)*0.5+0.5);
+      float row = fract(uv.y*5.0);
+      float strap = smoothstep(0.02, 0.06, row) * smoothstep(0.52, 0.48, row);
+      float rib = sin(uv.y*5.0*3.14159*2.0*14.0)*0.5+0.5;                 // webbing weave
+      float col = fract(uv.x*7.0);
+      float tack = smoothstep(0.05, 0.0, abs(col-0.5)) * strap;           // bar-tack stitching
+      float mott = fbm(uv, 6.0, 4);
+      vec3 c = vec3(0.50) * (0.88 + mott*0.18) * (0.92 + weave*0.1);
+      c *= mix(1.0, 0.93 + rib*0.06, strap);
+      c *= 1.0 - tack*0.15;
+      c *= 1.0 - (1.0-strap)*0.16;                                         // gap shadow between rows
+      s.albedo = c; s.height = strap*0.55 + rib*strap*0.08 - tack*0.2 + weave*0.1; s.rough = 0.78; s.ao = 0.7 + 0.3*strap; s.metal = 0.0; s.alpha = 1.0;
+      return s;
+    }` },
+  // rib knit (balaclava, beanie, cuffs). Tile = 0.15 m.
+  knit: { n: 4.0, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      float cx = uv.x*48.0, cy = uv.y*64.0;
+      float v = abs(fract(cx)-0.5)*2.0;
+      float stitch = 1.0 - abs(fract(cy + v*0.5) - 0.5)*2.0;               // chevron stitches
+      float rib = smoothstep(0.0, 0.5, 1.0 - v);
+      float fuzz = gnoise(uv*400.0, vec2(400.0));
+      vec3 c = vec3(0.42) * (0.75 + rib*0.2 + stitch*0.1 + fuzz*0.08);
+      s.albedo = c; s.height = rib*0.5 + stitch*0.3 + fuzz*0.1; s.rough = 0.97; s.ao = 0.6 + 0.4*rib; s.metal = 0.0; s.alpha = 1.0;
+      return s;
+    }` },
+  // roughout leather / suede (boots, gloves). Tile = 0.2 m.
+  leather: { n: 3.5, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      vec3 w = worley(uv, 40.0, 1.0);
+      float pebble = smoothstep(0.0, 0.5, w.x);
+      float crease = smoothstep(0.05, 0.0, abs(gnoise(uv*vec2(30.0,6.0), vec2(30.0,6.0))-0.5)) * fbm(uv+1.0, 3.0, 3);
+      float scuff = smoothstep(0.6, 0.78, fbm(uv+7.0, 6.0, 4));
+      vec3 c = vec3(0.48) * (0.85 + pebble*0.15) * (1.0 - crease*0.3);
+      c = mix(c, vec3(0.62), scuff*0.3);
+      s.albedo = c; s.height = pebble*0.4 - crease*0.4; s.rough = 0.72 - scuff*0.12; s.ao = 0.8 + 0.2*pebble; s.metal = 0.0; s.alpha = 1.0;
+      return s;
+    }` },
+  // laminated rifle furniture. Tile = 0.3 m, grain along u.
+  rifleWood: { n: 1.5, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      float warp = fbm(uv*vec2(1.0,3.0), 3.0, 4)*0.35;
+      float grain = sin((uv.y*3.0 + warp)*3.14159*2.0*14.0)*0.5+0.5;
+      float fine = gnoise(vec2(uv.x*12.0, uv.y*300.0), vec2(12.0,300.0));
+      float wear = smoothstep(0.65, 0.82, fbm(uv+4.0, 5.0, 4));
+      vec3 c = mix(vec3(0.36,0.17,0.08), vec3(0.52,0.27,0.12), grain*0.7 + fine*0.3);
+      c = mix(c, vec3(0.62,0.40,0.22), wear*0.4);
+      s.albedo = c; s.height = grain*0.3 + fine*0.2; s.rough = 0.45 + wear*0.25; s.ao = 1.0; s.metal = 0.0; s.alpha = 1.0;
+      return s;
+    }` },
+  // skin. Tile = 0.1 m.
+  skin: { n: 1.2, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      float pore = gnoise(uv*300.0, vec2(300.0));
+      float blotch = fbm(uv, 4.0, 4);
+      vec3 c = mix(vec3(0.62,0.44,0.34), vec3(0.70,0.50,0.40), blotch);
+      c *= 0.95 + pore*0.08;
+      s.albedo = c; s.height = pore*0.3; s.rough = 0.55; s.ao = 1.0; s.metal = 0.0; s.alpha = 1.0;
+      return s;
+    }` },
 };
 
 const VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;

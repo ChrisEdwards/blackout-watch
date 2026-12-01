@@ -1,0 +1,946 @@
+{
+ "rifle": {
+  "files": [
+   "rifle-1.mp3",
+   "rifle-2.mp3",
+   "rifle-3.mp3",
+   "rifle-4.mp3",
+   "rifle-5.mp3",
+   "rifle-6.mp3"
+  ],
+  "gain": 1,
+  "loop": false,
+  "sig": "e8ecccebae",
+  "gen": "1c86b815da"
+ },
+ "tailRifle": {
+  "files": [
+   "tailRifle-1.mp3",
+   "tailRifle-2.mp3",
+   "tailRifle-3.mp3"
+  ],
+  "gain": 0.55,
+  "loop": false,
+  "sig": "807827ad17",
+  "gen": "a404648cf6"
+ },
+ "casingHard": {
+  "files": [
+   "casingHard-1.mp3",
+   "casingHard-2.mp3",
+   "casingHard-3.mp3",
+   "casingHard-4.mp3",
+   "casingHard-5.mp3",
+   "casingHard-6.mp3"
+  ],
+  "gain": 0.7,
+  "loop": false,
+  "sig": "3fb57ee545",
+  "gen": "2db34086f9"
+ },
+ "stepGravel": {
+  "files": [
+   "stepGravel-1.mp3",
+   "stepGravel-2.mp3",
+   "stepGravel-3.mp3",
+   "stepGravel-4.mp3",
+   "stepGravel-5.mp3",
+   "stepGravel-6.mp3",
+   "stepGravel-7.mp3",
+   "stepGravel-8.mp3",
+   "stepGravel-9.mp3",
+   "stepGravel-10.mp3",
+   "stepGravel-11.mp3",
+   "stepGravel-12.mp3",
+   "stepGravel-13.mp3",
+   "stepGravel-14.mp3",
+   "stepGravel-15.mp3",
+   "stepGravel-16.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "bc78191043",
+  "gen": "0218d269b1"
+ },
+ "rainLoop": {
+  "files": [
+   "rainLoop.mp3"
+  ],
+  "gain": 0.9,
+  "loop": true,
+  "sig": "9cf01ee152",
+  "gen": "259f725a34"
+ },
+ "carbineSup": {
+  "files": [
+   "carbineSup-1.mp3",
+   "carbineSup-2.mp3",
+   "carbineSup-3.mp3",
+   "carbineSup-4.mp3",
+   "carbineSup-5.mp3"
+  ],
+  "gain": 0.9,
+  "loop": false,
+  "sig": "49b0c47d40",
+  "gen": "59b133f66d"
+ },
+ "sniper": {
+  "files": [
+   "sniper-1.mp3",
+   "sniper-2.mp3",
+   "sniper-3.mp3",
+   "sniper-4.mp3"
+  ],
+  "gain": 1,
+  "loop": false,
+  "sig": "6aeafa2d22",
+  "gen": "cf06aabb32"
+ },
+ "lmg": {
+  "files": [
+   "lmg-1.mp3",
+   "lmg-2.mp3",
+   "lmg-3.mp3",
+   "lmg-4.mp3",
+   "lmg-5.mp3",
+   "lmg-6.mp3"
+  ],
+  "gain": 1,
+  "loop": false,
+  "sig": "09c557dc50",
+  "gen": "0bde84a188"
+ },
+ "shotgun": {
+  "files": [
+   "shotgun-1.mp3",
+   "shotgun-2.mp3",
+   "shotgun-3.mp3",
+   "shotgun-4.mp3"
+  ],
+  "gain": 1,
+  "loop": false,
+  "sig": "ce13374e6d",
+  "gen": "087fb3444b"
+ },
+ "pistol": {
+  "files": [
+   "pistol-1.mp3",
+   "pistol-2.mp3",
+   "pistol-3.mp3",
+   "pistol-4.mp3",
+   "pistol-5.mp3"
+  ],
+  "gain": 0.95,
+  "loop": false,
+  "sig": "3caabe9995",
+  "gen": "4d330188f2"
+ },
+ "enemyRifle": {
+  "files": [
+   "enemyRifle-1.mp3",
+   "enemyRifle-2.mp3",
+   "enemyRifle-3.mp3",
+   "enemyRifle-4.mp3",
+   "enemyRifle-5.mp3",
+   "enemyRifle-6.mp3"
+  ],
+  "gain": 1,
+  "loop": false,
+  "sig": "a4ea76ba11",
+  "gen": "b027c6fdee"
+ },
+ "enemyRifleFar": {
+  "files": [
+   "enemyRifleFar-1.mp3",
+   "enemyRifleFar-2.mp3",
+   "enemyRifleFar-3.mp3",
+   "enemyRifleFar-4.mp3"
+  ],
+  "gain": 1,
+  "loop": false,
+  "sig": "f27d1ebe94",
+  "gen": "748a9cfa08"
+ },
+ "tailSniper": {
+  "files": [
+   "tailSniper-1.mp3",
+   "tailSniper-2.mp3"
+  ],
+  "gain": 0.6,
+  "loop": false,
+  "sig": "a354b9ea97",
+  "gen": "c6aea07d3e"
+ },
+ "tailShotgun": {
+  "files": [
+   "tailShotgun-1.mp3",
+   "tailShotgun-2.mp3"
+  ],
+  "gain": 0.55,
+  "loop": false,
+  "sig": "bc27b495a5",
+  "gen": "600005f995"
+ },
+ "tailPistol": {
+  "files": [
+   "tailPistol-1.mp3",
+   "tailPistol-2.mp3"
+  ],
+  "gain": 0.45,
+  "loop": false,
+  "sig": "eae2438b83",
+  "gen": "eec645b816"
+ },
+ "snap": {
+  "files": [
+   "snap-1.mp3",
+   "snap-2.mp3",
+   "snap-3.mp3",
+   "snap-4.mp3",
+   "snap-5.mp3",
+   "snap-6.mp3"
+  ],
+  "gain": 0.9,
+  "loop": false,
+  "sig": "e6ffd2dedc",
+  "gen": "b334136281"
+ },
+ "ricochet": {
+  "files": [
+   "ricochet-1.mp3",
+   "ricochet-2.mp3",
+   "ricochet-3.mp3",
+   "ricochet-4.mp3"
+  ],
+  "gain": 0.6,
+  "loop": false,
+  "sig": "7ce869fe47",
+  "gen": "7370566c0a"
+ },
+ "impDirt": {
+  "files": [
+   "impDirt-1.mp3",
+   "impDirt-2.mp3",
+   "impDirt-3.mp3",
+   "impDirt-4.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "09719f1f13",
+  "gen": "35dfaaf4f6"
+ },
+ "impMud": {
+  "files": [
+   "impMud-1.mp3",
+   "impMud-2.mp3",
+   "impMud-3.mp3",
+   "impMud-4.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "b848c0f13d",
+  "gen": "1f9d426626"
+ },
+ "impRock": {
+  "files": [
+   "impRock-1.mp3",
+   "impRock-2.mp3",
+   "impRock-3.mp3",
+   "impRock-4.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "4d2ec9dbcf",
+  "gen": "08a43f9bfa"
+ },
+ "impMetal": {
+  "files": [
+   "impMetal-1.mp3",
+   "impMetal-2.mp3",
+   "impMetal-3.mp3",
+   "impMetal-4.mp3",
+   "impMetal-5.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "72df5b35af",
+  "gen": "1da1af5488"
+ },
+ "impWood": {
+  "files": [
+   "impWood-1.mp3",
+   "impWood-2.mp3",
+   "impWood-3.mp3",
+   "impWood-4.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "d6039e8f95",
+  "gen": "b8b9849b7b"
+ },
+ "impFlesh": {
+  "files": [
+   "impFlesh-1.mp3",
+   "impFlesh-2.mp3",
+   "impFlesh-3.mp3",
+   "impFlesh-4.mp3",
+   "impFlesh-5.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "9bb0862d41",
+  "gen": "66bb44bd6a"
+ },
+ "impWater": {
+  "files": [
+   "impWater-1.mp3",
+   "impWater-2.mp3",
+   "impWater-3.mp3",
+   "impWater-4.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "c377230273",
+  "gen": "6dc68525e2"
+ },
+ "impFoliage": {
+  "files": [
+   "impFoliage-1.mp3",
+   "impFoliage-2.mp3",
+   "impFoliage-3.mp3"
+  ],
+  "gain": 0.6,
+  "loop": false,
+  "sig": "aebc33aa5f",
+  "gen": "16f193abe6"
+ },
+ "casingSoft": {
+  "files": [
+   "casingSoft-1.mp3",
+   "casingSoft-2.mp3",
+   "casingSoft-3.mp3"
+  ],
+  "gain": 0.6,
+  "loop": false,
+  "sig": "ac98827a50",
+  "gen": "dde315fcff"
+ },
+ "shellHard": {
+  "files": [
+   "shellHard-1.mp3",
+   "shellHard-2.mp3",
+   "shellHard-3.mp3"
+  ],
+  "gain": 0.6,
+  "loop": false,
+  "sig": "a1e4e42026",
+  "gen": "0c22a683bf"
+ },
+ "stepMud": {
+  "files": [
+   "stepMud-1.mp3",
+   "stepMud-2.mp3",
+   "stepMud-3.mp3",
+   "stepMud-4.mp3",
+   "stepMud-5.mp3",
+   "stepMud-6.mp3",
+   "stepMud-7.mp3",
+   "stepMud-8.mp3",
+   "stepMud-9.mp3",
+   "stepMud-10.mp3",
+   "stepMud-11.mp3",
+   "stepMud-12.mp3",
+   "stepMud-13.mp3",
+   "stepMud-14.mp3",
+   "stepMud-15.mp3",
+   "stepMud-16.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "cab70dc309",
+  "gen": "795fe381d7"
+ },
+ "stepGrass": {
+  "files": [
+   "stepGrass-1.mp3",
+   "stepGrass-2.mp3",
+   "stepGrass-3.mp3",
+   "stepGrass-4.mp3",
+   "stepGrass-5.mp3",
+   "stepGrass-6.mp3",
+   "stepGrass-7.mp3",
+   "stepGrass-8.mp3",
+   "stepGrass-9.mp3",
+   "stepGrass-10.mp3",
+   "stepGrass-11.mp3",
+   "stepGrass-12.mp3",
+   "stepGrass-13.mp3",
+   "stepGrass-14.mp3",
+   "stepGrass-15.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "6b7ff2f503",
+  "gen": "04e42eb7af"
+ },
+ "stepForest": {
+  "files": [
+   "stepForest-1.mp3",
+   "stepForest-2.mp3",
+   "stepForest-3.mp3",
+   "stepForest-4.mp3",
+   "stepForest-5.mp3",
+   "stepForest-6.mp3",
+   "stepForest-7.mp3",
+   "stepForest-8.mp3",
+   "stepForest-9.mp3",
+   "stepForest-10.mp3",
+   "stepForest-11.mp3",
+   "stepForest-12.mp3",
+   "stepForest-13.mp3",
+   "stepForest-14.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "78fcdb4c97",
+  "gen": "223f212887"
+ },
+ "stepConcrete": {
+  "files": [
+   "stepConcrete-1.mp3",
+   "stepConcrete-2.mp3",
+   "stepConcrete-3.mp3",
+   "stepConcrete-4.mp3",
+   "stepConcrete-5.mp3",
+   "stepConcrete-6.mp3",
+   "stepConcrete-7.mp3",
+   "stepConcrete-8.mp3",
+   "stepConcrete-9.mp3",
+   "stepConcrete-10.mp3",
+   "stepConcrete-11.mp3",
+   "stepConcrete-12.mp3",
+   "stepConcrete-13.mp3",
+   "stepConcrete-14.mp3",
+   "stepConcrete-15.mp3",
+   "stepConcrete-16.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "afc8ca2ffb",
+  "gen": "471f3852e0"
+ },
+ "stepRock": {
+  "files": [
+   "stepRock-1.mp3",
+   "stepRock-2.mp3",
+   "stepRock-3.mp3",
+   "stepRock-4.mp3",
+   "stepRock-5.mp3",
+   "stepRock-6.mp3",
+   "stepRock-7.mp3",
+   "stepRock-8.mp3",
+   "stepRock-9.mp3",
+   "stepRock-10.mp3",
+   "stepRock-11.mp3",
+   "stepRock-12.mp3",
+   "stepRock-13.mp3",
+   "stepRock-14.mp3",
+   "stepRock-15.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "b97ac51187",
+  "gen": "a95db5beda"
+ },
+ "stepDirt": {
+  "files": [
+   "stepDirt-1.mp3",
+   "stepDirt-2.mp3",
+   "stepDirt-3.mp3",
+   "stepDirt-4.mp3",
+   "stepDirt-5.mp3",
+   "stepDirt-6.mp3",
+   "stepDirt-7.mp3",
+   "stepDirt-8.mp3",
+   "stepDirt-9.mp3",
+   "stepDirt-10.mp3",
+   "stepDirt-11.mp3",
+   "stepDirt-12.mp3",
+   "stepDirt-13.mp3",
+   "stepDirt-14.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "a060dc74c0",
+  "gen": "f12f389b6c"
+ },
+ "stepMetal": {
+  "files": [
+   "stepMetal-1.mp3",
+   "stepMetal-2.mp3",
+   "stepMetal-3.mp3",
+   "stepMetal-4.mp3",
+   "stepMetal-5.mp3",
+   "stepMetal-6.mp3",
+   "stepMetal-7.mp3",
+   "stepMetal-8.mp3",
+   "stepMetal-9.mp3",
+   "stepMetal-10.mp3",
+   "stepMetal-11.mp3",
+   "stepMetal-12.mp3",
+   "stepMetal-13.mp3",
+   "stepMetal-14.mp3",
+   "stepMetal-15.mp3",
+   "stepMetal-16.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "54c2a2583b",
+  "gen": "106ab55410"
+ },
+ "stepWood": {
+  "files": [
+   "stepWood-1.mp3",
+   "stepWood-2.mp3",
+   "stepWood-3.mp3",
+   "stepWood-4.mp3",
+   "stepWood-5.mp3",
+   "stepWood-6.mp3",
+   "stepWood-7.mp3",
+   "stepWood-8.mp3",
+   "stepWood-9.mp3",
+   "stepWood-10.mp3",
+   "stepWood-11.mp3",
+   "stepWood-12.mp3",
+   "stepWood-13.mp3",
+   "stepWood-14.mp3",
+   "stepWood-15.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "34c6d847f9",
+  "gen": "04f8954e31"
+ },
+ "magOut": {
+  "files": [
+   "magOut-1.mp3",
+   "magOut-2.mp3",
+   "magOut-3.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "740bf4c9de",
+  "gen": "fa30fe5f16"
+ },
+ "stepWater": {
+  "files": [
+   "stepWater-1.mp3",
+   "stepWater-2.mp3",
+   "stepWater-3.mp3",
+   "stepWater-4.mp3",
+   "stepWater-5.mp3",
+   "stepWater-6.mp3",
+   "stepWater-7.mp3",
+   "stepWater-8.mp3",
+   "stepWater-9.mp3",
+   "stepWater-10.mp3",
+   "stepWater-11.mp3",
+   "stepWater-12.mp3",
+   "stepWater-13.mp3",
+   "stepWater-14.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "5b584dde95",
+  "gen": "552bddca14"
+ },
+ "boltRelease": {
+  "files": [
+   "boltRelease-1.mp3",
+   "boltRelease-2.mp3",
+   "boltRelease-3.mp3"
+  ],
+  "gain": 0.85,
+  "loop": false,
+  "sig": "eea316603e",
+  "gen": "4631c010ff"
+ },
+ "boltCycle": {
+  "files": [
+   "boltCycle-1.mp3",
+   "boltCycle-2.mp3",
+   "boltCycle-3.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "85a991237b",
+  "gen": "e490789c25"
+ },
+ "shellLoad": {
+  "files": [
+   "shellLoad-1.mp3",
+   "shellLoad-2.mp3",
+   "shellLoad-3.mp3",
+   "shellLoad-4.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "464ed0960a",
+  "gen": "cd5adb86f1"
+ },
+ "magIn": {
+  "files": [
+   "magIn-1.mp3",
+   "magIn-2.mp3",
+   "magIn-3.mp3"
+  ],
+  "gain": 0.85,
+  "loop": false,
+  "sig": "437676327b",
+  "gen": "cd62ab24fa"
+ },
+ "lmgCover": {
+  "files": [
+   "lmgCover-1.mp3",
+   "lmgCover-2.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "b5ed14bd3b",
+  "gen": "d8fe6b0f7a"
+ },
+ "rustle": {
+  "files": [
+   "rustle-1.mp3",
+   "rustle-2.mp3",
+   "rustle-3.mp3"
+  ],
+  "gain": 0.6,
+  "loop": false,
+  "sig": "50ca5e0c72",
+  "gen": "0b685e478e"
+ },
+ "chargePull": {
+  "files": [
+   "chargePull-1.mp3",
+   "chargePull-2.mp3",
+   "chargePull-3.mp3"
+  ],
+  "gain": 0.75,
+  "loop": false,
+  "sig": "90fedfdf7d",
+  "gen": "6b731f369c"
+ },
+ "dryFire": {
+  "files": [
+   "dryFire-1.mp3",
+   "dryFire-2.mp3",
+   "dryFire-3.mp3"
+  ],
+  "gain": 0.7,
+  "loop": false,
+  "sig": "4a0efb5664",
+  "gen": "afe78ea0e8"
+ },
+ "switchWpn": {
+  "files": [
+   "switchWpn-1.mp3",
+   "switchWpn-2.mp3",
+   "switchWpn-3.mp3"
+  ],
+  "gain": 0.7,
+  "loop": false,
+  "sig": "82f48825c1",
+  "gen": "233da2697c"
+ },
+ "pin": {
+  "files": [
+   "pin-1.mp3",
+   "pin-2.mp3",
+   "pin-3.mp3"
+  ],
+  "gain": 0.7,
+  "loop": false,
+  "sig": "80955026f7",
+  "gen": "512a02cc83"
+ },
+ "throw": {
+  "files": [
+   "throw-1.mp3",
+   "throw-2.mp3",
+   "throw-3.mp3"
+  ],
+  "gain": 0.6,
+  "loop": false,
+  "sig": "ce007fd394",
+  "gen": "72fd8559fb"
+ },
+ "bounce": {
+  "files": [
+   "bounce-1.mp3",
+   "bounce-2.mp3",
+   "bounce-3.mp3"
+  ],
+  "gain": 0.7,
+  "loop": false,
+  "sig": "9b9dfea65a",
+  "gen": "7cf414fae3"
+ },
+ "land": {
+  "files": [
+   "land-1.mp3",
+   "land-2.mp3",
+   "land-3.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "80208ef037",
+  "gen": "b37ff10be4"
+ },
+ "velcro": {
+  "files": [
+   "velcro-1.mp3",
+   "velcro-2.mp3",
+   "velcro-3.mp3"
+  ],
+  "gain": 0.7,
+  "loop": false,
+  "sig": "48cc7b4fc5",
+  "gen": "fc2c5cc15b"
+ },
+ "slide": {
+  "files": [
+   "slide-1.mp3",
+   "slide-2.mp3",
+   "slide-3.mp3"
+  ],
+  "gain": 0.7,
+  "loop": false,
+  "sig": "7d5fd07430",
+  "gen": "9e391387c8"
+ },
+ "bodyfall": {
+  "files": [
+   "bodyfall-1.mp3",
+   "bodyfall-2.mp3",
+   "bodyfall-3.mp3",
+   "bodyfall-4.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "2d09a253c9",
+  "gen": "fe2ad97efc"
+ },
+ "glassBreak": {
+  "files": [
+   "glassBreak-1.mp3",
+   "glassBreak-2.mp3"
+  ],
+  "gain": 0.8,
+  "loop": false,
+  "sig": "95290d2122",
+  "gen": "5ac6ab1905"
+ },
+ "explosion": {
+  "files": [
+   "explosion-1.mp3",
+   "explosion-2.mp3",
+   "explosion-3.mp3",
+   "explosion-4.mp3"
+  ],
+  "gain": 1,
+  "loop": false,
+  "sig": "944a2efb39",
+  "gen": "69c3945d2c"
+ },
+ "smokePop": {
+  "files": [
+   "smokePop-1.mp3",
+   "smokePop-2.mp3",
+   "smokePop-3.mp3"
+  ],
+  "gain": 0.7,
+  "loop": false,
+  "sig": "f086c1257c",
+  "gen": "929e80ef1f"
+ },
+ "explosionBig": {
+  "files": [
+   "explosionBig-1.mp3",
+   "explosionBig-2.mp3"
+  ],
+  "gain": 1,
+  "loop": false,
+  "sig": "b335393d9b",
+  "gen": "a3aafd1b58"
+ },
+ "thunder": {
+  "files": [
+   "thunder-1.mp3",
+   "thunder-2.mp3",
+   "thunder-3.mp3"
+  ],
+  "gain": 0.9,
+  "loop": false,
+  "sig": "d3e98961f7",
+  "gen": "8fbb792d47"
+ },
+ "thunderClose": {
+  "files": [
+   "thunderClose-1.mp3",
+   "thunderClose-2.mp3"
+  ],
+  "gain": 1,
+  "loop": false,
+  "sig": "95547bc419",
+  "gen": "1344fc32e6"
+ },
+ "heartbeat": {
+  "files": [
+   "heartbeat-1.mp3",
+   "heartbeat-2.mp3",
+   "heartbeat-3.mp3"
+  ],
+  "gain": 0.9,
+  "loop": false,
+  "sig": "5497724809",
+  "gen": "ae162cf5ac"
+ },
+ "breath": {
+  "files": [
+   "breath-1.mp3",
+   "breath-2.mp3",
+   "breath-3.mp3",
+   "breath-4.mp3"
+  ],
+  "gain": 0.6,
+  "loop": false,
+  "sig": "ae53adc6e5",
+  "gen": "d3b86eb1a8"
+ },
+ "squelchOpen": {
+  "files": [
+   "squelchOpen-1.mp3",
+   "squelchOpen-2.mp3",
+   "squelchOpen-3.mp3",
+   "squelchOpen-4.mp3"
+  ],
+  "gain": 0.55,
+  "loop": false,
+  "sig": "9f27fe3c34",
+  "gen": "52f2d6a763"
+ },
+ "squelchClose": {
+  "files": [
+   "squelchClose-1.mp3",
+   "squelchClose-2.mp3",
+   "squelchClose-3.mp3",
+   "squelchClose-4.mp3"
+  ],
+  "gain": 0.55,
+  "loop": false,
+  "sig": "73843a1736",
+  "gen": "3658e6491a"
+ },
+ "radioStatic": {
+  "files": [
+   "radioStatic-1.mp3",
+   "radioStatic-2.mp3",
+   "radioStatic-3.mp3"
+  ],
+  "gain": 0.45,
+  "loop": false,
+  "sig": "2ed93c5f62",
+  "gen": "a98ed36718"
+ },
+ "rainHeavy": {
+  "files": [
+   "rainHeavy.mp3"
+  ],
+  "gain": 0.9,
+  "loop": true,
+  "sig": "b7319d3ef6",
+  "gen": "0adee9a85a"
+ },
+ "windLoop": {
+  "files": [
+   "windLoop.mp3"
+  ],
+  "gain": 0.9,
+  "loop": true,
+  "sig": "bbcefb7701",
+  "gen": "41b730a5d5"
+ },
+ "creekLoop": {
+  "files": [
+   "creekLoop.mp3"
+  ],
+  "gain": 0.9,
+  "loop": true,
+  "sig": "c9c1b4654c",
+  "gen": "b3d546b59a"
+ },
+ "heliLoop": {
+  "files": [
+   "heliLoop.mp3"
+  ],
+  "gain": 1,
+  "loop": true,
+  "sig": "34de71a64a",
+  "gen": "cbf8e21c1a"
+ },
+ "forestLoop": {
+  "files": [
+   "forestLoop.mp3"
+  ],
+  "gain": 0.9,
+  "loop": true,
+  "sig": "bf778deb47",
+  "gen": "9fe34efeff"
+ },
+ "fogLoop": {
+  "files": [
+   "fogLoop.mp3"
+  ],
+  "gain": 0.9,
+  "loop": true,
+  "sig": "4c3010efb1",
+  "gen": "f1aea4a139"
+ },
+ "alarmLoop": {
+  "files": [
+   "alarmLoop.mp3"
+  ],
+  "gain": 0.9,
+  "loop": true,
+  "sig": "4d96802830",
+  "gen": "9b0fbecd69"
+ },
+ "hissLoop": {
+  "files": [
+   "hissLoop.mp3"
+  ],
+  "gain": 0.8,
+  "loop": true,
+  "sig": "85475680d6",
+  "gen": "3d03b6556a"
+ },
+ "truckLoop": {
+  "files": [
+   "truckLoop.mp3"
+  ],
+  "gain": 1,
+  "loop": true,
+  "sig": "38a8a71da7",
+  "gen": "6460710310"
+ },
+ "fireLoop": {
+  "files": [
+   "fireLoop.mp3"
+  ],
+  "gain": 0.9,
+  "loop": true,
+  "sig": "3e572670e0",
+  "gen": "193174fd62"
+ }
+}

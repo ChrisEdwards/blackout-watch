@@ -1,0 +1,25 @@
+{
+ "_doc": "role -> ElevenLabs voice. `alts` are the other auditioned candidates; recast with: node scripts/audio/voices.mjs cast <role> <voiceId>. Library voices are used by id, no voice slot needed.",
+ "model": "eleven_v4",
+ "roles": {
+  "overwatch": { "voiceId": "wa4sQVgbDDzUDEzJwch3", "name": "Eryn - Strong Female Military Commander", "settings": { "stability": 0.55, "similarity_boost": 0.8, "style": 0.15, "use_speaker_boost": true },
+   "alts": { "x9leqCOAXOcmC5jtkq65": "Tiffany - Gritty, Articulate and Calm", "6EX2laahUbO3ntDUNBKu": "Emily E. - Operator (British)" },
+   "audition": "Wraith-One, Overwatch. You are feet dry on the overlook. Spike is live. Hold that terminal!" },
+  "dustoff": { "voiceId": "ruirxsoakN0GWmGNIo04", "name": "John Morgan - Gritty, Rugged Southern", "settings": { "stability": 0.4, "similarity_boost": 0.8, "style": 0.3, "use_speaker_boost": true },
+   "alts": { "dtVZnErhiiosqofxDzSH": "Havoc - Gritty Southern Narrator", "EaCGZNIZYoLgxVzmLOPI": "David - Airline Captain (British)" },
+   "audition": "[shouting over loud helicopter rotor noise] Wraith-One, Dustoff two-one. I see green smoke. Twenty seconds out!" },
+  "wraith": { "voiceId": "GLSWsaquVBsIPLPPRi2s", "name": "George - War-torn Sergeant", "settings": { "stability": 0.5, "similarity_boost": 0.8, "style": 0.1, "use_speaker_boost": true },
+   "alts": { "TxWZERZ5Hc6h9dGxVmXa": "Jerry B. - Gruff and Gritty Commander", "AocjYzHzWRalprWmBG9m": "Greg - Gritty, Raspy" },
+   "audition": "[quiet, low, controlled] Wraith copies. Oscar Mike." },
+  "saber": { "voiceId": "PODaWQBE9fnXYis1ztG8", "name": "Penfist - Military Broadcaster", "settings": { "stability": 0.6, "similarity_boost": 0.8, "use_speaker_boost": true },
+   "alts": {}, "audition": "Overwatch, Saber two-two. Holding at phase line Juniper. No contact." },
+  "hq": { "voiceId": "h1IssowVS2h4nL5ZbkkK", "name": "The Fox - Strict & Dominating", "settings": { "stability": 0.45, "similarity_boost": 0.8, "style": 0.3, "use_speaker_boost": true },
+   "alts": { "pM78bgjPVk0JXtaEnFoj": "Nester Surovy - Gravelly yet Refined" },
+   "audition": "[shouting, commanding] All units, all units! Intruder at the relay. Converge on the outpost, now!" },
+  "merc1": { "voiceId": "Z2yQ1EdlDmcIgh9Pn4Lw", "name": "Commander Blake - combat shouts, radio chatter", "settings": { "stability": 0.35, "similarity_boost": 0.8, "style": 0.4, "use_speaker_boost": true }, "alts": {}, "audition": "[shouting] Contact! Contact! There, in the trees!" },
+  "merc2": { "voiceId": "11JUpgNlQsWfppULB2T8", "name": "Taras Vovk - Tactical Game NPC", "settings": { "stability": 0.35, "similarity_boost": 0.8, "style": 0.4, "use_speaker_boost": true }, "alts": {}, "audition": "[shouting] Contact! Contact! There, in the trees!" },
+  "merc3": { "voiceId": "2F0dLTNYUsy6nI0K85EJ", "name": "Ronny Ratze - Saxonian Soldier", "settings": { "stability": 0.35, "similarity_boost": 0.8, "style": 0.4, "use_speaker_boost": true }, "alts": {}, "audition": "[shouting] Contact! Contact! There, in the trees!" },
+  "merc4": { "voiceId": "INDKfphIpZiLCUiXae4o", "name": "Jack - Cocky Villain", "settings": { "stability": 0.35, "similarity_boost": 0.8, "style": 0.4, "use_speaker_boost": true }, "alts": {}, "audition": "[shouting] Contact! Contact! There, in the trees!" },
+  "merc5": { "voiceId": "JG3V6gojK42M5cRu9q07", "name": "Rhea - Natural & Real Angry", "settings": { "stability": 0.35, "similarity_boost": 0.8, "style": 0.4, "use_speaker_boost": true }, "alts": {}, "audition": "[shouting] Contact! Contact! There, in the trees!" }
+ }
+}

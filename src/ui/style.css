@@ -133,6 +133,10 @@ canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
 #radio { position: absolute; bottom: 150px; left: 50%; transform: translateX(-50%); max-width: 760px; text-align: center; font-size: 19px; letter-spacing: 0.04em; line-height: 1.4; transition: opacity 0.4s; }
 #radio .who { font-family: var(--mono); font-size: 12px; color: var(--amber); letter-spacing: 0.3em; display: block; margin-bottom: 2px; }
 #radio .txt { background: rgba(0,0,0,0.38); padding: 4px 12px; }
+#radio[data-channel=net] { font-size: 15px; }
+#radio[data-channel=net] .txt { color: rgba(225, 232, 225, 0.72); }
+#radio[data-channel=net] .who { color: #9fb0a0; }
+#radio[data-channel=self] .who { color: #cfd8d0; }
 #toasts { position: absolute; top: 34%; left: 50%; transform: translateX(-50%); text-align: center; }
 .toast { font-size: 17px; letter-spacing: 0.25em; font-weight: 600; color: var(--amber); margin: 4px 0; animation: toastIn 0.25s ease-out; transition: opacity 0.5s; }
 @keyframes toastIn { from { opacity: 0; transform: translateY(6px); } }

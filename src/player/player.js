@@ -98,6 +98,7 @@ export class Player {
     this.healing = 0;
     if (fromPos) this.ctx.hud?.damageIndicator(fromPos);
     this.ctx.audio?.play('impFlesh', { volume: 0.6 });
+    this.ctx.events.emit('playerDamaged', { amount: dmg });
     if (this.hp <= 0) { this.hp = 0; this.alive = false; this.ctx.events.emit('playerDied'); }
   }
 

@@ -67,9 +67,10 @@ export class HUD {
   }
 
   // priority: drop anything queued/showing so this message appears immediately
-  radio(who, text, dur = 5, priority = false) {
+  // channel: radio (earpiece), net (background chatter, dimmer), self (Wraith's own voice)
+  radio(who, text, dur = 5, priority = false, channel = 'radio') {
     if (priority) { this.radioQueue.length = 0; this.radioT = 0; }
-    this.radioQueue.push({ who, text, dur });
+    this.radioQueue.push({ who, text, dur, channel });
   }
 
   setObjectives(list) {
@@ -172,6 +173,7 @@ export class HUD {
     if (this.radioT <= 0 && this.radioQueue.length) {
       const r0 = this.radioQueue.shift();
       re.querySelector('.who').textContent = r0.who; re.querySelector('.txt').textContent = r0.text;
+      re.dataset.channel = r0.channel || 'radio';
       this.radioT = r0.dur;
     }
     re.style.opacity = this.radioT > 0 ? 1 : 0;

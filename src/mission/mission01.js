@@ -5,6 +5,7 @@ import { SITES, ASSAULT_VECTORS, smoothPoly, polyAt, polyLength } from '../world
 import { MATCH } from '../rules/rules.js';
 import { Helicopter } from './helicopter.js';
 import { makePickup } from '../world/structures.js';
+import { Comms } from './comms.js';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -21,14 +22,19 @@ export class Mission01 {
     this.stats = { kills: 0, headshots: 0, start: 0 };
     this.heli = new Helicopter(ctx);
     this.timers = [];
+    this.comms = new Comms(ctx, this);
     ctx.events.on('enemyKilled', ({ zone, shooter }) => { if (shooter === 'player') { this.stats.kills++; if (zone === 'head') this.stats.headshots++; } });
     ctx.events.on('heliLanded', () => {
-      this.ctx.hud.radio('DUSTOFF 2-1', 'Wheels down! Get aboard, Wraith!', 4);
+      const hot = ctx.ai.alive.some(e => e.pos.distanceTo(ctx.structures.lz) < 60);
+      ctx.radio.say(hot ? 'df.fire' : 'df.landed', { priority: true });
+      if (hot) ctx.radio.say('df.landed');
       this.boardReady = true;
     });
   }
 
-  radio(who, text, dur = 5, delay = 0) { this.later(delay, () => { this.ctx.hud.radio(who, text, dur); this.ctx.audio.play('squelch', { bus: 'ui', volume: 0.6 }); }); }
+  radio(id, delay = 0, opts = {}) { this.ctx.radio.say(id, { delay, ...opts }); }
+  /** a line on the hostiles' net, from the radio of the hostile nearest the player */
+  enemyNet(id, delay = 0) { this.later(delay, () => { const e = this.ctx.ai.barks.nearest(this.ctx.player.pos, 90); if (e) this.ctx.ai.barks.radio(e, id); }); }
   later(t, fn) { this.timers.push({ t: this.t + t, fn }); }
 
   setObjectives() {
@@ -63,9 +69,9 @@ export class Mission01 {
     this._spawnInitial();
     this._addInteractables();
     this.setObjectives();
-    this.radio('OVERWATCH', 'Wraith-One, Overwatch. You are feet dry on the overlook. The comms relay is two hundred meters north at the forward outpost.', 7, 1.5);
-    this.radio('OVERWATCH', 'Three ways in: the ridge trail east, the creek bed, or the old logging road west. Sentries are patrolling all three.', 6.5, 9.5);
-    this.radio('OVERWATCH', 'Optional: a fuel tanker at the western lumber mill is staging their reinforcement convoy. Blow it and the convoy stays home.', 7, 17);
+    ctx.radio.clear();
+    this.radio('ow.insert1', 1.5); this.radio('ow.insert2', 0.6); this.radio('ow.insert3', 0.6); this.radio('wr.insert', 0.2);
+    ctx.audio.stopMusic(5);
   }
 
   saveCheckpoint(name) {
@@ -82,6 +88,7 @@ export class Mission01 {
     if (!c) return false;
     ctx.ai.clear();
     this.timers = [];
+    ctx.radio.clear();
     this._stopAlarm();
     const P = ctx.player;
     P.alive = true; P.hp = c.hp; P.meds = c.meds; P.healing = 0; P.damageFlash = 0; P.suppression = 0;
@@ -160,6 +167,7 @@ export class Mission01 {
     this.chargeArmed = true;
     ctx.audio.play('beep', { volume: 0.7 });
     ctx.hud.toast('CHARGE ARMED — 8 SECONDS. GET CLEAR!');
+    ctx.radio.say('wr.charge', { priority: true }).say('ow.charge');
     const charge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.06), new THREE.MeshStandardMaterial({ color: 0x3a3a2a }));
     charge.position.copy(st.tanker.plantPos);
     const led = new THREE.Mesh(new THREE.SphereGeometry(0.015), new THREE.MeshBasicMaterial({ color: new THREE.Color(8, 0.3, 0.2) }));
@@ -175,8 +183,13 @@ export class Mission01 {
     ctx.fx.explosion(p, 3.2, { noDecal: false });
     setTimeout(() => ctx.fx.explosion(p.clone().add(v3(-3, 0.5, 1)), 2.2), 250);
     ctx.fx.addFire(p.clone().add(v3(0, -0.6, 0)), 1.6, 600);
-    ctx.audio.play3D('explosion', p, { volume: 1.6, reverb: 1.2, maxDist: 1200, absorb: 400, rate: 0.7, hrtf: true });
-    ctx.audio.play3D('explosion', p, { volume: 1.0, reverb: 1.2, maxDist: 1200, absorb: 400, rate: 0.55, delay: 0.3 });
+    if (ctx.audio.has('explosionBig')) {
+      ctx.audio.play3D('explosionBig', p, { volume: 1.7, reverb: 1.0, maxDist: 1200, absorb: 400, hrtf: true });
+      ctx.audio.play3D('explosion', p, { volume: 0.8, reverb: 1.0, maxDist: 1200, absorb: 400, rate: 0.8, delay: 0.25 });
+    } else {
+      ctx.audio.play3D('explosion', p, { volume: 1.6, reverb: 1.2, maxDist: 1200, absorb: 400, rate: 0.7, hrtf: true });
+      ctx.audio.play3D('explosion', p, { volume: 1.0, reverb: 1.2, maxDist: 1200, absorb: 400, rate: 0.55, delay: 0.3 });
+    }
     st.tanker.fireLoop = ctx.audio.loop('fireLoop', { pos: p, volume: 1.0, ref: 6, reverb: 0.2 });
     // scorch + tilt the wreck
     st.tanker.group.traverse(o => { if (o.isMesh && o.material && o.material.color) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.12); o.material.roughness = 1; } });
@@ -189,7 +202,8 @@ export class Mission01 {
     this.flags.tanker = true;
     P.meds += 2;
     ctx.weapons.refill();
-    this.radio('OVERWATCH', 'Good burn, Wraith! Fuel cache is gone — their reinforcement convoy is stalled at the mill. Grab what you need from the wreckage.', 6, 1.2);
+    this.radio('ow.tanker', 1.2);
+    this.enemyNet('hq.mill', 5);
     ctx.hud.toast('FUEL CACHE DESTROYED  ·  +2 MED-POUCHES  ·  AMMO RESUPPLIED', 5);
     this.setObjectives();
   }
@@ -203,8 +217,10 @@ export class Mission01 {
     ctx.weather.set('rain', fromCheckpoint ? 1 : 9, true);
     this._startAlarm();
     ctx.ai.alertAll(ctx.player.pos);
-    this.radio('OVERWATCH', 'Spike is live — upload in sixty seconds. They know you are there. Hold that terminal!', 5, 0.3);
-    this.radio('OVERWATCH', 'Storm front is on top of you. Multiple contacts massing in the northwest and northeast tree lines!', 5, 6);
+    this.said = {};
+    ctx.radio.say('wr.spike', { priority: true }).say('ow.hold1').say('ow.hold2', { delay: 2.5 });
+    this.enemyNet('hq.alert', 2.5);
+    ctx.audio.playMusic('hold', { fade: 3 });
     this.waves = [
       { t: 3, vec: 'northwest', n: 3 }, { t: 7, vec: 'northeast', n: 3 },
       { t: 22, vec: 'northwest', n: 3 }, { t: 30, vec: 'northeast', n: 3 },
@@ -217,6 +233,7 @@ export class Mission01 {
   _spawnWave(w) {
     const ctx = this.ctx;
     if (w.convoy) { this._startConvoy(); return; }
+    if (w.heavy && !this.said?.heavies) { this.said.heavies = true; this.radio('ow.heavies', 1.5); }
     const pts = ASSAULT_VECTORS[w.vec];
     const base = pts[Math.floor(Math.random() * pts.length)];
     const T = SITES.terminal;
@@ -228,7 +245,8 @@ export class Mission01 {
 
   _startConvoy() {
     const ctx = this.ctx;
-    this.radio('OVERWATCH', 'Vehicle inbound on the logging road from the west! Dismounts incoming!', 4.5);
+    this.radio('ow.convoy', 0, { priority: true });
+    this.enemyNet('hq.convoy', 3);
     const truck = makePickup(ctx.mats, 0x3a4232, false);
     ctx.scene.add(truck);
     const path = smoothPoly(ASSAULT_VECTORS.convoyPath, 3);
@@ -270,7 +288,9 @@ export class Mission01 {
     if (!fromCheckpoint) this.saveCheckpoint('extract');
     this._stopAlarm();
     ctx.weather.set('fog', fromCheckpoint ? 1 : 22, true);
-    this.radio('OVERWATCH', 'Upload complete — relay is ours. Get to the southern helipad, one-fifty meters uphill. Ridge fog is rolling in thick.', 7, 0.5);
+    ctx.radio.say('ow.extract', { delay: 0.5, priority: true }).say('wr.ack1');
+    ctx.audio.playMusic('extract', { fade: 6 });
+    this.later(30, () => ctx.radio.chatter(['net.e1', 'net.e2']));
     const H = SITES.helipad;
     // ambushes in the fog along the extraction trail + a pursuit squad
     ctx.ai.squad([{ x: -40, z: 30, state: 'patrol', guard: true, yaw: 2.6 }, { x: -48, z: 38, state: 'patrol', guard: true, yaw: 2.8 }, { x: -34, z: 40, state: 'patrol', guard: true, yaw: 2.4 }], { tag: 'ambush1' });
@@ -278,7 +298,8 @@ export class Mission01 {
     this.later(12, () => {
       const sq = ctx.ai.squad([{ x: 10, z: -80, state: 'combat' }, { x: 4, z: -84, state: 'combat' }, { x: 16, z: -86, state: 'combat' }], { tag: 'pursuit' });
       for (const m of sq.members) m._learn(ctx.player.pos, false);
-      this.radio('OVERWATCH', 'Pursuit team on your six, coming down from the tower road.', 4);
+      this.radio('ow.pursuit'); this.radio('wr.ack2');
+      this.enemyNet('hq.lz', 2);
     });
     void H;
     this.setObjectives();
@@ -290,7 +311,7 @@ export class Mission01 {
     ctx.throwables.throw('green', ctx.player.camera.position.clone(), lz.clone().sub(ctx.player.camera.position).setY(2).normalize().multiplyScalar(6));
     this.lzT = 0;
     ctx.structures.padActive = true;
-    this.radio('DUSTOFF 2-1', 'Wraith-One, Dustoff two-one. I see green smoke. Twenty seconds out — hold the perimeter!', 5, 1.5);
+    ctx.radio.say('wr.smoke', { next: true }).say('df.smoke', { delay: 0.6 });
     this.heli.arrive(lz, MATCH.extractionHold);
     const H = SITES.helipad;
     this.later(3, () => { const sq = ctx.ai.squad([{ x: H.x + 10, z: H.z - 40, state: 'combat' }, { x: H.x + 16, z: H.z - 36, state: 'combat' }, { x: H.x + 4, z: H.z - 42, state: 'combat' }], { tag: 'lz1', objective: lz }); for (const m of sq.members) { m.objective = lz; m._learn(ctx.player.pos, false); } });
@@ -318,6 +339,7 @@ export class Mission01 {
   update(dt) {
     const ctx = this.ctx;
     this.t += dt;
+    this.comms.update(dt);
     for (let i = 0; i < this.timers.length; i++) if (this.t >= this.timers[i].t) { const f = this.timers[i].fn; this.timers.splice(i--, 1); f(); }
     if (this.charge) {
       this.charge.t -= dt;
@@ -334,6 +356,11 @@ export class Mission01 {
       const blocked = ctx.ai.alive.some(e => e.atObjective);
       this.uploadBlocked = blocked;
       if (!blocked) this.upload = Math.min(1, this.upload + dt / MATCH.holdDuration);
+      const left = (1 - this.upload) * MATCH.holdDuration;
+      if (this.upload >= 0.5 && !this.said.half) { this.said.half = true; this.radio('ow.upload50'); }
+      if (left <= 10.5 && !this.said.ten) { this.said.ten = true; this.radio('ow.upload10', 0, { priority: true }); }
+      if (blocked && !this.wasBlocked && this.t - (this.said.blockedT ?? -99) > 14) { this.said.blockedT = this.t; this.radio(Math.random() < 0.5 ? 'ow.blocked1' : 'ow.blocked2', 0, { priority: true }); }
+      this.wasBlocked = blocked;
       ctx.hud.setProgress(this.upload, blocked ? 'UPLOAD INTERRUPTED — CLEAR THE TERMINAL' : `UPLOADING RELAY DATA  ${Math.ceil((1 - this.upload) * MATCH.holdDuration)}s`, blocked);
       if (this.upload >= 1) { ctx.hud.setProgress(null); this._enterExtract(false); }
       this._updateConvoy(dt);
@@ -341,13 +368,14 @@ export class Mission01 {
       this._updateConvoy(dt);
       if (ctx.player.pos.distanceTo(ctx.structures.lz) < 16) {
         this.phase = 'lz';
-        this.radio('OVERWATCH', 'You are at the LZ. Pop green smoke to mark it for Dustoff.', 4);
+        this.radio('ow.lz', 0, { priority: true });
         this.setObjectives();
       }
     } else if (this.phase === 'lz' && this.flags.smoke) {
       this.lzT += dt;
       const k = Math.min(1, this.lzT / MATCH.extractionHold);
       if (this.heli.state === 'inbound' || this.heli.state === 'landing') ctx.hud.setProgress(k, `EXTRACTION INBOUND  ${Math.max(0, Math.ceil(MATCH.extractionHold - this.lzT))}s`);
+      if (MATCH.extractionHold - this.lzT < 10.5 && !this._ten) { this._ten = true; this.radio('df.ten'); }
       else ctx.hud.setProgress(null);
       if (this.boardReady && !this._boardObj) { this._boardObj = true; this.phase = 'board'; this.setObjectives(); }
     }

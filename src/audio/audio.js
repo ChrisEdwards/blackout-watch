@@ -154,6 +154,32 @@ function buildSounds() {
   return S;
 }
 
+// MP3 encoders pad the start with silence; a gunshot must start on the trigger pull
+function trimLead(ctx, b) {
+  const chans = Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i));
+  let i = 0;
+  while (i < b.length && chans.every((d) => Math.abs(d[i]) < 0.0015)) i++;
+  i = Math.max(0, i - 8);
+  if (i < 16) return b;
+  const out = ctx.createBuffer(b.numberOfChannels, b.length - i, b.sampleRate);
+  chans.forEach((d, ch) => out.copyToChannel(d.subarray(i), ch));
+  return out;
+}
+// a seamless loop: drop trailing padding, then crossfade the tail into the head (equal power)
+function loopSeam(ctx, b, fade = 0.35) {
+  const chans = Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i));
+  let end = b.length;
+  while (end > 1 && chans.every((d) => Math.abs(d[end - 1]) < 0.0015)) end--;
+  const F = Math.min(Math.floor(fade * b.sampleRate), Math.floor(end / 4));
+  const out = ctx.createBuffer(b.numberOfChannels, end - F, b.sampleRate);
+  chans.forEach((d, ch) => {
+    const o = d.slice(0, end - F);
+    for (let i = 0; i < F; i++) { const k = i / F; o[i] = d[i] * Math.sin(k * Math.PI / 2) + d[end - F + i] * Math.cos(k * Math.PI / 2); }
+    out.copyToChannel(o, ch);
+  });
+  return out;
+}
+
 function makeIR(ctx) {
   const len = 3.2, sr = ctx.sampleRate;
   const ir = ctx.createBuffer(2, Math.floor(len * sr), sr);
@@ -186,7 +212,9 @@ export class Audio {
     this.loops = {};
   }
 
-  init() {
+  // Builds the graph and the synth fallbacks, then decodes the ElevenLabs recordings in public/audio
+  // (scripts/audio) over them by name, then starts the ambience beds. Missing files just keep the synth.
+  async init({ base = import.meta.env.BASE_URL, onProgress, beds = true } = {}) {
     if (this.ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     this.ctx = new AC({ latencyHint: 'interactive' });
@@ -196,35 +224,80 @@ export class Audio {
     this.comp = c.createDynamicsCompressor();
     this.comp.threshold.value = -14; this.comp.knee.value = 8; this.comp.ratio.value = 4; this.comp.attack.value = 0.003; this.comp.release.value = 0.2;
     this.master.connect(this.comp).connect(c.destination);
-    this.sfx = c.createGain(); this.sfx.connect(this.master);
-    this.amb = c.createGain(); this.amb.connect(this.master);
+    // world sound (sfx, ambience, reverb) runs through `duck`, which dips under radio traffic
+    this.duck = c.createGain(); this.duck.connect(this.master);
+    this.sfx = c.createGain();
+    this.amb = c.createGain(); this.amb.connect(this.duck);
     this.ui = c.createGain(); this.ui.connect(this.master);
+    this.radioBus = c.createGain(); this.radioBus.connect(this.master);
+    this.musicBus = c.createGain(); this.musicBus.gain.value = 0.55; this.musicBus.connect(this.master);
     this.reverb = c.createConvolver(); this.reverb.buffer = makeIR(c);
     this.revGain = c.createGain(); this.revGain.gain.value = 0.55;
-    this.reverb.connect(this.revGain).connect(this.master);
+    this.reverb.connect(this.revGain).connect(this.duck);
     // muffled "dulled hearing" low-pass on everything except UI (explosions / low health)
     this.muffle = c.createBiquadFilter(); this.muffle.type = 'lowpass'; this.muffle.frequency.value = 20000;
-    this.sfx.disconnect(); this.sfx.connect(this.muffle).connect(this.master);
+    this.sfx.connect(this.muffle).connect(this.duck);
     const raw = buildSounds();
-    this.buffers = {};
+    this.buffers = {}; this.gains = {}; this.voices = {}; this.music = {}; this._last = {};
     const toBuf = (arr) => { const b = c.createBuffer(1, arr.length, SR); b.copyToChannel(arr, 0); return b; };
     for (const [k, v] of Object.entries(raw)) this.buffers[k] = Array.isArray(v) ? v.map(toBuf) : toBuf(v);
     this.ready = true;
-    this._startBeds();
+    try { await this._loadRecorded(new URL('audio/', new URL(base, location.href)).href, onProgress); } catch (e) { console.warn('[audio] recordings unavailable, using synth', e); }
+    if (beds) this._startBeds();
+  }
+
+  async _loadRecorded(root, onProgress) {
+    const json = (f) => fetch(root + f).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+    const [sfx, voice, music] = await Promise.all([json('sfx.json'), json('voice.json'), json('music.json')]);
+    const jobs = [];
+    for (const [name, e] of Object.entries(sfx)) {
+      if (!e.files?.length) continue;
+      const takes = new Array(e.files.length);
+      e.files.forEach((f, i) => jobs.push(['sfx/' + f, (b) => { takes[i] = e.loop ? loopSeam(this.ctx, b) : b; }]));
+      jobs.push([null, () => { const ok = takes.filter(Boolean); if (ok.length) { this.buffers[name] = ok.length === 1 && e.loop ? ok[0] : ok; this.gains[name] = e.gain ?? 1; } }]);
+    }
+    for (const [id, e] of Object.entries(voice)) jobs.push(['voice/' + e.file, (b) => { this.voices[id] = b; }]);
+    for (const [id, e] of Object.entries(music)) jobs.push(['music/' + e.file, (b) => { this.music[id] = { ...e, buffer: e.loop ? loopSeam(this.ctx, b, 2) : b }; }]);
+    const fetches = jobs.filter((j) => j[0]).length;
+    let done = 0, next = 0;
+    const worker = async () => {
+      for (let j; (j = jobs[next++]);) {
+        const [path, use] = j;
+        if (!path) continue; // assembly entries run once every take is decoded
+        try {
+          const r = await fetch(root + path);
+          if (r.ok) use(trimLead(this.ctx, await this.ctx.decodeAudioData(await r.arrayBuffer())));
+        } catch (e) { /* keep the synth for this one */ }
+        onProgress?.(++done / fetches);
+      }
+    };
+    await Promise.all(Array.from({ length: 10 }, worker));
+    for (const j of jobs) if (!j[0]) j[1]();
+    this.recorded = { sfx: Object.keys(sfx).length, voice: Object.keys(this.voices).length, music: Object.keys(this.music).length };
   }
 
   resume() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume(); }
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
+  has(name) { return !!this.buffers?.[name]; }
 
-  _buf(name) { const b = this.buffers[name]; return Array.isArray(b) ? b[Math.floor(Math.random() * b.length)] : b; }
+  // random take, never the same one twice running
+  _buf(name) {
+    const b = this.buffers[name];
+    if (!Array.isArray(b)) return b;
+    if (b.length === 1) return b[0];
+    let i = Math.floor(Math.random() * (b.length - 1));
+    if (i >= (this._last[name] ?? -1)) i++;
+    this._last[name] = i;
+    return b[i];
+  }
 
   play(name, opts = {}) {
-    if (!this.ready) return null;
+    if (!this.ready || !this.buffers[name]) return null;
     const c = this.ctx;
     const src = c.createBufferSource();
     src.buffer = this._buf(name);
     src.playbackRate.value = (opts.rate ?? 1) * (1 + (opts.vary ?? 0.04) * (Math.random() * 2 - 1));
-    const g = c.createGain(); g.gain.value = opts.volume ?? 1;
+    const g = c.createGain(); g.gain.value = (opts.volume ?? 1) * (this.gains[name] ?? 1);
     src.connect(g).connect(opts.bus === 'ui' ? this.ui : this.sfx);
     if (opts.reverb) { const s = c.createGain(); s.gain.value = opts.reverb; g.connect(s).connect(this.reverb); }
     src.start(c.currentTime + (opts.delay ?? 0));
@@ -238,8 +311,11 @@ export class Audio {
     const dist = pos.distanceTo(this.listener.pos);
     const maxD = opts.maxDist ?? 300;
     if (dist > maxD) return null;
+    // far variant: a recording made at range (rolling valley echo) beats filtering a close one
+    if (opts.far && dist > opts.far[1] && this.buffers[opts.far[0]]) { name = opts.far[0]; opts = { ...opts, absorb: (opts.absorb ?? 90) * 2.5, reverb: (opts.reverb ?? 0.3) * 0.5 }; }
+    if (!opts.buffer && !this.buffers[name]) return null;
     const src = c.createBufferSource();
-    src.buffer = this._buf(name);
+    src.buffer = opts.buffer ?? this._buf(name);
     src.playbackRate.value = (opts.rate ?? 1) * (1 + (opts.vary ?? 0.05) * (Math.random() * 2 - 1));
     const filt = c.createBiquadFilter(); filt.type = 'lowpass';
     const absorb = 20000 * Math.exp(-dist / (opts.absorb ?? 90));
@@ -248,22 +324,26 @@ export class Audio {
     pan.panningModel = opts.hrtf ? 'HRTF' : 'equalpower';
     pan.distanceModel = 'inverse'; pan.refDistance = opts.ref ?? 4; pan.rolloffFactor = opts.rolloff ?? 1.1; pan.maxDistance = 10000;
     pan.positionX.value = pos.x; pan.positionY.value = pos.y; pan.positionZ.value = pos.z;
-    const g = c.createGain(); g.gain.value = (opts.volume ?? 1);
-    src.connect(filt).connect(pan).connect(g).connect(this.sfx);
+    const vol = (opts.volume ?? 1) * (this.gains[name] ?? 1);
+    const g = c.createGain(); g.gain.value = vol;
+    let head = src;
+    if (opts.chain) head = opts.chain(src); // e.g. a hostile's handheld radio
+    head.connect(filt).connect(pan).connect(g).connect(this.sfx);
     const wet = (opts.reverb ?? 0.3) * Math.min(1, 0.25 + dist / 60);
-    if (wet > 0.01) { const s = c.createGain(); s.gain.value = wet * (opts.volume ?? 1) * Math.min(1, 12 / Math.max(4, dist) + 0.15); filt.connect(s).connect(this.reverb); }
+    if (wet > 0.01) { const s = c.createGain(); s.gain.value = wet * vol * Math.min(1, 12 / Math.max(4, dist) + 0.15); filt.connect(s).connect(this.reverb); }
     const delay = opts.noDelay ? 0 : (dist > 25 ? dist / 343 : 0);
     src.start(c.currentTime + delay + (opts.delay ?? 0));
     return src;
   }
 
   loop(name, opts = {}) {
-    if (!this.ready) return null;
+    if (!this.ready || !this.buffers[name]) return null;
     const c = this.ctx;
     const src = c.createBufferSource(); src.buffer = this._buf(name); src.loop = true;
     src.playbackRate.value = opts.rate ?? 1;
     const filt = c.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = opts.cutoff ?? 20000;
-    const g = c.createGain(); g.gain.value = opts.volume ?? 0;
+    const k = this.gains[name] ?? 1;
+    const g = c.createGain(); g.gain.value = (opts.volume ?? 0) * k;
     let out = g;
     let pan = null;
     if (opts.pos) {
@@ -277,7 +357,7 @@ export class Audio {
     src.start(c.currentTime + Math.random() * 0.1);
     const h = {
       src, gain: g, filt, pan,
-      set: (v, t = 0.2) => g.gain.setTargetAtTime(v, c.currentTime, t),
+      set: (v, t = 0.2) => g.gain.setTargetAtTime(v * k, c.currentTime, t),
       setPos: (p) => { if (pan) { pan.positionX.value = p.x; pan.positionY.value = p.y; pan.positionZ.value = p.z; } },
       stop: () => { g.gain.setTargetAtTime(0, c.currentTime, 0.3); setTimeout(() => { try { src.stop(); } catch (e) { /* already stopped */ } }, 1500); },
     };
@@ -285,10 +365,68 @@ export class Audio {
   }
 
   _startBeds() {
+    this.recordedBeds = !!this.gains.windLoop;
     this.loops.rain = this.loop('rainLoop', { bus: 'amb', volume: 0 });
-    this.loops.rain2 = this.loop('rainLoop', { bus: 'amb', volume: 0, rate: 0.77, cutoff: 2500 });
+    this.loops.rain2 = this.gains.rainHeavy ? this.loop('rainHeavy', { bus: 'amb', volume: 0 }) : this.loop('rainLoop', { bus: 'amb', volume: 0, rate: 0.77, cutoff: 2500 });
     this.loops.wind = this.loop('windLoop', { bus: 'amb', volume: 0.1, cutoff: 900 });
     this.loops.forest = this.loop('forestLoop', { bus: 'amb', volume: 0.12 });
+    this.loops.fog = this.gains.fogLoop ? this.loop('fogLoop', { bus: 'amb', volume: 0 }) : null;
+  }
+
+  // Gunfire tail: the dry shot is followed by the valley echo. Each shot restarts the echo, fading the
+  // previous one, so a burst rings into one rolling wash and the last shot's echo is heard in full.
+  gunTail(name, volume = 1) {
+    if (!this.ready || !this.buffers[name]) return;
+    const c = this.ctx, now = c.currentTime;
+    if (this._tail) { const { src, g } = this._tail; g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(0, now, 0.06); try { src.stop(now + 0.4); } catch (e) { /* stopped */ } }
+    const src = c.createBufferSource(); src.buffer = this._buf(name);
+    src.playbackRate.value = 0.94 + Math.random() * 0.12;
+    const g = c.createGain(); g.gain.value = volume * (this.gains[name] ?? 1);
+    src.connect(g).connect(this.sfx);
+    src.start(now + 0.05);
+    this._tail = { src, g };
+  }
+
+  /** a recorded line (src/audio/dialogue.js id) heard in the world at pos: a hostile shouting */
+  voice3D(id, pos, opts = {}) {
+    const b = this.voices?.[id];
+    if (!b) return null;
+    return this.play3D('__voice', pos, { ...opts, buffer: b, vary: opts.vary ?? 0.02 });
+  }
+
+  /** a recorded line in the listener's own head (Wraith's grunts): dry, close, not through the radio */
+  playVoice(id, { volume = 0.75 } = {}) {
+    const b = this.voices?.[id];
+    if (!b) return null;
+    const src = this.ctx.createBufferSource(); src.buffer = b;
+    src.playbackRate.value = 0.97 + Math.random() * 0.06;
+    const g = this.ctx.createGain(); g.gain.value = volume;
+    src.connect(g).connect(this.radioBus);
+    src.start();
+    return src;
+  }
+
+  /** dip the world under radio traffic: amount 0..1 */
+  setDuck(amount, t = 0.08) { if (this.duck) this.duck.gain.setTargetAtTime(1 - amount, this.ctx.currentTime, t); }
+
+  // ---- music: one track at a time, crossfaded
+  playMusic(id, { volume = 1, fade = 2, loop } = {}) {
+    const m = this.music?.[id];
+    if (!m || this.musicNow?.id === id) return;
+    this.stopMusic(fade);
+    const c = this.ctx, src = c.createBufferSource(), g = c.createGain();
+    src.buffer = m.buffer; src.loop = loop ?? !!m.loop;
+    g.gain.value = 0; g.gain.setTargetAtTime(volume * (m.gain ?? 1), c.currentTime, fade / 3);
+    src.connect(g).connect(this.musicBus);
+    src.start();
+    this.musicNow = { id, src, g };
+  }
+  stopMusic(fade = 2) {
+    const m = this.musicNow; if (!m) return;
+    const now = this.ctx.currentTime;
+    m.g.gain.cancelScheduledValues(now); m.g.gain.setTargetAtTime(0, now, fade / 3);
+    try { m.src.stop(now + fade * 2); } catch (e) { /* stopped */ }
+    this.musicNow = null;
   }
 
   attachCreek(points) {
@@ -313,8 +451,11 @@ export class Audio {
       this.loops.rain?.set(rain * 0.55 * shelter, 0.5);
       this.loops.rain2?.set(rain * 0.4, 0.5);
       this.loops.wind?.set(0.06 + wind * 0.32 * shelter, 0.3);
-      if (this.loops.wind) this.loops.wind.filt.frequency.setTargetAtTime(400 + wind * 1400, t, 0.4);
-      this.loops.forest?.set(0.12 * (1 - rain * 0.85) * (weather.state === 'fog' ? 0.6 : 1), 1.0);
+      // the synth wind is shaped by its filter; the recorded one only gets darker in a lull
+      if (this.loops.wind) this.loops.wind.filt.frequency.setTargetAtTime(this.recordedBeds ? 1500 + wind * 9000 : 400 + wind * 1400, t, 0.4);
+      const fog = weather.state === 'fog' ? 1 : 0;
+      this.loops.forest?.set(0.12 * (1 - rain * 0.85) * (fog ? 0.35 : 1), 1.0);
+      this.loops.fog?.set(fog * 0.2 * (1 - rain * 0.7), 2.0);
     }
     if (this.creekSrc && this.creekPts) {
       let best = null, bd = 1e9;
@@ -326,7 +467,9 @@ export class Audio {
   }
 
   thunder(delay, intensity) {
-    this.play('thunder', { volume: 0.4 + Math.max(0, intensity) * 0.8, delay, rate: 0.85 + Math.random() * 0.3, reverb: 0.5 });
+    const close = intensity > 0.62 && this.has('thunderClose');
+    this.play(close ? 'thunderClose' : 'thunder', { volume: 0.4 + Math.max(0, intensity) * 0.8, delay, rate: 0.9 + Math.random() * 0.2, reverb: 0.35 });
+    this.onThunder?.(delay, intensity);
   }
 
   casing(pos, surface, shell, n) {

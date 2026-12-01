@@ -17,10 +17,12 @@ import { Weather, createRain } from './world/weather.js';
 import { SITES } from './world/layout.js';
 import { FX } from './fx/fx.js';
 import { audio } from './audio/audio.js';
+import { Radio } from './audio/radio.js';
 import { Player } from './player/player.js';
 import { WeaponSystem, Throwables } from './weapons/weapons.js';
 import { Ballistics } from './weapons/ballistics.js';
 import { AIManager } from './ai/ai.js';
+import { prewarmSoldiers } from './ai/soldier.js';
 import { Mission01 } from './mission/mission01.js';
 import { HUD, buildMapCanvas } from './ui/hud.js';
 import { CLASSES, WEAPONS } from './rules/rules.js';
@@ -105,14 +107,15 @@ export class Game {
     this.post = new Post(r, { msaa: q.msaa, bloom: q.bloom, godrays: q.godrays });
     this.post.setSize(innerWidth, innerHeight);
     this.fx.setDepth(this.post.depthTexture, this.post.samples > 0, 0.08, 4500);
-    await step(0.9, 'Synthesizing audio (gunfire, valley reverb, weather)');
-    audio.init();
+    await step(0.88, 'Loading field recordings and radio traffic');
+    await audio.init({ onProgress: (k) => progress(0.88 + k * 0.06, `Loading field recordings and radio traffic  ${Math.round(k * 100)}%`) });
     audio.setVolume(this.settings.volume);
     audio.attachCreek(terrain.creekPts);
     this.ballistics = ctx.ballistics = new Ballistics(ctx);
     this.throwables = ctx.throwables = new Throwables(ctx);
     this.ai = ctx.ai = new AIManager(ctx);
     this.hud = ctx.hud = new HUD(ctx);
+    this.radio = ctx.radio = new Radio(ctx);
     this.map = buildMapCanvas(terrain);
     // cinematic camera for the title screen
     this.cineCam = ctx.camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 4500);
@@ -121,7 +124,12 @@ export class Game {
     this._applyLighting();
     this.sky.updateEnvironment(scene, true, 0);
     this.cineCam.position.set(0, 30, 120); this.cineCam.lookAt(0, 10, 0);
+    // soldiers: build the kit pool + texture array now and compile their shader with everything else
+    const warm = prewarmSoldiers(tex);
+    warm.root.position.set(this.cineCam.position.x, this.cineCam.position.y - 1, this.cineCam.position.z - 5);
+    scene.add(warm.root);
     r.compile(scene, this.cineCam);
+    scene.remove(warm.root);
     this._bindUI();
     addEventListener('resize', () => this._resize());
     this.input.onLockChange = locked => this._onLock(locked);
@@ -218,6 +226,7 @@ export class Game {
 
   showTitle() {
     this.mode = 'title';
+    audio.playMusic('title', { fade: 4, loop: true });
     $('#loading').classList.add('hidden');
     $('#title').classList.remove('hidden');
   }
@@ -306,6 +315,8 @@ export class Game {
   }
 
   _retry(fromCheckpoint) {
+    this.radio.clear();
+    audio.stopMusic(1); // a checkpoint restart brings its phase's music back
     $('#death').classList.add('hidden'); $('#debrief').classList.add('hidden'); $('#pause').classList.add('hidden');
     if (fromCheckpoint && this.mission.checkpoint) {
       this.mission.restoreCheckpoint();
@@ -336,6 +347,9 @@ export class Game {
   _onDeath() {
     if (this.completing || this.mission?.phase === 'complete') return; // already extracted: no KIA over the debrief
     this.deathT = 0;
+    this.radio.clear();
+    this.radio.say('ow.kia1', { delay: 1.1 }).say('ow.kia2', { delay: 0.8 });
+    audio.playMusic('kia', { fade: 1.5, volume: 0.9, loop: false });
     const sub = this.mission.checkpoint ? 'WRAITH-ONE IS DOWN · CHECKPOINT AVAILABLE' : 'WRAITH-ONE IS DOWN';
     $('#deathSub').textContent = sub;
     setTimeout(() => {
@@ -348,8 +362,8 @@ export class Game {
 
   _onComplete(s) {
     this.completing = true;
-    this.ctx.hud.radio('DUSTOFF 2-1', 'Wraith-One aboard. Dustoff two-one, wheels up. Nice work out there.', 5, true);
-    this.ctx.audio.play('squelch', { bus: 'ui', volume: 0.6 });
+    this.radio.say('wr.board', { priority: true }).say('df.board').say('ow.complete', { delay: 1.2 });
+    audio.playMusic('debrief', { fade: 5, loop: false });
     setTimeout(() => { $('#fade').style.opacity = 1; }, 3500);
     setTimeout(() => {
       this.mode = 'debrief';
@@ -383,6 +397,7 @@ export class Game {
     const input = this.input;
     const playing = this.mode === 'play' && !this.paused;
     if (this.mode === 'play' && this.paused) dt = 0;
+    const radioDt = dt; // comms keep real time through the death slow-motion
     if (this.deathT != null) { this.deathT += dt; dt *= 0.35; }
     this.time += dt; ctx.time = this.time;
     U.uTime.value = this.time;
@@ -396,6 +411,7 @@ export class Game {
       this._updateCinematic(dt);
     }
     // world systems
+    this.radio.update(radioDt);
     this.weather.update(dt, this.time);
     this._applyLighting();
     this.structures.update(dt, this.time);

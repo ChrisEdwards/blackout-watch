@@ -6,6 +6,9 @@ import { buildWeaponModel, initWeaponMaterials } from './models.js';
 import { buildReloadScript, poseReload, poseDrop, ramp } from './reloadAnims.js';
 import { damp, clamp, lerp } from '../core/noise.js';
 
+// which recorded valley echo follows each weapon's shot
+const TAILS = { rifle: 'tailRifle', lmg: 'tailRifle', carbineSup: 'tailRifle', sniper: 'tailSniper', shotgun: 'tailShotgun', pistol: 'tailPistol' };
+
 const DEG = Math.PI / 180;
 const ease = t => t * t * (3 - 2 * t);
 const bump = (t, a, b) => (t <= a || t >= b ? 0 : Math.sin(((t - a) / (b - a)) * Math.PI));
@@ -232,7 +235,10 @@ export class WeaponSystem {
     this.kickRotVel += def.kind === 'sniper' || def.kind === 'shotgun' ? 9 : 3 + Math.random();
     P.shake(def.kind === 'sniper' || def.kind === 'shotgun' ? 0.22 : 0.05);
     // audio
-    ctx.audio.play(def.sound, { volume: def.suppressed ? 0.55 : 0.95, reverb: def.suppressed ? 0.25 : 0.85, vary: 0.03 });
+    // dry recorded shot + the valley's echo tail (synth fallback keeps the convolver doing the tail)
+    const tail = TAILS[def.sound], tails = ctx.audio.has(tail);
+    ctx.audio.play(def.sound, { volume: def.suppressed ? 0.55 : 0.95, reverb: (def.suppressed ? 0.25 : 0.85) * (tails ? 0.35 : 1), vary: 0.03 });
+    if (tails) ctx.audio.gunTail(tail, def.suppressed ? 0.25 : 1);
     // AI hears it
     ctx.events.emit('noise', { pos: P.pos.clone(), radius: (def.suppressed ? 28 : 170) * ctx.weather.hearing, kind: 'shot', player: true });
     ctx.events.emit('playerFired', { def });
@@ -274,6 +280,7 @@ export class WeaponSystem {
       const dir = P.forward.clone(); dir.y += 0.18; dir.normalize();
       this.ctx.throwables.throw(kind, P.camera.position.clone().addScaledVector(dir, 0.5), dir.multiplyScalar(17).add(P.vel));
       this.ctx.audio.play('throw', { volume: 0.6 });
+      if (kind === 'frag' && Math.random() < 0.75) this.ctx.audio.playVoice('wr.frag');
     }, 280);
   }
 

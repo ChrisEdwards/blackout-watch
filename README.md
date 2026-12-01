@@ -5,7 +5,7 @@
 **[▶ Play in your browser](https://chrisedwards.github.io/blackout-watch/)** (desktop, keyboard and mouse)
 
 A grounded, semi-tactical first-person shooter set in a Pacific Northwest rainforest at dusk, built with three.js (r187).
-There are no external art or audio assets: every texture, mesh, tree, weapon, soldier and sound is generated in code at load time.
+Every texture, mesh, tree, weapon and soldier is generated in code at load time. The audio (field recordings, a voiced cast and the score) is generated with ElevenLabs. Procedural synth versions remain as a fallback.
 
 ```sh
 npm install
@@ -27,6 +27,23 @@ npm run build    # production bundle in dist/
 `src/rules` holds rendering-free match data: weapons, classes, damage, timings. It is shared with the future Control / Sabotage modes, and the map's multiplayer metadata lives in `src/world/layout.js`.
 The other folders are `world/` (terrain, forest, structures, weather, physics), `render/` (texture generation, sky, post-processing, shared shader patches), `player/`, `weapons/`, `ai/`, `mission/`, `ui/`, `audio/` and `fx/`.
 
+Enemy soldiers are one skinned mesh each: a continuous uniform that bends at every joint, plus bone-rigid kit (helmets / boonies / beanies, balaclava, eyewear, headset, plate carrier, packs, belt, holster, gloves, boots, AK-74). The geometry toolkit is `src/ai/soldierGeo.js`, the asset and loadout pool `src/ai/soldierKit.js`, and the rig, texture-array material and procedural animation (gait with leg IK, kneeling, hands IK'd to the rifle, death with a dropped weapon) `src/ai/soldier.js`. With `npm run dev`, `/dev/soldier-lab.html` shows every loadout under game-like lighting with pose, camera and level-of-detail controls (`?pose=walk&cam=side&i=3&solo=1`).
+
 Reload choreography lives in `src/weapons/reloadAnims.js`. With `npm run dev`, `/dev/reload-lab.html` renders the viewmodel on its own so you can scrub, play or contact-sheet each reload. In its console, `lab.check()` sweeps every weapon for one-frame pops and parts left out of place. The lab is not part of the production build.
+
+## Audio
+Sound effects, voices and music are generated with the [ElevenLabs CLI](https://www.npmjs.com/package/@elevenlabs/cli) (`elevenlabs auth login` first) and committed under `public/audio/`:
+- **Sound:** 74 sounds with several takes each, so a repeated sound never plays the same take twice running. They cover close and at-range gunfire, valley echo tails, impacts per surface, footsteps per surface, reload foley, explosions and thunder, plus stereo weather and forest beds.
+- **Voices:** Overwatch, the Dustoff 2-1 pilot (keyed up over live rotor noise), Wraith-One, background net chatter, and the hostiles: five voices shouting tactical callouts in 3D, with their own command net heard from their handheld radios.
+- **Radio:** a live Web Audio chain in `src/audio/radio.js` (band-limit, saturation, squelch key-up and tail, hiss bed, ducking, lightning static) with subtitles timed to each clip.
+- **Score:** title, hold, extraction, debrief and KIA cues.
+
+Every spoken line lives in `src/audio/dialogue.js`. The scripts in `scripts/audio/` re-record only what changed:
+```sh
+node scripts/audio/sfx.mjs list | record [names…] | drop <name> <take…> | sheet   # brief: sfx-brief.json
+node scripts/audio/voices.mjs list | audition [role] | cast <role> <voiceId> | record  # cast: cast.json
+node scripts/audio/music.mjs list | record [ids…]                                    # brief: music-brief.json
+```
+`voices.mjs record` transcribes every take with speech-to-text and re-records any that don't match the script. `sfx.mjs sheet` renders spectrogram contact sheets to `audio-raw/sheets/`. With `npm run dev`, `/dev/audio-lab.html` plays every take, line and track through the game's own engine and radio chain.
 
 Graphics quality (Low / Medium / High / Ultra), FOV, sensitivity, head-bob and shake intensity are under **Settings**.

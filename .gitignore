@@ -1,3 +1,6 @@
 node_modules
 dist
 .DS_Store
+
+# ElevenLabs raw takes, QA sheets (scripts/audio)
+audio-raw
