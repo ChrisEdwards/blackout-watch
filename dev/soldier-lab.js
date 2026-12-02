@@ -1,6 +1,6 @@
 // Soldier Lab (dev only): a lineup of every enemy loadout under game-like lighting, with pose / camera / LOD
 // controls for reviewing the skinned soldier, its kit and its procedural animation.
-// Open http://localhost:5173/dev/soldier-lab.html (npm run dev). URL params: pose, cam, lod, i (focus), pitch, slope.
+// Open http://localhost:5173/dev/soldier-lab.html (npm run dev). URL params: pose, cam, lod, i (focus), pitch, slope, bones.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -38,6 +38,7 @@ const $ = id => document.getElementById(id);
 for (const k of ['pose', 'cam', 'lod', 'pitch']) if (params.has(k)) $(k).value = params.get(k);
 if (params.has('slope')) $('slope').checked = params.get('slope') === '1';
 const SLOPE = () => ($('slope').checked ? 0.25 : 0);
+if (params.get('bones') === '1') $('bones').checked = true;
 const groundY = (x, z) => -z * SLOPE();
 
 const LOADOUTS = [
@@ -90,6 +91,16 @@ function reset() {
   T = 0; died = false; applySolo();
 }
 
+// skeleton overlay (drawn through the mesh), one helper per soldier
+const helpers = new Map();
+function showBones() {
+  for (const [s, h] of helpers) if (!soldiers.includes(s)) { scene.remove(h); h.dispose(); helpers.delete(s); }
+  for (const s of soldiers) {
+    if (!helpers.has(s)) { const h = new THREE.SkeletonHelper(s.root); scene.add(h); helpers.set(s, h); }
+    helpers.get(s).visible = $('bones').checked && s.root.visible;
+  }
+}
+
 let T = 0, died = false, lastFocus = null;
 function poseOf(name, t) {
   const pitch = +$('pitch').value;
@@ -134,6 +145,7 @@ function frame() {
   // follow the focused soldier
   if ($('cam').value !== 'orbit') { const p = focus().root.position; if (lastFocus) { const d = p.clone().sub(lastFocus); camera.position.add(d); controls.target.add(d); } lastFocus = p.clone(); }
   controls.update();
+  showBones();
   renderer.render(scene, camera);
   stats.textContent = `build ${buildMs.toFixed(0)} ms · tris LOD0/LOD1: ${tris.map(t => t.join('/')).join(', ')} · calls ${renderer.info.render.calls}`;
   requestAnimationFrame(frame);

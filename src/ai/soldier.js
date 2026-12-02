@@ -6,7 +6,8 @@
 import * as THREE from 'three';
 import { patchMaterial } from '../render/shared.js';
 import { damp } from '../core/noise.js';
-import { SKEL, BIND, BONE_INDEX, LAYERS, LAYER_TILE, RIFLE, HAND_HOLE, LIMB, pickLoadout, allLoadouts, buildSoldierGeometry } from './soldierKit.js';
+import { SKEL, BIND, BONE_INDEX, HIP_Y, LIMB } from './skeleton.js';
+import { LAYERS, LAYER_TILE, RIFLE, HAND_HOLE, pickLoadout, allLoadouts, buildSoldierGeometry } from './soldierKit.js';
 
 let ARR = null;
 
@@ -241,7 +242,7 @@ export class SoldierModel {
     const ph2 = this.phase * Math.PI * 4;
     const bob = mv * (lerp(0.018, 0.045, run) * (run > 0.5 ? -Math.cos(ph2) : Math.cos(ph2)) * 0.5 - lerp(0.01, 0.05, run));
     const breathe = Math.sin(this.t * 1.7);
-    B.hips.position.y = 0.98 + bob - low * 0.24 - kn * 0.42 + this.hipDrop;
+    B.hips.position.y = HIP_Y + bob - low * 0.24 - kn * 0.458 + this.hipDrop;
     B.hips.position.x = mv * Math.sin(this.phase * Math.PI * 2) * 0.022 * (1 - run * 0.5) + (1 - mv) * Math.sin(this.t * 0.35) * 0.012;
     B.hips.position.z = kn * 0.06 + low * 0.05;
     B.hips.quaternion.copy(qe(-(kn * 0.1 + low * 0.2 + run * 0.14), Math.sin(this.phase * Math.PI * 2) * 0.12 * mv - a * 0.12 * (1 - kn), -B.hips.position.x * 2.5));
@@ -315,7 +316,7 @@ export class SoldierModel {
       }
       lift *= mv; pitch *= mv;
       // kneeling: right knee down, left foot planted forward
-      const kx = f.side === 'R' ? 0.13 : -0.13, kz = f.side === 'R' ? 0.36 : -0.3;
+      const kx = f.side === 'R' ? 0.13 : -0.13, kz = f.side === 'R' ? 0.395 : -0.3;
       let tx = lerp(home.x + ox, kx, kn), tz = lerp(home.z + oz, kz, kn);
       // terrain under the foot
       let gy = 0;
@@ -399,7 +400,7 @@ export class SoldierModel {
     const to = (bone, x, y, z, rate) => bone.quaternion.slerp(qe(x, y, z, _q), k(rate));
     // crumple: knees buckle first, then the torso topples
     const buck = smoothstep(0, 0.45, this.deathT);
-    B.hips.position.y = damp(B.hips.position.y, lerp(0.98 - buck * 0.3, this.restY, f), 6, dt);
+    B.hips.position.y = damp(B.hips.position.y, lerp(HIP_Y - buck * 0.3, this.restY, f), 6, dt);
     B.hips.position.z = damp(B.hips.position.z, fd * f * 0.35, 4, dt);
     to(B.hips, fd * this.fall * 0.98, this.dieTwist * f, this.dieRoll * f, 8);
     to(B.spine, fd * -0.08, 0, 0, 4); to(B.chest, fd * -0.18 * (1 - f) - 0.05, this.dieTwist * 0.3, 0, 4);

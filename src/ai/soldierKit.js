@@ -1,9 +1,10 @@
-// The soldier asset: skeleton, skinned uniform (one continuous cloth body that bends at every joint),
+// The soldier asset: skinned uniform (one continuous cloth body that bends at every joint),
 // and the bone-rigid kit: helmet / boonie / beanie, balaclava, eyewear, headset, plate carrier, pouches,
 // packs, battle belt, holster, knee pads, gloves, boots and an AK-74. Everything is merged into one
 // geometry per loadout + LOD (one draw call per soldier).
 import * as THREE from 'three';
 import { SkinBuilder, loft, lip, tube, curve, lathe, softBox, profile, grid, computeNormals, orient, xf, gauss, V, smooth, sampleRows } from './soldierGeo.js';
+import { BONE_INDEX, refit } from './skeleton.js';
 
 // texture-array layers (see texgen recipes) and their tile size in metres
 export const LAYERS = ['clothCamo', 'nylon', 'molle', 'knit', 'leather', 'polymer', 'gunmetal', 'rifleWood', 'skin'];
@@ -12,41 +13,16 @@ const CL = 0, NY = 1, MO = 2, KN = 3, LE = 4, PO = 5, ME = 6, WO = 7, SK = 8;
 // tint groups (per-soldier uniforms): 1 uniform cloth, 2 gear nylon, 3 boots
 const T_CLOTH = 1, T_GEAR = 2, T_BOOT = 3;
 
-// ---------------------------------------------------------------- skeleton (bind pose: identity rotations)
-const SKEL_R = [
-  ['root', null, 0, 0, 0],
-  ['hips', 'root', 0, 0.98, 0],
-  ['spine', 'hips', 0, 0.11, 0.005],
-  ['chest', 'spine', 0, 0.17, -0.005],
-  ['neck', 'chest', 0, 0.245, 0.012],
-  ['head', 'neck', 0, 0.105, -0.004],
-  ['clavR', 'chest', 0.025, 0.205, 0],
-  ['uArmR', 'clavR', 0.17, -0.015, 0.01],
-  ['fArmR', 'uArmR', 0.03, -0.3, 0],
-  ['handR', 'fArmR', 0.01, -0.27, -0.015],
-  ['thighR', 'hips', 0.1, -0.06, 0],
-  ['shinR', 'thighR', 0, -0.435, 0],
-  ['footR', 'shinR', 0, -0.405, 0.015],
-  ['toeR', 'footR', 0, -0.055, -0.13],
-  ['rifle', 'root', 0, 0, 0],
-  ['ant', 'chest', -0.095, 0.235, 0.198],      // radio whip antenna (spring)
-];
-export const SKEL = [];
-for (const b of SKEL_R) {
-  SKEL.push(b);
-  if (/R$/.test(b[0])) SKEL.push([b[0].replace(/R$/, 'L'), b[1].replace(/R$/, 'L'), -b[2], b[3], b[4]]);
-}
-export const BONE_INDEX = Object.fromEntries(SKEL.map((b, i) => [b[0], i]));
-export const BIND = {};
-export const BIND_WORLD = {};
-for (const [n, p, x, y, z] of SKEL) {
-  BIND[n] = new THREE.Vector3(x, y, z).add(p ? BIND[p] : new THREE.Vector3());
-  BIND_WORLD[n] = new THREE.Matrix4().makeTranslation(BIND[n].x, BIND[n].y, BIND[n].z);
-}
-export const LIMB = {
-  upper: BIND.fArmR.distanceTo(BIND.uArmR), fore: BIND.handR.distanceTo(BIND.fArmR),
-  thigh: BIND.shinR.distanceTo(BIND.thighR), shin: BIND.footR.distanceTo(BIND.shinR),
+// ---------------------------------------------------------------- joints this mesh was sculpted around
+// The mesh predates the locked skeleton (skeleton.js): it is built on these joints, then refitted at the end.
+const MESH_BIND = {
+  root: V(0, 0, 0), hips: V(0, 0.98, 0), spine: V(0, 1.09, 0.005), chest: V(0, 1.26, 0), neck: V(0, 1.505, 0.012), head: V(0, 1.61, 0.008),
+  clavR: V(0.025, 1.465, 0), uArmR: V(0.195, 1.45, 0.01), fArmR: V(0.225, 1.15, 0.01), handR: V(0.235, 0.88, -0.005),
+  thighR: V(0.1, 0.92, 0), shinR: V(0.1, 0.485, 0), footR: V(0.1, 0.08, 0.015), toeR: V(0.1, 0.025, -0.115),
+  rifle: V(0, 0, 0), ant: V(-0.095, 1.495, 0.198),
 };
+for (const n of Object.keys(MESH_BIND)) if (/R$/.test(n)) MESH_BIND[n.replace(/R$/, 'L')] = MESH_BIND[n].clone().setX(-MESH_BIND[n].x);
+const MESH_BIND_WORLD = Object.fromEntries(Object.entries(MESH_BIND).map(([n, p]) => [n, new THREE.Matrix4().makeTranslation(p.x, p.y, p.z)]));
 
 // rifle sockets (rifle-bone space; -z = muzzle, origin at the top of the pistol grip)
 export const RIFLE = {
@@ -150,7 +126,7 @@ function torso(K, D) {
 
 // ---------------------------------------------------------------- body: sleeve (right; mirrored for left)
 function sleeve(K, D, mirror) {
-  const S = BIND.uArmR, E = BIND.fArmR, Wr = BIND.handR;
+  const S = MESH_BIND.uArmR, E = MESH_BIND.fArmR, Wr = MESH_BIND.handR;
   const L1 = S.distanceTo(E), L2 = E.distanceTo(Wr);
   const d1 = E.clone().sub(S).normalize(), d2 = Wr.clone().sub(E).normalize();
   const cap = 0.05, R0 = 0.066, end = L1 + L2 - 0.045;
@@ -247,7 +223,7 @@ function boot(K, D, mirror) {
     // laces + speed hooks
     for (let k = 0; k < 6; k++) {
       const z = -0.002 - k * 0.016, top = sampleRows(rows.map(r => [-r[0], r[3]]), -z)[1];
-      K.add(softBox(0.05, 0.005, 0.006, { r: 0.002, k: 1, m: 0 }), { l: PO, c: [0.12, 0.12, 0.11] }, { bone: 'footR', xf: xf(0, top + 0.002 - BIND.footR.y, z - BIND.footR.z, 0, (k % 2 ? 0.35 : -0.35), 0), mirror });
+      K.add(softBox(0.05, 0.005, 0.006, { r: 0.002, k: 1, m: 0 }), { l: PO, c: [0.12, 0.12, 0.11] }, { bone: 'footR', xf: xf(0, top + 0.002 - MESH_BIND.footR.y, z - MESH_BIND.footR.z, 0, (k % 2 ? 0.35 : -0.35), 0), mirror });
     }
     for (let k = 0; k < 2; k++) for (const sx of [-1, 1]) K.add(softBox(0.008, 0.008, 0.008, { r: 0.003, k: 1, m: 0 }), { l: ME, c: [0.5, 0.5, 0.5] }, { bone: 'shinR', xf: xf(sx * 0.028, -0.33 - k * 0.025, -0.062, 0, 0, 0), mirror });
   }
@@ -499,7 +475,7 @@ function carrier(K, D, lo) {
   K.add(loft(lip(lip(cb, true, 0.008, 0.012), false, 0.008, 0.012), D ? 14 : 32), mol);
   // shoulder straps
   for (const mirror of [false, true]) {
-    const pts = curve([[0.092, 0.215, -0.15], [0.105, 0.238, -0.1], [0.112, 0.252, -0.035], [0.11, 0.25, 0.03], [0.1, 0.232, 0.085], [0.092, 0.205, 0.12]], D ? 6 : 14).map(p => p.add(BIND.chest));
+    const pts = curve([[0.092, 0.215, -0.15], [0.105, 0.238, -0.1], [0.112, 0.252, -0.035], [0.11, 0.25, 0.03], [0.1, 0.232, 0.085], [0.092, 0.205, 0.12]], D ? 6 : 14).map(p => p.add(MESH_BIND.chest));
     K.add(tube(pts, D ? 4 : 10, { rx: 0.027, rz: t => 0.008 + 0.007 * gauss(t, 0.45, 0.2), n: 4, up: t => V(0, Math.sin(Math.PI * t) + 0.35, -Math.cos(Math.PI * t)).normalize(), w: [['chest', 1]] }), nyl, { mirror });
   }
   // front: three AK mag pouches with mags, admin pouch, patches
@@ -507,7 +483,7 @@ function carrier(K, D, lo) {
     const z = (H ? -0.152 : -0.147) - 0.0225 - 0.024;
     K.add(softBox(0.068, 0.105, 0.046, { r: 0.01, puff: [0.002, 0, 0.004], ...lod }), mol, o(x, -0.005, z));
     K.add(softBox(0.026, 0.075, 0.062, { r: 0.006, k: 1, m: 0 }), { l: PO, c: [0.42, 0.2, 0.12], r: 0.8 }, o(x, 0.072, z + 0.004, -0.14));
-    if (!D) K.add(tube(curve([[x, 0.046, z - 0.024], [x, 0.098, z - 0.02], [x, 0.105, z + 0.004], [x, 0.098, z + 0.026], [x, 0.046, z + 0.026]], 10).map(p => p.add(BIND.chest)), 4, { r: 0.0028, w: [['chest', 1]] }), blk);
+    if (!D) K.add(tube(curve([[x, 0.046, z - 0.024], [x, 0.098, z - 0.02], [x, 0.105, z + 0.004], [x, 0.098, z + 0.026], [x, 0.046, z + 0.026]], 10).map(p => p.add(MESH_BIND.chest)), 4, { r: 0.0028, w: [['chest', 1]] }), blk);
   }
   const fz = H ? -0.152 : -0.147;
   K.add(softBox(0.17, 0.07, 0.028, { r: 0.01, puff: [0, 0, 0.004], ...lod }), nyl, o(0, 0.12, fz - 0.036));
@@ -526,7 +502,7 @@ function carrier(K, D, lo) {
   }
   K.add(softBox(0.046, 0.13, 0.062, { r: 0.01, puff: [0.004, 0, 0.004], ...lod }), mol, o(-cX - 0.024, -0.02, 0.03, 0, 0.15, 0));
   K.add(softBox(0.036, 0.045, 0.052, { r: 0.006 }), blk, o(-cX - 0.024, 0.065, 0.03, 0, 0.15, 0));
-  if (lo.back !== 'radio') K.add(tube(curve([[-cX - 0.03, 0.085, 0.04], [-cX - 0.035, 0.16, 0.05], [-cX - 0.038, 0.22, 0.06]], 4).map(p => p.add(BIND.chest)), 5, { r: 0.006, capEnd: 0.004, w: [['chest', 1]] }), blk);
+  if (lo.back !== 'radio') K.add(tube(curve([[-cX - 0.03, 0.085, 0.04], [-cX - 0.035, 0.16, 0.05], [-cX - 0.038, 0.22, 0.06]], 4).map(p => p.add(MESH_BIND.chest)), 5, { r: 0.006, capEnd: 0.004, w: [['chest', 1]] }), blk);
   if (H) {
     // ballistic collar + groin flap
     const col = [];
@@ -546,7 +522,7 @@ function carrier(K, D, lo) {
     K.add(softBox(w * 0.8, h * 0.45, 0.05, { r: 0.018, puff: [0.004, 0, 0.012], ...lod }), mol, o(0, cy - h * 0.18, bz + d + 0.02));
     if (!D) {
       for (const sx of [-1, 1]) for (const yy of [-0.1, 0.08]) K.add(softBox(0.008, 0.022, d * 0.9, { r: 0.003, k: 1, m: 0 }), blk, o(sx * (w / 2 + 0.006), cy + yy, bz + d / 2));
-      K.add(tube(curve([[-0.04, cy + h / 2 - 0.005, bz + 0.03], [0, cy + h / 2 + 0.03, bz + 0.035], [0.04, cy + h / 2 - 0.005, bz + 0.03]], 8).map(p => p.add(BIND.chest)), 4, { rx: 0.012, rz: 0.004, n: 4, up: V(0, 0, 1), w: [['chest', 1]] }), nyl);
+      K.add(tube(curve([[-0.04, cy + h / 2 - 0.005, bz + 0.03], [0, cy + h / 2 + 0.03, bz + 0.035], [0.04, cy + h / 2 - 0.005, bz + 0.03]], 8).map(p => p.add(MESH_BIND.chest)), 4, { rx: 0.012, rz: 0.004, n: 4, up: V(0, 0, 1), w: [['chest', 1]] }), nyl);
     }
     if (lo.mat) {
       const mat = lathe([[0.0, -0.17], [0.05, -0.168], [0.058, -0.16], [0.058, 0.16], [0.05, 0.168], [0.0, 0.17]], D ? 8 : 18);
@@ -556,13 +532,13 @@ function carrier(K, D, lo) {
     if (radio) {
       K.add(softBox(0.075, 0.17, 0.05, { r: 0.008 }), blk, o(-0.095, 0.15, bz + 0.06));
       // whip antenna, weighted onto the springy 'ant' bone above its base
-      const base = BIND.ant;
+      const base = MESH_BIND.ant;
       const pts = curve([[0, 0, 0], [-0.003, 0.25, 0.015], [-0.006, 0.55, 0.05], [-0.01, 0.8, 0.1]], 18).map(p => p.add(base));
       K.add(tube(pts, 5, { r: t => 0.0055 * (1 - t) + 0.0016, capEnd: 0.004 }), blk, { weightFn: p => { const t = smooth(base.y + 0.05, base.y + 0.4, p.y); return [['chest', 1 - t], ['ant', t + 1e-4]]; } });
-      K.add(lathe([[0.0, -0.018], [0.009, -0.016], [0.01, 0.0], [0.006, 0.012], [0, 0.014]], 8), blk, { bone: 'chest', xf: xf(base.x - BIND.chest.x, base.y - BIND.chest.y + 0.005, base.z - BIND.chest.z) });
+      K.add(lathe([[0.0, -0.018], [0.009, -0.016], [0.01, 0.0], [0.006, 0.012], [0, 0.014]], 8), blk, { bone: 'chest', xf: xf(base.x - MESH_BIND.chest.x, base.y - MESH_BIND.chest.y + 0.005, base.z - MESH_BIND.chest.z) });
     }
   }
-  if (!D && lo.back !== 'ruck') K.add(tube(curve([[-0.045, 0.215, 0.14], [0, 0.25, 0.15], [0.045, 0.215, 0.14]], 8).map(p => p.add(BIND.chest)), 4, { rx: 0.012, rz: 0.004, n: 4, up: V(0, 0, 1), w: [['chest', 1]] }), nyl);
+  if (!D && lo.back !== 'ruck') K.add(tube(curve([[-0.045, 0.215, 0.14], [0, 0.25, 0.15], [0.045, 0.215, 0.14]], 8).map(p => p.add(MESH_BIND.chest)), 4, { rx: 0.012, rz: 0.004, n: 4, up: V(0, 0, 1), w: [['chest', 1]] }), nyl);
   // deltoid armour
   if (H) for (const mirror of [false, true]) K.add(softBox(0.03, 0.15, 0.13, { r: 0.012, puff: [0.008, 0, 0], bendX: -5 }), mol, { bone: 'uArmR', xf: xf(0.068, -0.05, 0.0, 0, 0, 0.12), mirror });
 }
@@ -641,7 +617,7 @@ const CACHE = new Map();
 export function buildSoldierGeometry(lo, D = 0) {
   const key = loadoutKey(lo) + '#' + D;
   if (CACHE.has(key)) return CACHE.get(key);
-  const K = new SkinBuilder(BONE_INDEX, BIND_WORLD);
+  const K = new SkinBuilder(BONE_INDEX, MESH_BIND_WORLD);
   torso(K, D);
   for (const m of [false, true]) { sleeve(K, D, m); trouser(K, D, m); boot(K, D, m); glove(K, D, m); }
   head(K, D, lo);
@@ -666,7 +642,7 @@ export function buildSoldierGeometry(lo, D = 0) {
   occ(V(0, 1.29, 0.22), null, 0.12, 0.6);
   occ(V(0, 1.03, 0.17), null, 0.05, 0.6);
   K.bakeAO(0.75);
-  const g = K.build();
+  const g = refit(K.build(), MESH_BIND);
   CACHE.set(key, g);
   return g;
 }
