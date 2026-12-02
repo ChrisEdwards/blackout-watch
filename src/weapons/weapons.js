@@ -45,6 +45,7 @@ export class WeaponSystem {
     this.weapons[0].model.visible = true;
     this.state = 'idle'; this.stateT = 0; this.stateDur = 0;
     this.ads = 0; this.adsZoom = 1;
+    this.scopeMask = new THREE.Vector4(); this._oc = new THREE.Vector3(); this._oe = new THREE.Vector3();
     this.lastShot = -10; this.cooldown = 0;
     this.triggerHeld = false;
     this.kick = 0; this.kickRot = 0; this.kickVel = 0; this.kickRotVel = 0;
@@ -407,6 +408,16 @@ export class WeaponSystem {
     // reticle only meaningful while aiming
     if (ud.reticle) ud.reticle.forEach(r => { r.visible = this.ads > 0.6; });
     setScopeAim(this.ads);
+    // ADS depth of field (CoD / Battlefield practice for magnified optics): the post pass blurs and dims everything
+    // outside the glass, so it needs the ocular's position and radius on screen
+    this.scopeMask.w = 0;
+    if (ud.ocular && def.optic === 'lpvo' && this.ads > 0.4 && model.visible) {
+      model.updateMatrixWorld(true);
+      const c = model.localToWorld(this._oc.copy(ud.ocular.center));
+      const e = model.localToWorld(this._oe.copy(ud.ocular.center).setY(ud.ocular.center.y + ud.ocular.r));
+      c.project(this.cam); e.project(this.cam);
+      this.scopeMask.set(c.x * 0.5 + 0.5, c.y * 0.5 + 0.5, Math.abs(e.y - c.y) * 0.5, THREE.MathUtils.smoothstep(this.ads, 0.55, 0.95));
+    }
     // muzzle flash
     if (ud.flash) {
       this.flashT -= dt;

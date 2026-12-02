@@ -506,6 +506,7 @@ export class Game {
       this._vmFill = this._vmFill == null ? 0 : THREE.MathUtils.damp(this._vmFill, this._floodAt(P.camera.position) * 1.5, 8, dt || 0.016);
       this.weapons.syncLighting(U.uSunDir.value, this.sun.color, this.sun.intensity, this.hemi.color, this.hemi.groundColor, this.hemi.intensity, 1, this.scene.environment, this._vmShelter);
       this.weapons.fill.intensity = this._vmFill;
+      F.uScopeMask.value.copy(this.mode === 'play' && P.alive && !P.ride ? this.weapons.scopeMask : this._noMask || (this._noMask = new THREE.Vector4()));
     } else {
       audio.updateListener(cam, this.weather, {});
     }

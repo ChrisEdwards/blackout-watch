@@ -132,7 +132,7 @@ void main(){
 const FINAL = /* glsl */`
 uniform sampler2D tInput; uniform float uTime; uniform vec2 uRes; uniform float uExposure;
 uniform float uLowHealth; uniform float uDamage; uniform float uSuppress; uniform float uRainLens; uniform float uHeal;
-uniform float uFade; uniform float uScope; uniform float uPulse; uniform float uFlashbang;
+uniform float uFade; uniform float uScope; uniform float uPulse; uniform float uFlashbang; uniform vec4 uScopeMask;
 varying vec2 vUv;
 vec3 ACES(vec3 x){
   const mat3 m1 = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
@@ -189,6 +189,16 @@ void main(){
     vec3 b = texture2D(tInput, uv + o).rgb + texture2D(tInput, uv - o).rgb + texture2D(tInput, uv + o * 2.0).rgb + texture2D(tInput, uv - o * 2.0).rgb;
     col = mix(col, b * 0.25, smoothstep(0.2, 0.7, length(cc)) * uSuppress);
   }
+  // ADS depth of field for magnified optics: outside the glass goes soft and a little darker
+  if (uScopeMask.w > 0.01) {
+    vec2 dv = (vUv - uScopeMask.xy) * vec2(uRes.x / uRes.y, 1.0);
+    float out_ = smoothstep(1.0, 1.25, length(dv) / max(uScopeMask.z, 1e-3)) * uScopeMask.w;
+    if (out_ > 0.0) {
+      vec2 px = 1.0 / uRes; vec3 b = vec3(0.0);
+      for (int i = 0; i < 12; i++) { float a = float(i) * 0.5236; float rr = (i % 2 == 0) ? 7.0 : 3.5; b += texture2D(tInput, uv + vec2(cos(a), sin(a)) * px * rr * (0.5 + out_)).rgb; }
+      col = mix(col, b / 12.0 * 0.82, out_);
+    }
+  }
   col *= uExposure;
   col = ACES(col);
   // filmic grade: cool shadows, warm highlights
@@ -240,7 +250,7 @@ export class Post {
     this.finalU = {
       tInput: { value: null }, uTime: U.uTime, uRes: { value: new THREE.Vector2(1, 1) }, uExposure: { value: 1.0 },
       uLowHealth: { value: 0 }, uDamage: { value: 0 }, uSuppress: { value: 0 }, uRainLens: { value: 0 }, uHeal: { value: 0 },
-      uFade: { value: 0 }, uScope: { value: 0 }, uPulse: { value: 0 }, uFlashbang: { value: 0 },
+      uFade: { value: 0 }, uScope: { value: 0 }, uScopeMask: { value: new THREE.Vector4() }, uPulse: { value: 0 }, uFlashbang: { value: 0 },
       tLens: { value: null }, uSkyTint: { value: new THREE.Color(0.35, 0.42, 0.55) },
     };
     // lens rain field (half resolution, float so gradients keep their sign and range)

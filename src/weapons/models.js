@@ -30,8 +30,8 @@ export function initWeaponMaterials(tex) {
 // so opacity follows aim-down-sights (setScopeAim) instead of leaving the tube see-through.
 function makeScopeLens() {
   const m = new THREE.MeshPhysicalMaterial({
-    color: 0x0a1310, metalness: 0, roughness: 0.03, transparent: true, opacity: 0.97, clearcoat: 1, clearcoatRoughness: 0.02,
-    iridescence: 0.75, iridescenceIOR: 1.6, iridescenceThicknessRange: [220, 520], envMapIntensity: 2.4, depthWrite: false,
+    color: 0x0b0e11, metalness: 0, roughness: 0.03, transparent: true, opacity: 0.97, clearcoat: 1, clearcoatRoughness: 0.02,
+    iridescence: 0.12, iridescenceIOR: 1.4, iridescenceThicknessRange: [300, 420], envMapIntensity: 1.8, depthWrite: false,
   });
   const u = { uAim: { value: 0 }, uPupil: { value: new THREE.Color(0.34, 0.42, 0.5) } };
   m.userData.u = u;
@@ -44,11 +44,11 @@ function makeScopeLens() {
         {
           vec2 p = (vLensUv - 0.5) * 2.0; float r = length(p);
           vec3 Vv = normalize(vViewPosition);
-          float pupil = smoothstep(0.3, 0.12, length(p + Vv.xy * 1.6));            // exit pupil drifts with the eye
-          float rings = smoothstep(0.035, 0.0, abs(r - 0.52)) * 0.22 + smoothstep(0.03, 0.0, abs(r - 0.78)) * 0.14;
+          float pupil = smoothstep(0.28, 0.1, length(p + Vv.xy * 1.6));            // exit pupil drifts with the eye
+          float rings = smoothstep(0.03, 0.0, abs(r - 0.55)) * 0.5 + smoothstep(0.025, 0.0, abs(r - 0.8)) * 0.3;
           float edge = smoothstep(0.7, 1.0, r);
-          vec3 coat = mix(vec3(0.05, 0.16, 0.09), vec3(0.16, 0.05, 0.14), smoothstep(-0.6, 0.6, p.x + p.y));
-          totalEmissiveRadiance += (uPupil * pupil * 0.5 + coat * (0.2 + rings * 1.4) * (1.0 - edge * 0.7)) * (1.0 - uAim);
+          vec3 coat = vec3(0.045, 0.05, 0.06);                                      // neutral, faintly cool multi-coat sheen
+          totalEmissiveRadiance += (uPupil * pupil * 0.3 + coat * (0.25 + rings) * (1.0 - edge * 0.7)) * (1.0 - uAim);
         }`);
   };
   m.customProgramCacheKey = () => 'scopeLens';
@@ -167,6 +167,7 @@ function lpvo(g, z0, z1, y, big = false) {
   const rl = part(g, new THREE.CircleGeometry(rb * 0.85, 32), M.scopeLens, 0, y, z1 - 0.003);
   fl.renderOrder = rl.renderOrder = 5;
   // fine reticle at the eyepiece (~0.16 m from the eye: 0.00015 m ~ 1 px): 3 px dot + thin crosshair arms with a centre gap
+  const ap = rb * 0.85;
   const dot = part(g, new THREE.CircleGeometry(0.00022, 10), M.reticle, 0, y, z1 - 0.004);
   const lineMat = new THREE.MeshBasicMaterial({ color: 0x050505, transparent: true, opacity: 0.9, depthTest: false });
   const T = 0.00018, G0 = 0.0022, G1 = 0.014, L = G1 - G0, C = (G0 + G1) / 2;
@@ -175,9 +176,22 @@ function lpvo(g, z0, z1, y, big = false) {
     part(g, new THREE.PlaneGeometry(L, T), lineMat, C, y, z), part(g, new THREE.PlaneGeometry(L, T), lineMat, -C, y, z),
     part(g, new THREE.PlaneGeometry(T, L), lineMat, 0, y + C, z), part(g, new THREE.PlaneGeometry(T, L), lineMat, 0, y - C, z),
   ];
+  // scope shadow: the dark, soft-edged rim of the field of view (it slides with sway, like a real eye box)
+  const shadow = part(g, new THREE.CircleGeometry(ap * 1.02, 48), new THREE.ShaderMaterial({
+    transparent: true, depthTest: false, depthWrite: false,
+    uniforms: { uR: { value: ap * 1.02 } },
+    vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform float uR; varying vec2 vP; void main(){ float r = length(vP) / uR; gl_FragColor = vec4(0.0, 0.0, 0.0, smoothstep(0.78, 0.98, r) * 0.96); }',
+  }), 0, y, z1 - 0.0025);
+  shadow.renderOrder = 19;
+  // depth portal: an invisible disc over the ocular, drawn first, so nothing of the gun in front of the eyepiece
+  // (turrets, objective bell, mount) can draw inside the field of view; only the world shows through the glass
+  const portal = part(g, new THREE.CircleGeometry(ap, 48), new THREE.MeshBasicMaterial({ colorWrite: false }), 0, y, z1 - 0.0025);
+  portal.renderOrder = -10;
   [dot, ...arms].forEach(m => { m.renderOrder = 20; });
   g.userData.sight = new THREE.Vector3(0, y, z1 + 0.045);
-  g.userData.reticle = [dot, ...arms];
+  g.userData.reticle = [dot, ...arms, shadow, portal];
+  g.userData.ocular = { center: new THREE.Vector3(0, y, z1 - 0.0025), r: ap };
 }
 
 function ar15(g, opts) {
