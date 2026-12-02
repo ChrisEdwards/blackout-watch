@@ -484,7 +484,19 @@ export class Game {
       F.uDamage.value = P.damageFlash;
       F.uSuppress.value = P.suppression;
       const sheltered = this._sheltered(P.pos);
-      F.uRainLens.value = THREE.MathUtils.damp(F.uRainLens.value, this.weather.rainAmount * (sheltered ? 0 : 1) * (P.pitch > -0.5 ? 1 : 0.3), 2, dt);
+      // lens rain: how hard rain is hitting the lens right now (more looking up into it or sprinting through it,
+      // less under the canopy, none under a roof), and the water it leaves (builds fast, dries slowly drop by drop)
+      const LU = this.post.lensU;
+      const facing = THREE.MathUtils.clamp(0.55 + P.pitch * 0.9, 0.15, 1.2);
+      const canopy = 1 - Math.min(0.5, ctx.terrain.canopyAt(P.pos.x, P.pos.z) * 0.6);
+      const hit = sheltered || !P.alive ? 0 : this.weather.rainAmount * facing * canopy * (P.sprinting ? 1.25 : 1);
+      LU.uRain.value = THREE.MathUtils.damp(LU.uRain.value, hit, 3, dt);
+      const wetK = hit > LU.uWet.value ? 0.9 : 0.07;
+      LU.uWet.value = THREE.MathUtils.clamp(LU.uWet.value + (Math.min(1, hit) - LU.uWet.value) * (1 - Math.exp(-wetK * dt)), 0, 1);
+      if (LU.uWet.value < 0.003 && hit === 0) LU.uWet.value = 0;
+      LU.uPhase.value += dt * (0.5 + 1.8 * LU.uRain.value + (P.sprinting ? 0.6 : 0));
+      F.uRainLens.value = Math.min(1, LU.uWet.value * 2);
+      F.uSkyTint.value.copy(this.hemi.color).multiplyScalar(0.35 * this.hemi.intensity / 2);
       F.uHeal.value = P.healing > 0 ? 1 : 0;
       ctx.hearingLoss = Math.max(0, (ctx.hearingLoss || 0) - dt * 0.25);
       audio.updateListener(cam, this.weather, { sheltered, muffle: Math.max(ctx.hearingLoss, P.alive ? low * 0.35 : 0.8) });

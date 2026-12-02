@@ -1,5 +1,5 @@
 // HDR post pipeline: MSAA scene -> soft particles -> viewmodel -> god rays -> bloom ->
-// filmic tone map + grade + trauma/suppression FX + screen rain droplets + grain.
+// filmic tone map + grade + trauma/suppression FX + refractive lens rain + grain.
 import * as THREE from 'three';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -33,6 +33,93 @@ void main(){
   gl_FragColor = vec4(acc / tw, 1.0);
 }`;
 
+// Lens rain, pass 1: a procedural height field of water on the lens, rendered at half resolution into a float
+// target (rg = height gradient, b = height, a = wet film). Stateless and screen-attached, after the
+// "build-lens-raindrops" two-pass approach and BigWings' "Heartfelt": runner drops slide in stick-slip jerks,
+// wiggle, and leave a thin trail beaded with the droplets they shed; their trails wipe the static drops out of the
+// way; static drops land as splats, sit, and evaporate one by one as the lens dries; a fine mist fills in when
+// it's pouring. uWet is the accumulated water (fast to build, slow to dry); uPhase advances faster in heavier
+// rain, so runners speed up when it's pouring.
+const LENS_FIELD = /* glsl */`
+uniform vec2 uRes; uniform float uWet; uniform float uRain; uniform float uPhase; uniform float uTime;
+varying vec2 vUv;
+vec3 H3(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
+float dome(vec2 d, float r){ return pow(max(0.0, 1.0 - dot(d, d) / (r * r)), 1.4); }
+
+// sliding drops. Cells are 3x taller than wide; d is measured in cell widths so drops stay round.
+float runners(vec2 p, float dens, float speed, out float wipe){
+  vec2 g = p * vec2(dens, dens / 3.0);
+  float col = floor(g.x);
+  g.y += H3(vec2(col, 7.1)).x * 11.0;
+  vec2 id = floor(g), f = fract(g);
+  vec3 n = H3(id + 0.37);
+  float cyc = uPhase * speed * (0.55 + 0.9 * n.x) + n.y * 9.0;
+  float k = floor(cyc), life = fract(cyc);
+  vec3 m = H3(id * 1.31 + k * 7.77);
+  float on = smoothstep(1.0 - uWet * 0.55, 1.0 - uWet * 0.55 + 0.05, m.x);
+  // stick-slip: monotonic progress with lurches
+  float prog = clamp(life + 0.04 * sin(life * 18.85 + m.y * 6.28), 0.0, 1.0);
+  float y0 = 0.8 + 0.15 * m.z;
+  float hy = mix(y0, -0.05, prog * prog * (3.0 - 2.0 * prog));
+  float hx = 0.5 + (m.y - 0.5) * 0.45 + 0.07 * sin(hy * 11.0 + m.z * 6.28);
+  float r = 0.16 + 0.12 * m.y;
+  vec2 d = (f - vec2(hx, hy)) * vec2(1.0, 3.0);
+  d.y *= d.y < 0.0 ? 0.85 : 1.15;                                   // heavier at the bottom, pointed at the top
+  float head = dome(d, r);
+  // trail above the head, back to where it let go
+  float along = (f.y - hy) * 3.0, len = max(1e-3, (y0 - hy) * 3.0);
+  float t01 = clamp(along / len, 0.0, 1.0);
+  float tx = (f.x - (0.5 + (m.y - 0.5) * 0.45 + 0.07 * sin(f.y * 11.0 + m.z * 6.28)));
+  float w = r * mix(0.32, 0.12, t01);
+  float trail = smoothstep(w, w * 0.25, abs(tx)) * step(0.0, along) * step(along, len) * (1.0 - t01 * 0.6);
+  // shed droplets along the trail
+  float bs = r * 1.1, bi = floor(along / bs);
+  vec3 bn = H3(vec2(bi, id.x * 3.7 + id.y + k * 1.9));
+  vec2 bc = vec2((bn.x - 0.5) * r * 0.6, (bi + 0.5) * bs);
+  float bead = dome(vec2(tx, along) - bc, r * (0.2 + 0.25 * bn.y)) * step(0.45, bn.z) * step(0.0, along) * step(along, len);
+  float fade = 1.0 - smoothstep(0.85, 1.0, life);
+  wipe = max(wipe, max(trail, step(0.01, head)) * on * fade);
+  return max(head, max(trail * 0.12, bead * 0.8)) * on * fade;
+}
+
+// drops that sit where they land, then evaporate
+float statics(vec2 p, float dens, float sz){
+  vec2 g = p * dens;
+  vec2 id = floor(g), f = fract(g) - 0.5;
+  vec3 n = H3(id + 11.3);
+  float cyc = uTime * (0.03 + 0.05 * n.z) + n.x * 5.0;
+  float k = floor(cyc), life = fract(cyc);
+  vec3 m = H3(id * 0.71 + k * 3.33);
+  float on = smoothstep(1.0 - uWet * 0.5, 1.0 - uWet * 0.5 + 0.06, m.x);
+  float land = smoothstep(0.0, 0.015, life) * (1.0 - smoothstep(0.9, 1.0, life));
+  // new drops only land while it's raining on the lens; old ones stay until the cycle (evaporation) ends
+  land *= step(0.08, uRain) + step(life, 0.6) * (1.0 - step(0.08, uRain));
+  float r = sz * (0.35 + 0.65 * m.y * m.y) * (1.0 - 0.35 * smoothstep(0.4, 1.0, life));   // shrink as they evaporate
+  vec2 c = (m.yz - 0.5) * (0.9 - 2.0 * r);
+  vec2 d = f - c; d.x *= 1.0 + 0.25 * (m.z - 0.5);
+  return dome(d, r) * on * land;
+}
+
+float field(vec2 p, out float wipe){
+  wipe = 0.0;
+  float run = runners(p, 4.5, 0.2, wipe);
+  run = max(run, runners(p + vec2(0.31, 0.17), 8.0, 0.28, wipe) * 0.9);
+  float st = statics(p, 8.0, 0.3);
+  st = max(st, statics(p + 0.43, 17.0, 0.26) * 0.9);
+  st = max(st, statics(p + 0.71, 36.0, 0.2) * 0.7 * smoothstep(0.6, 1.0, uWet));      // fine spray when it's pouring
+  return max(run, st * (1.0 - wipe));
+}
+
+void main(){
+  vec2 p = vUv * vec2(uRes.x / uRes.y, 1.0);
+  float e = 1.0 / uRes.y;
+  float w0, w1, w2;
+  float h = field(p, w0);
+  float hx = field(p + vec2(e, 0.0), w1);
+  float hy = field(p + vec2(0.0, e), w2);
+  gl_FragColor = vec4((hx - h) / e, (hy - h) / e, h, w0);
+}`;
+
 const COMPOSITE = /* glsl */`
 uniform sampler2D tScene; uniform sampler2D tRays; uniform float uRayStrength; uniform vec3 uRayTint;
 varying vec2 vUv;
@@ -60,44 +147,20 @@ vec3 ACES(vec3 x){
 }
 float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 vec2 h22(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); p3 += dot(p3, p3.yzx+33.33); return fract((p3.xx+p3.yz)*p3.zy); }
-// screen-space rain droplets: returns uv offset and droplet mask.
-// Cells are taller than wide so a drop can sit, then slide DOWN (vUv.y grows upward, so y decreases) leaving a thin
-// beaded trail above it. Each cell re-rolls its drop every cycle: fade in, hold, accelerate down, fade out.
-vec3 drops(vec2 uv, float t, float scale){
-  vec2 aspect = vec2(uRes.x / uRes.y, 1.0);
-  vec2 p = uv * aspect * scale * vec2(1.0, 0.4);
-  vec2 id = floor(p);
-  vec2 f = (fract(p) - 0.5) * vec2(1.0, 2.5);          // x in -0.5..0.5, y in -1.25..1.25 (same unit, so drops are round)
-  vec2 n = h22(id);
-  float cyc = t * (0.12 + n.x * 0.15) + n.y;
-  float life = fract(cyc), k = floor(cyc);
-  vec2 n2 = h22(id + k * 17.31 + 3.7);
-  vec2 n3 = h22(id * 1.7 + k * 5.1 + 11.0);
-  float has = step(0.5, n2.y);
-  float r = 0.07 + n2.x * 0.08;
-  float y0 = 0.5 + (n3.y - 0.5) * 0.4;
-  float travel = 0.5 + n2.x * 0.7;
-  float s = max(0.0, life - 0.35) / 0.65;
-  float slide = s * s * travel;
-  vec2 c = vec2((n3.x - 0.5) * 0.5, y0 - slide);          // drop moves down the screen
-  float fadeIn = smoothstep(0.0, 0.08, life), fadeOut = 1.0 - smoothstep(0.8, 1.0, life);
-  vec2 d = f - c; d.y /= 1.0 + 0.5 * smoothstep(0.0, 0.15, s);   // slightly teardrop-shaped while sliding
-  float m = smoothstep(r, r * 0.55, length(d)) * has * fadeIn * fadeOut;
-  // trail: only between the drop's current position and where it started, thin and fading toward the start
-  float ty = (f.y - c.y) / max(y0 - c.y, 1e-3);
-  float inTrail = step(c.y, f.y) * step(f.y, y0) * step(0.001, slide);
-  float w = r * 0.25 * (1.0 - ty * 0.7);
-  float trail = smoothstep(w, w * 0.3, abs(f.x - c.x)) * (1.0 - ty) * (0.6 + 0.4 * sin(f.y * 45.0)) * inTrail * has * fadeOut * 0.5;
-  return vec3(d * m * 0.9, max(m, trail));
-}
+uniform sampler2D tLens; uniform vec3 uSkyTint;
 void main(){
   vec2 uv = vUv;
-  // rain on lens
-  vec3 dr = vec3(0.0);
-  if (uRainLens > 0.01) {
-    dr += drops(uv, uTime, 6.0);
-    dr += drops(uv + 0.37, uTime * 1.3, 11.0) * 0.7;
-    uv -= dr.xy * 0.05 * uRainLens;
+  // rain on lens, pass 2: each drop is a tiny lens. Bend the scene through its normal (strongly enough at the
+  // centre to flip the image, as real drops do), defocus what's seen through it, darken the rim where light
+  // totally internally reflects, and add a specular glint that also picks up bright lights near the drop.
+  vec4 lens = vec4(0.0); vec3 Nl = vec3(0.0, 0.0, 1.0); float dropM = 0.0;
+  if (uRainLens > 0.002) {
+    lens = texture2D(tLens, vUv);
+    dropM = smoothstep(0.0, 0.08, lens.z);
+    Nl = normalize(vec3(-lens.xy * 0.012, 1.0));
+    vec2 asp = vec2(uRes.y / uRes.x, 1.0);
+    uv -= Nl.xy * asp * (0.09 + 0.08 * lens.z) * dropM;          // pulls from above for a drop's lower half: the flipped image
+    uv = clamp(uv, vec2(0.001), vec2(0.999));
   }
   // chromatic aberration grows with suppression / damage
   vec2 cc = uv - 0.5;
@@ -106,6 +169,25 @@ void main(){
   col.r = texture2D(tInput, uv + cc * ca).r;
   col.g = texture2D(tInput, uv).g;
   col.b = texture2D(tInput, uv - cc * ca).b;
+  if (dropM > 0.0) {
+    // out-of-focus view through the water: 6-tap disc, radius grows with drop thickness
+    vec2 px = 1.0 / uRes; float br = 0.8 + 1.8 * lens.z;
+    vec3 bl = col;
+    for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472 + 0.5; bl += texture2D(tInput, uv + vec2(cos(a), sin(a)) * px * br).rgb; }
+    bl /= 7.0;
+    float rim = pow(1.0 - Nl.z, 1.5);
+    col = mix(col, bl * 1.08 * (1.0 - clamp(rim * rim * 1.6, 0.0, 0.45)), dropM);
+    // glint: sky light from above plus whatever bright light the drop catches
+    vec3 Ld = normalize(vec3(-0.35, 0.75, 0.55));
+    float spec = pow(max(dot(Nl, Ld), 0.0), 90.0) * dropM;
+    vec3 catchL = texture2D(tInput, vUv + Nl.xy * 0.15).rgb;
+    col += (uSkyTint * 1.6 + catchL * 0.9) * spec;
+    // caustic crescent: light focused through the drop gathers along its lower edge
+    float cres = smoothstep(0.15, 0.6, -Nl.y) * smoothstep(0.02, 0.25, lens.z) * (1.0 - smoothstep(0.35, 0.8, lens.z));
+    col += (uSkyTint * 0.6 + catchL * 0.25) * cres * 0.4;
+  }
+  // a faint wet film on the glass softens contrast where the lens is soaked
+  col = mix(col, col * 0.92 + dot(col, vec3(0.33)) * 0.08 + uSkyTint * 0.04, lens.w * 0.2 * uRainLens);
   // suppression blur (cheap 4-tap)
   if (uSuppress > 0.02) {
     vec2 o = cc * 0.012 * uSuppress;
@@ -131,8 +213,6 @@ void main(){
   col += vec3(0.02, 0.06, 0.03) * uHeal * periph;
   // pulse sensor wash
   col += vec3(1.0, 0.45, 0.1) * uPulse * 0.05 * periph;
-  // lens droplet highlights
-  col += dr.z * uRainLens * 0.06;
   // grain + dither
   float g = h12(vUv * uRes + fract(uTime * 37.0) * 100.0) - 0.5;
   col += g * (0.012 + lh * 0.03);
@@ -166,7 +246,13 @@ export class Post {
       tInput: { value: null }, uTime: U.uTime, uRes: { value: new THREE.Vector2(1, 1) }, uExposure: { value: 1.0 },
       uLowHealth: { value: 0 }, uDamage: { value: 0 }, uSuppress: { value: 0 }, uRainLens: { value: 0 }, uHeal: { value: 0 },
       uFade: { value: 0 }, uScope: { value: 0 }, uPulse: { value: 0 }, uFlashbang: { value: 0 },
+      tLens: { value: null }, uSkyTint: { value: new THREE.Color(0.35, 0.42, 0.55) },
     };
+    // lens rain field (half resolution, float so gradients keep their sign and range)
+    this.lensRT = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.lensU = { uRes: { value: new THREE.Vector2(1, 1) }, uWet: { value: 0 }, uRain: { value: 0 }, uPhase: { value: 0 }, uTime: U.uTime };
+    this.lensQ = new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: LENS_FIELD, uniforms: this.lensU, depthTest: false, depthWrite: false }));
+    this.finalU.tLens.value = this.lensRT.texture;
     this.finalQ = new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FINAL, uniforms: this.finalU, depthTest: false, depthWrite: false }));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.6, 0.85);
     this.bloomEnabled = opts.bloom !== false;
@@ -184,6 +270,8 @@ export class Post {
     this.grA.setSize(W >> 1, H >> 1);
     this.grB.setSize(W >> 1, H >> 1);
     this.bloom.setSize(W, H);
+    this.lensRT.setSize(Math.max(1, W >> 1), Math.max(1, H >> 1));
+    this.lensU.uRes.value.set(Math.max(1, W >> 1), Math.max(1, H >> 1));
     this.finalU.uRes.value.set(W, H);
     this.W = W; this.H = H;
   }
@@ -220,6 +308,7 @@ export class Post {
     r.setRenderTarget(this.hdrRT); this.compQ.render(r);
     if (this.bloomEnabled) this.bloom.render(r, null, this.hdrRT, 0.016, false);
     this.finalU.tInput.value = this.hdrRT.texture;
+    if (this.finalU.uRainLens.value > 0.002) { r.setRenderTarget(this.lensRT); this.lensQ.render(r); }
     r.setRenderTarget(null);
     this.finalQ.render(r);
     r.autoClear = true;
