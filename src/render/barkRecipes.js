@@ -79,9 +79,9 @@ const firSrc = ({ ax, ay, fwMin, fwMax, wall, split }) => /* glsl */`
     faceC *= (0.9 + 0.2 * cork) * (0.84 + 0.32 * gnoise(q * vec2(140.0, 90.0), vec2(140.0, 90.0))) * (0.9 + 0.2 * fib);
     faceC = mix(faceC, vec3(0.47, 0.30, 0.21), off * 0.45 * (0.5 + 0.5 * fine));
     float band = step(0.5, fract(wl * 2.5 + hash12(vec2(pid, 0.7))));
-    vec3 wallC = mix(vec3(0.40, 0.29, 0.23), vec3(0.36, 0.27, 0.22), band) * (0.94 + 0.12 * fib);
+    vec3 wallC = mix(vec3(0.42, 0.31, 0.25), vec3(0.39, 0.29, 0.24), band) * (0.94 + 0.12 * fib);
     vec3 c = mix(wallC * 0.88, wallC, smoothstep(0.0, 0.3, wl));
-    c = mix(c, faceC, smoothstep(0.4, 1.0, wl));
+    c = mix(c, faceC, smoothstep(0.15, 0.6, wl));
     c *= 1.0 - crack * 0.12;
     vec3 lw = worley(q + 0.77, 24.0, 1.0);
     float lich = smoothstep(0.62, 0.78, fbmA(q + 9.3, vec2(5.0, 6.0), 4)) * (1.0 - smoothstep(0.22, 0.4, lw.x))
@@ -100,9 +100,9 @@ const firSrc = ({ ax, ay, fwMin, fwMax, wall, split }) => /* glsl */`
 
 export const BARK_RECIPES = {
   // younger mature fir: plates ~11 cm across, furrows 1-3 cm
-  barkFir: { aspect: 2, phys: [1.0, 0.035], seed: 1, src: firSrc({ ax: '9.0', ay: '4.0', fwMin: '0.002', fwMax: '0.006', wall: '0.045', split: '0.6' }) },
+  barkFir: { aspect: 2, phys: [1.0, 0.035], seed: 1, src: firSrc({ ax: '7.0', ay: '4.0', fwMin: '0.0018', fwMax: '0.005', wall: '0.018', split: '0.6' }) },
   // old-growth fir: broader, longer plates, wider and deeper furrows
-  barkFirOld: { aspect: 2, phys: [1.0, 0.045], seed: 7, src: firSrc({ ax: '7.0', ay: '3.0', fwMin: '0.003', fwMax: '0.008', wall: '0.055', split: '0.45' }) },
+  barkFirOld: { aspect: 2, phys: [1.0, 0.045], seed: 7, src: firSrc({ ax: '6.0', ay: '3.0', fwMin: '0.0022', fwMax: '0.006', wall: '0.022', split: '0.45' }) },
 
   // Western red cedar: long fibrous strips ~4 cm wide that interweave in a shallow net (strips sit at different
   // depths), split lengthwise, and peel at their edges. Grey weathering over red-brown, red where freshly peeled.
