@@ -250,7 +250,7 @@ export class Post {
     this.finalU = {
       tInput: { value: null }, uTime: U.uTime, uRes: { value: new THREE.Vector2(1, 1) }, uExposure: { value: 1.0 },
       uLowHealth: { value: 0 }, uDamage: { value: 0 }, uSuppress: { value: 0 }, uRainLens: { value: 0 }, uHeal: { value: 0 },
-      uFade: { value: 0 }, uScope: { value: 0 }, uScopeMask: { value: new THREE.Vector4() }, uPulse: { value: 0 }, uFlashbang: { value: 0 },
+      uFade: { value: 0 }, uScope: { value: 0 }, uScopeMask: { value: new THREE.Vector4(0, 0, 0, 0) }, uPulse: { value: 0 }, uFlashbang: { value: 0 },
       tLens: { value: null }, uSkyTint: { value: new THREE.Color(0.35, 0.42, 0.55) },
     };
     // lens rain field (half resolution, float so gradients keep their sign and range)

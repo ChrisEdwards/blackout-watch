@@ -45,7 +45,7 @@ export class WeaponSystem {
     this.weapons[0].model.visible = true;
     this.state = 'idle'; this.stateT = 0; this.stateDur = 0;
     this.ads = 0; this.adsZoom = 1;
-    this.scopeMask = new THREE.Vector4(); this._oc = new THREE.Vector3(); this._oe = new THREE.Vector3();
+    this.scopeMask = new THREE.Vector4(0, 0, 0, 0); this._oc = new THREE.Vector3(); this._oe = new THREE.Vector3();
     this.lastShot = -10; this.cooldown = 0;
     this.triggerHeld = false;
     this.kick = 0; this.kickRot = 0; this.kickVel = 0; this.kickRotVel = 0;
