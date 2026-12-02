@@ -100,9 +100,9 @@ const firSrc = ({ ax, ay, fwMin, fwMax, wall, split }) => /* glsl */`
 
 export const BARK_RECIPES = {
   // younger mature fir: plates ~11 cm across, furrows 1-3 cm
-  barkFir: { aspect: 2, phys: [1.0, 0.035], seed: 1, src: firSrc({ ax: '8.0', ay: '4.0', fwMin: '0.0019', fwMax: '0.0055', wall: '0.031', split: '0.6' }) },
+  barkFir: { aspect: 2, phys: [1.0, 0.035], seed: 1, src: firSrc({ ax: '8.0', ay: '4.0', fwMin: '0.0025', fwMax: '0.007', wall: '0.036', split: '0.6' }) },
   // old-growth fir: broader, longer plates, wider and deeper furrows
-  barkFirOld: { aspect: 2, phys: [1.0, 0.045], seed: 7, src: firSrc({ ax: '6.0', ay: '3.0', fwMin: '0.0026', fwMax: '0.007', wall: '0.038', split: '0.45' }) },
+  barkFirOld: { aspect: 2, phys: [1.0, 0.045], seed: 7, src: firSrc({ ax: '6.0', ay: '3.0', fwMin: '0.0033', fwMax: '0.009', wall: '0.045', split: '0.45' }) },
 
   // Western red cedar: long fibrous strips ~4 cm wide that interweave in a shallow net (strips sit at different
   // depths), split lengthwise, and peel at their edges. Grey weathering over red-brown, red where freshly peeled.
