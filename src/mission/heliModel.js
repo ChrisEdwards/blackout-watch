@@ -230,7 +230,7 @@ function buildLivery() {
 // quilted sound-proofing blanket that lines the cabin
 function quiltTex() {
   const c = mk(256, 256), g = c.getContext('2d');
-  g.fillStyle = '#5c604f'; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = '#6b6f64'; g.fillRect(0, 0, 256, 256);
   for (let y = 0; y < 256; y += 32) for (let x = 0; x < 256; x += 32) {
     const gr = g.createRadialGradient(x + 16, y + 16, 2, x + 16, y + 16, 22);
     gr.addColorStop(0, 'rgba(255,255,240,0.12)'); gr.addColorStop(1, 'rgba(0,0,0,0.28)');
@@ -351,10 +351,10 @@ export function buildHeliModel(ctx) {
     tip: P(new THREE.MeshStandardMaterial({ color: 0x8a8a7c, roughness: 0.4, metalness: 0.7 }), 'heliTip'),
     rubber: P(new THREE.MeshStandardMaterial({ color: 0x0f0f0f, roughness: 0.92, metalness: 0 }), 'heliRubber'),
     glass: P(new THREE.MeshStandardMaterial({ color: 0x1a2a30, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.32, depthWrite: false, envMapIntensity: 2.2, side: THREE.DoubleSide }), 'heliGlass', 0.6),
-    lining: P(new THREE.MeshStandardMaterial({ map: quiltTex(), roughness: 0.92, metalness: 0, color: 0xb8bca8 }), 'heliLining', 0),
+    lining: P(new THREE.MeshStandardMaterial({ map: quiltTex(), roughness: 0.92, metalness: 0, color: 0xa9ada2 }), 'heliLining', 0),
     floor: P(new THREE.MeshStandardMaterial({ color: 0x2c2e2a, roughness: 0.8, metalness: 0.5 }), 'heliFloor', 0),
-    seat: P(new THREE.MeshStandardMaterial({ color: 0x7a2a20, roughness: 0.9, metalness: 0 }), 'heliSeat', 0),
-    strap: P(new THREE.MeshStandardMaterial({ color: 0x8a7a50, roughness: 0.85, metalness: 0 }), 'heliStrap', 0),
+    seat: P(new THREE.MeshStandardMaterial({ color: 0x4f5240, roughness: 0.92, metalness: 0 }), 'heliSeat', 0), // olive nylon troop-seat webbing
+    strap: P(new THREE.MeshStandardMaterial({ color: 0x6e6a58, roughness: 0.85, metalness: 0 }), 'heliStrap', 0),
     bag: P(new THREE.MeshStandardMaterial({ color: 0x4a4c34, roughness: 0.9, metalness: 0 }), 'heliBag', 0),
     panel: P(new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.7, metalness: 0.3 }), 'heliPanel', 0),
     suit: P(new THREE.MeshStandardMaterial({ color: 0x5f5c46, roughness: 0.92, metalness: 0 }), 'crewSuit', 0.5),
@@ -363,7 +363,8 @@ export function buildHeliModel(ctx) {
     visor: P(new THREE.MeshStandardMaterial({ color: 0x080a0c, roughness: 0.05, metalness: 0.6, envMapIntensity: 2 }), 'crewVisor', 0.5),
     skin2: P(new THREE.MeshStandardMaterial({ color: 0x8a6a55, roughness: 0.7, metalness: 0 }), 'crewSkin', 0.5),
     glove: P(new THREE.MeshStandardMaterial({ color: 0x3a3426, roughness: 0.9, metalness: 0 }), 'crewGlove', 0.5),
-    redLamp: new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.35, 0.2) }),
+    redLamp: new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.35, 0.2) }), // exterior anti-collision beacons only
+    cabinLamp: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 0.9, 0.75) }), // NVG-compatible blue-green
     whiteLamp: new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 3.8, 3.4) }),
     slime: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.1, 0.75, 0.22) }),
   };
@@ -578,12 +579,12 @@ export function buildHeliModel(ctx) {
   for (const [x, z] of [[-0.75, 0.6], [0.62, 0.9], [-0.2, 1.0]]) add(new THREE.BoxGeometry(0.42, 0.24, 0.3), M.bag, x, 0.98, z);
   for (const x of [0.2, 0.45]) add(new THREE.BoxGeometry(0.2, 0.18, 0.32), M.paint, x, 0.95, 0.75);
   add(new THREE.TorusGeometry(0.22, 0.07, 8, 18), new THREE.MeshStandardMaterial({ color: 0x2a2a24, roughness: 0.95 }), -0.6, 0.93, 1.1, Math.PI / 2, 0, 0);
-  add(new THREE.CylinderGeometry(0.07, 0.07, 0.42, 10), new THREE.MeshStandardMaterial({ color: 0x8a1a12, roughness: 0.5 }), 0.98, 1.1, 1.0); // extinguisher
+  add(new THREE.CylinderGeometry(0.07, 0.07, 0.42, 10), new THREE.MeshStandardMaterial({ color: 0x8a1a12, roughness: 0.5 }), 0.98, 1.1, 1.3); // extinguisher (the one red thing aboard)
   add(new THREE.BoxGeometry(0.3, 0.22, 0.12), M.panel, -0.95, 1.85, 0.6); // cabin comms / mission display
   add(new THREE.PlaneGeometry(0.24, 0.15), new THREE.MeshBasicMaterial({ map: mfdTex('map') }), -0.88, 1.86, 0.6, 0, Math.PI / 2, 0);
-  // cabin dome lamps (red for night ops)
-  const domes = [add(new THREE.BoxGeometry(0.16, 0.03, 0.08), M.redLamp, 0, 2.24, -0.4), add(new THREE.BoxGeometry(0.16, 0.03, 0.08), M.redLamp, 0, 2.24, 1.1)];
-  const cabinLight = new THREE.PointLight(0xff3a22, 0, 4.5, 1.6); cabinLight.position.set(0, 2.05, -0.2); g.add(cabinLight);
+  // cabin dome lamps: dim, NVG-compatible blue-green
+  const domes = [add(new THREE.BoxGeometry(0.16, 0.03, 0.08), M.cabinLamp, 0, 2.24, -0.4), add(new THREE.BoxGeometry(0.16, 0.03, 0.08), M.cabinLamp, 0, 2.24, 1.1)];
+  const cabinLight = new THREE.PointLight(0x9fd8c4, 0, 4.5, 1.6); cabinLight.position.set(0, 2.05, -0.2); g.add(cabinLight);
 
   // ---- cockpit: pilot seats, instrument panel with MFDs, glareshield, consoles, controls
   add(new THREE.BoxGeometry(1.8, 0.5, 0.25), M.panel, 0, 1.6, -4.6, -0.25, 0, 0);

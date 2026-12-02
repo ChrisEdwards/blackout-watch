@@ -353,7 +353,7 @@ export class Helicopter {
     this.spot.intensity = THREE.MathUtils.damp(this.spot.intensity, on ? 3200 : this.state === 'landed' || this.state === 'boarding' ? 900 : 0, 2, 0.016);
     this.search.material.uniforms.uIntensity.value = on ? 0.35 : 0.1;
     this.cabinLight.position.set(0, 2.05, -0.2).applyMatrix4(g.matrixWorld);
-    this.cabinLight.intensity = this.state === 'idle' ? 0 : 6;
+    this.cabinLight.intensity = this.state === 'idle' ? 0 : 2.2;
   }
 
   _downwash(dt) {
