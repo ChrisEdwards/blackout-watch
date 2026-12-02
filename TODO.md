@@ -1,6 +1,6 @@
 - [x] (M) Should not spawn with enemies directly around you. Enemies need to be cleared in the immediate area so you have time to get used to moving before being spotted and a grenade thrown at you. This happens immediately when entering the game sometimes and is frustrating.
 - [x] (M) There is too much talking when you die. and it should not be the same thing every time.
-- [ ] The gun sound on the sniper rifle could be better. It sounds really muted.
+- [x] (M) The gun sound on the sniper rifle could be better. It sounds really muted.
 - [x] (M) It would be nice if it gave details of each gun and maybe a schmatic image of it so you can choose appropriately. Maybe on hover? What is the best way the popular games do this? adopt 
 - [x] (M) The tree bark is one straight furrow all the way down. Even the holes in the tree bark line up perfectly. This is not realistic. Make the bark very realistic, and create variations of it so every tree doesn't look the same.
 - [x] (M) Tree branches "shake" a lot and that doesn't look realistic. Search how the best games handel this and do it so the branches look realistic in the wind.

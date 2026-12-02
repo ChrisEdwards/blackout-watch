@@ -54,8 +54,44 @@ function gunshot({ body = 2200, bodyDecay = 0.06, thump = 70, thumpDecay = 0.08,
 function click(f = 3000, q = 6, decay = 0.006, len = 0.05) { const x = noiseBuf(len); bp(x, f, q); env(x, 0.0002, decay); return norm(x); }
 function metal(freqs, decay = 0.15, len = 0.5) { const x = N(len); freqs.forEach((f, i) => add(x, sine(len, f, f, decay / (1 + i * 0.4), rnd() * 6), 0, 1 / (1 + i * 0.6))); const c = click(5000, 3, 0.002, 0.01); add(x, c, 0, 0.6); return norm(x, 0.8); }
 
+// Player gunfire is layered the way AAA shooters build it (Battlefield / CoD): the recorded take is the BODY,
+// re-EQ'd and saturated per weapon; a synthesized supersonic CRACK (an N-wave plus a split-second of bright
+// blast) gives it presence; a SUB punch (pitch-dropping sine) gives it chest; a stereo SLAPBACK off the nearby
+// trees and the valley TAIL place it; and an HDR-style DUCK dips the rest of the world for a moment, so the
+// shot is loud *relative* to everything else without clipping. Levels in dB.
+export const SHOT_PROFILES = {
+  sniper:     { vol: 1.0,  low: [95, 4], pres: [3200, 5], air: [5000, 9], drive: 2.0, crack: 1.0, sub: [62, 36, 0.2, 0.4], slap: 0.34, duck: 9, release: 0.55, tail: 1.15 },
+  rifle:      { vol: 0.92, low: [110, 2.5], pres: [2800, 3], air: [6000, 5], drive: 1.4, crack: 0.55, sub: [78, 48, 0.1, 0.25], slap: 0.2, duck: 3.5, release: 0.22, tail: 1 },
+  lmg:        { vol: 0.92, low: [100, 3], pres: [2600, 3], air: [6000, 4.5], drive: 1.5, crack: 0.55, sub: [72, 45, 0.11, 0.3], slap: 0.22, duck: 4, release: 0.25, tail: 1 },
+  shotgun:    { vol: 1.0,  low: [85, 4], pres: [2400, 3], air: [6000, 4], drive: 1.7, crack: 0.5, sub: [58, 34, 0.18, 0.45], slap: 0.3, duck: 6.5, release: 0.4, tail: 1 },
+  pistol:     { vol: 0.9,  low: [120, 2], pres: [3000, 3.5], air: [6500, 4], drive: 1.3, crack: 0.45, sub: [90, 55, 0.08, 0.2], slap: 0.2, duck: 3, release: 0.18, tail: 1 },
+  carbineSup: { vol: 0.6,  low: [120, 2.5], pres: [2000, 0], air: [6000, -3], drive: 1.0, crack: 0, sub: [85, 55, 0.06, 0.15], slap: 0.08, duck: 1, release: 0.12, tail: 0.25 },
+};
+function shotCrack(level) {
+  const x = N(0.1);
+  // supersonic N-wave: instant rise, linear fall through zero, instant return (~0.7 ms)
+  const n = Math.floor(0.0007 * SR);
+  for (let i = 0; i < n; i++) x[i] = 1 - 2 * i / n;
+  const blast = noiseBuf(0.08); hp(blast, 1800); env(blast, 0.0001, 0.006); add(x, blast, 0.0002, 0.9);
+  const body = noiseBuf(0.08); bp(body, 1200, 0.7); env(body, 0.0003, 0.014); add(x, body, 0, 0.6);
+  const hiss = noiseBuf(0.08); bp(hiss, 6000, 0.6); env(hiss, 0.0002, 0.03); add(x, hiss, 0.0005, 0.35);   // bright muzzle-blast air
+  return norm(x, 0.95 * Math.min(1, level + 0.2));
+}
+function shotSub([f0, f1, decay]) {
+  const len = decay * 4 + 0.05;
+  const x = N(len);
+  let ph = 0;
+  for (let i = 0; i < x.length; i++) {
+    const t = i / SR, f = f1 + (f0 - f1) * Math.exp(-t * 22);
+    ph += 2 * Math.PI * f / SR;
+    x[i] = Math.sin(ph) * Math.min(1, t / 0.0015) * Math.exp(-t / decay);
+  }
+  return norm(softclip(x, 1.6), 0.95);
+}
+
 function buildSounds() {
   const S = {};
+  for (const [k, p] of Object.entries(SHOT_PROFILES)) { if (p.crack) S['crack_' + k] = shotCrack(p.crack); S['sub_' + k] = shotSub(p.sub); }
   S.rifle = gunshot({ body: 2600, bodyDecay: 0.055, thump: 75, crack: 1.1 });
   S.carbineSup = gunshot({ body: 1300, bodyDecay: 0.035, thump: 90, thumpDecay: 0.04, crack: 0.25, mech: 0.6, len: 0.4, sup: true });
   S.sniper = gunshot({ body: 2000, bodyDecay: 0.1, thump: 55, thumpDecay: 0.14, crack: 1.4, len: 1.0 });
@@ -227,16 +263,25 @@ export class Audio {
     // world sound (sfx, ambience, reverb) runs through `duck`, which dips under radio traffic
     this.duck = c.createGain(); this.duck.connect(this.master);
     this.sfx = c.createGain();
-    this.amb = c.createGain(); this.amb.connect(this.duck);
+    // HDR duck: loud player shots briefly dip the whole world (ambience, other sfx, reverb) beneath them
+    this.hdr = c.createGain(); this.hdr.connect(this.duck);
+    this.amb = c.createGain(); this.amb.connect(this.hdr);
     this.ui = c.createGain(); this.ui.connect(this.master);
     this.radioBus = c.createGain(); this.radioBus.connect(this.master);
     this.musicBus = c.createGain(); this.musicBus.gain.value = 0.55; this.musicBus.connect(this.master);
     this.reverb = c.createConvolver(); this.reverb.buffer = makeIR(c);
     this.revGain = c.createGain(); this.revGain.gain.value = 0.55;
-    this.reverb.connect(this.revGain).connect(this.duck);
+    this.reverb.connect(this.revGain).connect(this.hdr);
     // muffled "dulled hearing" low-pass on everything except UI (explosions / low health)
     this.muffle = c.createBiquadFilter(); this.muffle.type = 'lowpass'; this.muffle.frequency.value = 20000;
-    this.sfx.connect(this.muffle).connect(this.duck);
+    this.sfx.connect(this.muffle).connect(this.hdr);
+    // the player's own gun: its own bus (not ducked by itself), still dulled by hearing loss, then a gentle
+    // look-ahead-free limiter so stacked layers never clip
+    this.gunMuffle = c.createBiquadFilter(); this.gunMuffle.type = 'lowpass'; this.gunMuffle.frequency.value = 20000;
+    this.gunLim = c.createDynamicsCompressor();
+    this.gunLim.threshold.value = -3; this.gunLim.knee.value = 2; this.gunLim.ratio.value = 12; this.gunLim.attack.value = 0.001; this.gunLim.release.value = 0.08;
+    this.gunBus = c.createGain(); this.gunBus.connect(this.gunMuffle).connect(this.gunLim).connect(this.duck);
+    this.shapers = {};
     const raw = buildSounds();
     this.buffers = {}; this.gains = {}; this.voices = {}; this.music = {}; this._last = {};
     const toBuf = (arr) => { const b = c.createBuffer(1, arr.length, SR); b.copyToChannel(arr, 0); return b; };
@@ -273,7 +318,80 @@ export class Audio {
     };
     await Promise.all(Array.from({ length: 10 }, worker));
     for (const j of jobs) if (!j[0]) j[1]();
+    this._levelTakes();
     this.recorded = { sfx: Object.keys(sfx).length, voice: Object.keys(this.voices).length, music: Object.keys(this.music).length };
+  }
+
+  // Loudness-match the takes of each gunfire family: variations should differ in character, never in level
+  // (a 6 dB quieter take is what made some sniper shots sound muffled). Gain per take = family max / take,
+  // measured as the loudest 40 ms RMS window, capped at +9 dB.
+  _levelTakes() {
+    this.takeGain = new Map();
+    for (const name of Object.keys(SHOT_PROFILES).concat(['enemyRifle', 'enemyRifleFar', 'tailSniper', 'tailRifle', 'tailShotgun', 'tailPistol'])) {
+      const b = this.buffers[name];
+      if (!Array.isArray(b) || b.length < 2) continue;
+      const lv = b.map(buf => {
+        const d = buf.getChannelData(0), w = Math.floor(0.04 * buf.sampleRate), n = Math.min(d.length, Math.floor(0.6 * buf.sampleRate));
+        let best = 0, acc = 0;
+        for (let i = 0; i < n; i++) { acc += d[i] * d[i]; if (i >= w) acc -= d[i - w] * d[i - w]; if (i >= w) best = Math.max(best, acc / w); }
+        return Math.sqrt(best) || 1e-6;
+      });
+      const top = Math.max(...lv);
+      b.forEach((buf, i) => this.takeGain.set(buf, Math.min(2.8, top / lv[i])));
+    }
+  }
+
+  // The player's own shot, layered (see SHOT_PROFILES).
+  playerShot(name) {
+    const P = SHOT_PROFILES[name];
+    if (!this.ready || !P || !this.buffers[name]) return this.play(name, { volume: 0.95 });
+    const c = this.ctx, now = c.currentTime;
+    const buf = this._buf(name);
+    const src = c.createBufferSource(); src.buffer = buf;
+    src.playbackRate.value = 1 + 0.03 * (Math.random() * 2 - 1);
+    const bq = (type, f, gain, q = 0.8) => { const n = c.createBiquadFilter(); n.type = type; n.frequency.value = f; n.gain.value = gain; n.Q.value = q; return n; };
+    const low = bq('lowshelf', P.low[0], P.low[1]), pres = bq('peaking', P.pres[0], P.pres[1], 0.9), air = bq('highshelf', P.air[0], P.air[1]);
+    const sat = c.createWaveShaper(); sat.curve = this._shaper(P.drive); sat.oversample = '4x';
+    const g = c.createGain(); g.gain.value = P.vol * (this.gains[name] ?? 1) * (this.takeGain?.get(buf) ?? 1) / Math.tanh(P.drive * 0.7);
+    src.connect(low).connect(pres).connect(air).connect(sat).connect(g).connect(this.gunBus);
+    src.start(now);
+    // transient crack + sub punch, sample-aligned with the body
+    const layer = (bufName, vol, rate = 1) => {
+      const b = this.buffers[bufName]; if (!b) return null;
+      const s2 = c.createBufferSource(); s2.buffer = b; s2.playbackRate.value = rate * (1 + 0.04 * (Math.random() * 2 - 1));
+      const g2 = c.createGain(); g2.gain.value = vol; s2.connect(g2).connect(this.gunBus); s2.start(now); return g2;
+    };
+    if (P.crack) layer('crack_' + name, P.crack * 0.8);
+    layer('sub_' + name, P.sub[3] * 0.8);
+    // stereo slapback: the treeline throws the blast back a few tens of ms later, darker, split left / right
+    if (P.slap > 0) {
+      const lpF = bq('lowpass', 2400, 0, 0.7);
+      g.connect(lpF);
+      [[0.024 + Math.random() * 0.01, -0.8], [0.037 + Math.random() * 0.015, 0.8]].forEach(([t, panv]) => {
+        const d = c.createDelay(0.2); d.delayTime.value = t;
+        const pn = c.createStereoPanner(); pn.pan.value = panv;
+        const sg = c.createGain(); sg.gain.value = P.slap;
+        lpF.connect(d).connect(pn).connect(sg).connect(this.gunBus);
+      });
+      // a little of it feeds the valley reverb too
+      const rv = c.createGain(); rv.gain.value = 0.3 * P.tail; g.connect(rv).connect(this.reverb);
+    }
+    // HDR duck of the world
+    if (P.duck > 0.5) {
+      const h = this.hdr.gain, to = Math.pow(10, -P.duck / 20);
+      h.cancelScheduledValues(now); h.setValueAtTime(Math.min(h.value, 1), now);
+      h.linearRampToValueAtTime(to, now + 0.01);
+      h.setTargetAtTime(1, now + 0.06, P.release / 3);
+    }
+    return src;
+  }
+
+  _shaper(drive) {
+    const key = drive.toFixed(2);
+    if (this.shapers[key]) return this.shapers[key];
+    const n = 2048, curve = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = Math.tanh(x * drive * 0.7); }
+    return (this.shapers[key] = curve);
   }
 
   resume() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume(); }
@@ -297,7 +415,7 @@ export class Audio {
     const src = c.createBufferSource();
     src.buffer = this._buf(name);
     src.playbackRate.value = (opts.rate ?? 1) * (1 + (opts.vary ?? 0.04) * (Math.random() * 2 - 1));
-    const g = c.createGain(); g.gain.value = (opts.volume ?? 1) * (this.gains[name] ?? 1);
+    const g = c.createGain(); g.gain.value = (opts.volume ?? 1) * (this.gains[name] ?? 1) * (this.takeGain?.get(src.buffer) ?? 1);
     src.connect(g).connect(opts.bus === 'ui' ? this.ui : this.sfx);
     if (opts.reverb) { const s = c.createGain(); s.gain.value = opts.reverb; g.connect(s).connect(this.reverb); }
     src.start(c.currentTime + (opts.delay ?? 0));
@@ -324,7 +442,7 @@ export class Audio {
     pan.panningModel = opts.hrtf ? 'HRTF' : 'equalpower';
     pan.distanceModel = 'inverse'; pan.refDistance = opts.ref ?? 4; pan.rolloffFactor = opts.rolloff ?? 1.1; pan.maxDistance = 10000;
     pan.positionX.value = pos.x; pan.positionY.value = pos.y; pan.positionZ.value = pos.z;
-    const vol = (opts.volume ?? 1) * (this.gains[name] ?? 1);
+    const vol = (opts.volume ?? 1) * (this.gains[name] ?? 1) * (this.takeGain?.get(src.buffer) ?? 1);
     const g = c.createGain(); g.gain.value = vol;
     let head = src;
     if (opts.chain) head = opts.chain(src); // e.g. a hostile's handheld radio
@@ -381,8 +499,8 @@ export class Audio {
     if (this._tail) { const { src, g } = this._tail; g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(0, now, 0.06); try { src.stop(now + 0.4); } catch (e) { /* stopped */ } }
     const src = c.createBufferSource(); src.buffer = this._buf(name);
     src.playbackRate.value = 0.94 + Math.random() * 0.12;
-    const g = c.createGain(); g.gain.value = volume * (this.gains[name] ?? 1);
-    src.connect(g).connect(this.sfx);
+    const g = c.createGain(); g.gain.value = volume * (this.gains[name] ?? 1) * (this.takeGain?.get(src.buffer) ?? 1);
+    src.connect(g).connect(this.gunBus || this.sfx);
     src.start(now + 0.05);
     this._tail = { src, g };
   }
@@ -464,6 +582,7 @@ export class Audio {
     }
     const muf = extra.muffle ?? 0;
     this.muffle.frequency.setTargetAtTime(20000 * Math.pow(1 - muf, 3) + 250, t, 0.08);
+    this.gunMuffle.frequency.setTargetAtTime(20000 * Math.pow(1 - muf, 3) + 400, t, 0.08);
   }
 
   thunder(delay, intensity) {

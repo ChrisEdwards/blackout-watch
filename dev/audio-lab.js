@@ -2,7 +2,7 @@
 // barks in 3D at the chosen distance (air absorption, valley reverb, far variants), radio lines through
 // the earpiece chain with squelch and subtitles. Dev only (npm run dev -> /dev/audio-lab.html).
 import * as THREE from 'three';
-import { audio } from '../src/audio/audio.js';
+import { audio, SHOT_PROFILES } from '../src/audio/audio.js';
 import { Radio } from '../src/audio/radio.js';
 import { Barks } from '../src/ai/barks.js';
 import { LINES, BARKS, MERCS, SPEAKERS, barkId, stripTags } from '../src/audio/dialogue.js';
@@ -34,6 +34,16 @@ async function main() {
   const R = audio.recorded;
   $('#status').textContent = `${R.sfx} sounds · ${R.voice} voice takes · ${R.music} tracks`;
   const list = $('#list');
+  // ---- the player's own guns, through the layered shot chain (body + crack + sub + slapback + HDR duck + tail)
+  list.append(el('h2', null, "PLAYER GUNS — layered first-person shot vs the raw take"));
+  const TAILS = { rifle: 'tailRifle', lmg: 'tailRifle', carbineSup: 'tailRifle', sniper: 'tailSniper', shotgun: 'tailShotgun', pistol: 'tailPistol' };
+  for (const name of Object.keys(SHOT_PROFILES)) {
+    const P = SHOT_PROFILES[name];
+    list.append(row(name, `duck ${P.duck} dB · crack ${P.crack} · sub ${P.sub[0]}→${P.sub[1]} Hz`, [
+      btn('layered', () => { audio.playerShot(name); audio.gunTail(TAILS[name], name === 'carbineSup' ? 0.25 : P.tail); }),
+      btn('raw', () => audio.play(name, { volume: 0.95, reverb: 0.3 })),
+    ]));
+  }
   // ---- sound effects
   list.append(el('h2', null, 'SOUND EFFECTS — one-shots play in 3D at the slider distance'));
   const loops = {};

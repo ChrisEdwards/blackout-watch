@@ -243,8 +243,8 @@ export class WeaponSystem {
     // audio
     // dry recorded shot + the valley's echo tail (synth fallback keeps the convolver doing the tail)
     const tail = TAILS[def.sound], tails = ctx.audio.has(tail);
-    ctx.audio.play(def.sound, { volume: def.suppressed ? 0.55 : 0.95, reverb: (def.suppressed ? 0.25 : 0.85) * (tails ? 0.35 : 1), vary: 0.03 });
-    if (tails) ctx.audio.gunTail(tail, def.suppressed ? 0.25 : 1);
+    ctx.audio.playerShot(def.sound);
+    if (tails) ctx.audio.gunTail(tail, def.suppressed ? 0.25 : def.kind === 'sniper' ? 1.15 : 1);
     // AI hears it
     ctx.events.emit('noise', { pos: P.pos.clone(), radius: (def.suppressed ? 28 : 170) * ctx.weather.hearing, kind: 'shot', player: true });
     ctx.events.emit('playerFired', { def });
