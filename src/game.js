@@ -495,7 +495,7 @@ export class Game {
       LU.uWet.value = THREE.MathUtils.clamp(LU.uWet.value + (Math.min(1, hit) - LU.uWet.value) * (1 - Math.exp(-wetK * dt)), 0, 1);
       if (LU.uWet.value < 0.003 && hit === 0) LU.uWet.value = 0;
       LU.uPhase.value += dt * (0.5 + 1.8 * LU.uRain.value + (P.sprinting ? 0.6 : 0));
-      F.uRainLens.value = Math.min(1, LU.uWet.value * 2);
+      F.uRainLens.value = Math.min(1, LU.uWet.value * 1.5);
       F.uSkyTint.value.copy(this.hemi.color).multiplyScalar(0.35 * this.hemi.intensity / 2);
       F.uHeal.value = P.healing > 0 ? 1 : 0;
       ctx.hearingLoss = Math.max(0, (ctx.hearingLoss || 0) - dt * 0.25);

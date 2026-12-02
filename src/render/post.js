@@ -35,10 +35,9 @@ void main(){
 
 // Lens rain, pass 1: a procedural height field of water on the lens, rendered at half resolution into a float
 // target (rg = height gradient, b = height, a = wet film). Stateless and screen-attached, after the
-// "build-lens-raindrops" two-pass approach and BigWings' "Heartfelt": runner drops slide in stick-slip jerks,
-// wiggle, and leave a thin trail beaded with the droplets they shed; their trails wipe the static drops out of the
-// way; static drops land as splats, sit, and evaporate one by one as the lens dries; a fine mist fills in when
-// it's pouring. uWet is the accumulated water (fast to build, slow to dry); uPhase advances faster in heavier
+// "build-lens-raindrops" two-pass approach and BigWings' "Heartfelt", kept deliberately sparse: a few runner
+// drops slide in stick-slip jerks and leave a faint wet trail that wipes static drops out of the way; static drops
+// land, sit, and evaporate one by one as the lens dries. uWet is the accumulated water (fast to build, slow to dry); uPhase advances faster in heavier
 // rain, so runners speed up when it's pouring.
 const LENS_FIELD = /* glsl */`
 uniform vec2 uRes; uniform float uWet; uniform float uRain; uniform float uPhase; uniform float uTime;
@@ -46,7 +45,8 @@ varying vec2 vUv;
 vec3 H3(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
 float dome(vec2 d, float r){ return pow(max(0.0, 1.0 - dot(d, d) / (r * r)), 1.4); }
 
-// sliding drops. Cells are 3x taller than wide; d is measured in cell widths so drops stay round.
+// sliding drops. Cells are 3x taller than wide; d is measured in cell widths so drops stay round. The head and
+// its trail are kept fully inside the cell (a drop crossing a cell edge would be clipped into a straight line).
 float runners(vec2 p, float dens, float speed, out float wipe){
   vec2 g = p * vec2(dens, dens / 3.0);
   float col = floor(g.x);
@@ -56,30 +56,27 @@ float runners(vec2 p, float dens, float speed, out float wipe){
   float cyc = uPhase * speed * (0.55 + 0.9 * n.x) + n.y * 9.0;
   float k = floor(cyc), life = fract(cyc);
   vec3 m = H3(id * 1.31 + k * 7.77);
-  float on = smoothstep(1.0 - uWet * 0.55, 1.0 - uWet * 0.55 + 0.05, m.x);
+  float on = smoothstep(1.0 - uWet * 0.3, 1.0 - uWet * 0.3 + 0.05, m.x);
+  float r = 0.12 + 0.08 * m.y;
   // stick-slip: monotonic progress with lurches
   float prog = clamp(life + 0.04 * sin(life * 18.85 + m.y * 6.28), 0.0, 1.0);
-  float y0 = 0.8 + 0.15 * m.z;
-  float hy = mix(y0, -0.05, prog * prog * (3.0 - 2.0 * prog));
-  float hx = 0.5 + (m.y - 0.5) * 0.45 + 0.07 * sin(hy * 11.0 + m.z * 6.28);
-  float r = 0.16 + 0.12 * m.y;
+  float lo = r * 1.2 / 3.0, y0 = 0.62 + 0.2 * m.z;
+  float hy = mix(y0, lo, prog * prog * (3.0 - 2.0 * prog));
+  float cx = 0.5 + (m.y - 0.5) * 0.3;
+  float hx = cx + 0.04 * sin(hy * 11.0 + m.z * 6.28);
   vec2 d = (f - vec2(hx, hy)) * vec2(1.0, 3.0);
   d.y *= d.y < 0.0 ? 0.85 : 1.15;                                   // heavier at the bottom, pointed at the top
   float head = dome(d, r);
-  // trail above the head, back to where it let go
+  // a thin wet trail back up to where it let go, fading out behind it
   float along = (f.y - hy) * 3.0, len = max(1e-3, (y0 - hy) * 3.0);
   float t01 = clamp(along / len, 0.0, 1.0);
-  float tx = (f.x - (0.5 + (m.y - 0.5) * 0.45 + 0.07 * sin(f.y * 11.0 + m.z * 6.28)));
-  float w = r * mix(0.32, 0.12, t01);
-  float trail = smoothstep(w, w * 0.25, abs(tx)) * step(0.0, along) * step(along, len) * (1.0 - t01 * 0.6);
-  // shed droplets along the trail
-  float bs = r * 1.1, bi = floor(along / bs);
-  vec3 bn = H3(vec2(bi, id.x * 3.7 + id.y + k * 1.9));
-  vec2 bc = vec2((bn.x - 0.5) * r * 0.6, (bi + 0.5) * bs);
-  float bead = dome(vec2(tx, along) - bc, r * (0.2 + 0.25 * bn.y)) * step(0.45, bn.z) * step(0.0, along) * step(along, len);
-  float fade = 1.0 - smoothstep(0.85, 1.0, life);
+  float tx = f.x - (cx + 0.04 * sin(f.y * 11.0 + m.z * 6.28));
+  float w = r * mix(0.25, 0.08, t01);
+  float trail = smoothstep(w, w * 0.25, abs(tx)) * step(0.0, along) * step(along, len) * (1.0 - t01);
+  float fade = 1.0 - smoothstep(0.8, 1.0, life);
+  fade *= smoothstep(0.0, 0.05, life);
   wipe = max(wipe, max(trail, step(0.01, head)) * on * fade);
-  return max(head, max(trail * 0.12, bead * 0.8)) * on * fade;
+  return max(head, trail * 0.08) * on * fade;
 }
 
 // drops that sit where they land, then evaporate
@@ -90,7 +87,7 @@ float statics(vec2 p, float dens, float sz){
   float cyc = uTime * (0.03 + 0.05 * n.z) + n.x * 5.0;
   float k = floor(cyc), life = fract(cyc);
   vec3 m = H3(id * 0.71 + k * 3.33);
-  float on = smoothstep(1.0 - uWet * 0.5, 1.0 - uWet * 0.5 + 0.06, m.x);
+  float on = smoothstep(1.0 - uWet * 0.22, 1.0 - uWet * 0.22 + 0.06, m.x);
   float land = smoothstep(0.0, 0.015, life) * (1.0 - smoothstep(0.9, 1.0, life));
   // new drops only land while it's raining on the lens; old ones stay until the cycle (evaporation) ends
   land *= step(0.08, uRain) + step(life, 0.6) * (1.0 - step(0.08, uRain));
@@ -102,11 +99,9 @@ float statics(vec2 p, float dens, float sz){
 
 float field(vec2 p, out float wipe){
   wipe = 0.0;
-  float run = runners(p, 4.5, 0.2, wipe);
-  run = max(run, runners(p + vec2(0.31, 0.17), 8.0, 0.28, wipe) * 0.9);
-  float st = statics(p, 8.0, 0.3);
-  st = max(st, statics(p + 0.43, 17.0, 0.26) * 0.9);
-  st = max(st, statics(p + 0.71, 36.0, 0.2) * 0.7 * smoothstep(0.6, 1.0, uWet));      // fine spray when it's pouring
+  float run = runners(p, 6.0, 0.18, wipe);
+  float st = statics(p, 9.0, 0.24);
+  st = max(st, statics(p + 0.43, 19.0, 0.2) * 0.8);
   return max(run, st * (1.0 - wipe));
 }
 
@@ -159,7 +154,7 @@ void main(){
     dropM = smoothstep(0.0, 0.08, lens.z);
     Nl = normalize(vec3(-lens.xy * 0.012, 1.0));
     vec2 asp = vec2(uRes.y / uRes.x, 1.0);
-    uv -= Nl.xy * asp * (0.09 + 0.08 * lens.z) * dropM;          // pulls from above for a drop's lower half: the flipped image
+    uv -= Nl.xy * asp * (0.05 + 0.04 * lens.z) * dropM * uRainLens;          // pulls from above for a drop's lower half: the flipped image
     uv = clamp(uv, vec2(0.001), vec2(0.999));
   }
   // chromatic aberration grows with suppression / damage
@@ -176,15 +171,15 @@ void main(){
     for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472 + 0.5; bl += texture2D(tInput, uv + vec2(cos(a), sin(a)) * px * br).rgb; }
     bl /= 7.0;
     float rim = pow(1.0 - Nl.z, 1.5);
-    col = mix(col, bl * 1.08 * (1.0 - clamp(rim * rim * 1.6, 0.0, 0.45)), dropM);
+    col = mix(col, bl * 1.04 * (1.0 - clamp(rim * rim * 1.2, 0.0, 0.3)), dropM * uRainLens);
     // glint: sky light from above plus whatever bright light the drop catches
     vec3 Ld = normalize(vec3(-0.35, 0.75, 0.55));
     float spec = pow(max(dot(Nl, Ld), 0.0), 90.0) * dropM;
     vec3 catchL = texture2D(tInput, vUv + Nl.xy * 0.15).rgb;
-    col += (uSkyTint * 1.6 + catchL * 0.9) * spec;
+    col += (uSkyTint * 1.2 + catchL * 0.6) * spec * uRainLens;
     // caustic crescent: light focused through the drop gathers along its lower edge
     float cres = smoothstep(0.15, 0.6, -Nl.y) * smoothstep(0.02, 0.25, lens.z) * (1.0 - smoothstep(0.35, 0.8, lens.z));
-    col += (uSkyTint * 0.6 + catchL * 0.25) * cres * 0.4;
+    col += (uSkyTint * 0.6 + catchL * 0.25) * cres * 0.25 * uRainLens;
   }
   // a faint wet film on the glass softens contrast where the lens is soaked
   col = mix(col, col * 0.92 + dot(col, vec3(0.33)) * 0.08 + uSkyTint * 0.04, lens.w * 0.2 * uRainLens);
