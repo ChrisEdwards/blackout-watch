@@ -31,7 +31,7 @@ const firSrc = ({ cols, segMin, bevel }) => /* glsl */`
     float d = min(min(u, 1.0 - u) / N, min(v, 1.0 - v) * 2.0 / M);             // metres to the piece edge
     float bev = smoothstep(0.0, ${bevel}, d);
     float h = 0.62 + (rnd - 0.5) * 0.12 + (0.5 - v) * 0.08 * (hash12(vec2(sm, cm * 3.1)) * 2.0 - 0.6);
-    return vec3(mix(0.38, h, bev), rnd, 1.0 - bev);                            // seam floor 0.38: distance merge
+    return vec3(mix(0.25, h, bev), rnd, 1.0 - bev);                            // seam floor 0.38: distance merge
   }
   Surf surf(vec2 uv){
     Surf s;
@@ -46,11 +46,16 @@ const firSrc = ({ cols, segMin, bevel }) => /* glsl */`
     float g2 = gnoise(q * vec2(300.0, 40.0), vec2(300.0, 40.0));
     float flake = smoothstep(0.55, 0.75, fbm(q + 3.3, 16.0, 4));               // thin flakes lifting off the faces
     float fine = fbm(q, 32.0, 4);
-    float h = clamp(hb + (g1 - 0.5) * 0.1 + (g2 - 0.5) * 0.05 + flake * 0.05 + (fine - 0.5) * 0.06, 0.0, 1.0);
+    // rough, corky plate surface: lumps, ridged noise, flakes, fibres (strongest on the plate faces)
+    vec3 ck = worley(q + 0.13, 30.0, 1.0);
+    float cork = smoothstep(0.9, 0.15, ck.x) * (0.4 + 0.6 * ck.z);
+    float face = smoothstep(0.4, 0.6, hb);
+    float h = clamp(hb + ((ridge(q, 16.0, 5) - 0.5) * 0.2 + (cork - 0.5) * 0.14 + flake * 0.08) * face
+                 + (g1 - 0.5) * 0.14 + (g2 - 0.5) * 0.08 + (fine - 0.5) * 0.1, 0.0, 1.0);
 
     // gradient map over height (original cork-brown palette), per-piece variation, curvature-style edge highlight
     vec3 lo = vec3(0.27, 0.19, 0.14), mid = vec3(0.33, 0.24, 0.18), hi = vec3(0.38, 0.31, 0.26);
-    vec3 c = h < 0.6 ? mix(lo, mid, smoothstep(0.35, 0.6, h)) : mix(mid, hi, smoothstep(0.6, 0.85, h));
+    vec3 c = h < 0.6 ? mix(lo, mid, smoothstep(0.25, 0.6, h)) : mix(mid, hi, smoothstep(0.6, 0.85, h));
     c *= 0.95 + 0.1 * P.y;
     c = mix(c, vec3(0.34, 0.19, 0.11), step(0.72, P.y) * 0.35);               // some plates cinnamon
     c = mix(c, c * 1.04, P.z * smoothstep(0.5, 0.7, hb));                      // slightly lighter worn edges
@@ -125,9 +130,9 @@ export const BARK_RECIPES = {
   // deadwood: fibrous grain for snags, fallen logs and stumps
   barkDead: { aspect: 2, phys: [1.0, 0.03], seed: 11, src: deadSrc({ ax: '8.0' }) },
   // mature fir: plates ~12 cm wide, 30-50 cm long
-  barkFir: { aspect: 2, phys: [1.0, 0.03], seed: 1, src: firSrc({ cols: '8.0', segMin: '2.0', bevel: '0.012' }) },
+  barkFir: { aspect: 2, phys: [1.0, 0.045], seed: 1, src: firSrc({ cols: '8.0', segMin: '2.0', bevel: '0.012' }) },
   // old-growth: broader, longer plates
-  barkFirOld: { aspect: 2, phys: [1.0, 0.035], seed: 7, src: firSrc({ cols: '6.0', segMin: '2.0', bevel: '0.016' }) },
+  barkFirOld: { aspect: 2, phys: [1.0, 0.055], seed: 7, src: firSrc({ cols: '6.0', segMin: '2.0', bevel: '0.016' }) },
 
   // Western red cedar: long fibrous strips ~4 cm wide that interweave in a shallow net (strips sit at different
   // depths), split lengthwise, and peel at their edges. Grey weathering over red-brown, red where freshly peeled.

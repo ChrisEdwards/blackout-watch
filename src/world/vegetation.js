@@ -328,7 +328,7 @@ const BARK_FRAG = fs => fs
   .replace('#include <normal_fragment_maps>', `
     vec3 bGeoN = normal;
     {
-      vec3 mapN = textureGrad(normalMap, bUv, bdx * 1.5, bdy * 1.5).xyz * 2.0 - 1.0;
+      vec3 mapN = textureGrad(normalMap, bUv, bdx, bdy).xyz * 2.0 - 1.0;
       mapN.xy *= normalScale * (1.0 - bMoss * 0.65);
       if (bMicroK > 0.0) {
         vec3 dN = textureGrad(uMicroNormal, bmUv, bdx * 4.0, bdy * 8.0).xyz * 2.0 - 1.0;
@@ -355,7 +355,7 @@ const BARK_FRAG = fs => fs
       }
     }`).replace('#if defined( RE_IndirectDiffuse )', `
     // indirect (sky / ambient / env) light sees a softened normal: shaded trunks blend instead of going blotchy
-    geometryNormal = normalize(mix(bGeoN, geometryNormal, 0.25));
+    geometryNormal = normalize(mix(bGeoN, geometryNormal, 0.6));
     #if defined( RE_IndirectDiffuse )`))
   .replace('#include <aomap_fragment>', `{
       float ambientOcclusion = mix(mix(1.0, textureGrad(aoMap, bUv, bdx, bdy).r, 0.5), 1.0, bMoss * 0.6);
@@ -466,7 +466,7 @@ export class Forest {
     const barkMat = (recipe, tone, mossBias, depth, char, hero = false) => {
       const set = tex.get(recipe, bsz);
       const m = new THREE.MeshStandardMaterial({
-        map: set.map, normalMap: set.normalMap, roughnessMap: set.orm, aoMap: set.orm, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(0.65, 0.65),
+        map: set.map, normalMap: set.normalMap, roughnessMap: set.orm, aoMap: set.orm, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(0.95, 0.95),
       });
       return patchMaterial(m, {
         wind: 'tree', wet: 1, key: 'bark|' + recipe + (hero ? '|hero' : ''), vertHook: barkVert(hero), fragHook: BARK_FRAG,
@@ -478,8 +478,8 @@ export class Forest {
       });
     };
     const barkDefs = {
-      firA: ['barkFir', [1, 1, 1], 0.0, 0.03, 1],
-      firB: ['barkFirOld', [0.96, 0.95, 0.96], -0.1, 0.035, 1],
+      firA: ['barkFir', [1, 1, 1], 0.0, 0.045, 1],
+      firB: ['barkFirOld', [0.96, 0.95, 0.96], -0.1, 0.055, 1],
       cedar: ['barkCedar', [1, 1, 1], 0.15, 0.025, 0.3],
       snag: ['barkDead', [1, 1, 1], -0.3, 0.03, 0.6],
     };
