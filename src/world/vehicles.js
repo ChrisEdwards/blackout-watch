@@ -296,6 +296,9 @@ uniform vec4 uArch2;
 uniform vec2 uArchR;    // arch radius, axle height
 uniform vec4 uSeams[6]; // vertical panel gaps: x station, y0, y1, min |z|
 uniform float uSeamOn;
+uniform vec4 uDetail;   // x rivets, y orange peel, z dents, w seam depth (m)
+uniform vec4 uRows;     // horizontal rivet rows (heights), -99 = unused
+uniform vec2 uRowsX;    // rivet rows run between these stations
 varying vec3 vOP; varying vec3 vON;
 float vhash(float n){ return fract(sin(n) * 43758.5453123); }
 float vn3(vec3 p){
@@ -305,6 +308,36 @@ float vn3(vec3 p){
              mix(mix(vhash(n + 113.0), vhash(n + 114.0), f.x), mix(vhash(n + 170.0), vhash(n + 171.0), f.x), f.y), f.z);
 }
 float vfbm(vec3 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * vn3(p); p = p * 2.03 + 1.7; a *= 0.5; } return s / 0.9375; }
+// Detail height in vehicle space (metres): recessed panel gaps, dome-head rivets, orange peel, dents.
+float vRivet(float d){ return sqrt(max(0.0, 1.0 - d * d / (0.0045 * 0.0045))) * 0.0022; }
+float vDetailH(vec3 p, vec3 n){
+  float h = 0.0, side = smoothstep(0.4, 0.75, abs(n.z));
+  if (uSeamOn > 0.5) for (int i = 0; i < 6; i++) {
+    vec4 s = uSeams[i]; if (s.w <= 0.0) continue;
+    float inY = step(s.y, p.y) * step(p.y, s.z) * step(s.w, abs(p.z));
+    float d = abs(p.x - s.x);
+    h -= uDetail.w * (1.0 - smoothstep(0.0, 0.006, d)) * inY;
+    if (uDetail.x > 0.0) { // rivets either side of the seam
+      float ry = (fract(p.y / 0.045) - 0.5) * 0.045;
+      h += vRivet(length(vec2(abs(d - 0.02), ry))) * inY * side;
+    }
+  }
+  if (uDetail.x > 0.0 && p.x > uRowsX.x && p.x < uRowsX.y) for (int i = 0; i < 4; i++) {
+    float ry = uRows[i]; if (ry < -90.0) continue;
+    float rx = (fract(p.x / 0.05) - 0.5) * 0.05;
+    h += vRivet(length(vec2(rx, p.y - ry))) * side;
+  }
+  h += (vn3(p * 380.0) - 0.5) * 0.00012 * uDetail.y;
+  h += (vfbm(p * 2.2 + 11.0) - 0.5) * 0.004 * uDetail.z;
+  return h;
+}
+vec3 vPerturb(vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDir){
+  vec3 vSigmaX = dFdx(surf_pos), vSigmaY = dFdy(surf_pos), vN = surf_norm;
+  vec3 R1 = cross(vSigmaY, vN), R2 = cross(vN, vSigmaX);
+  float fDet = dot(vSigmaX, R1) * faceDir;
+  vec3 vGrad = sign(fDet) * (dHdxy.x * R1 + dHdxy.y * R2);
+  return normalize(abs(fDet) * surf_norm - vGrad);
+}
 `;
 const WEAR_FRAG = /* glsl */`
 float wGloss = 1.0;
@@ -362,7 +395,8 @@ float wGloss = 1.0;
   }
 }
 `;
-function wearUniforms({ mudLine = 0.55, mud = 0.9, splatter = 0.8, archBoost = 0.35, dust = 0.5, rust = 0, streaks = 0.5, arches = [], archR = [0.47, 0.375], seams = [] } = {}) {
+function wearUniforms({ mudLine = 0.55, mud = 0.9, splatter = 0.8, archBoost = 0.35, dust = 0.5, rust = 0, streaks = 0.5, arches = [], archR = [0.47, 0.375], seams = [], rivets = 0, peel = 1, dents = 0.3, seamDepth = 0.0015, rows = [], rowsX = [0, 0] } = {}) {
+  const r = [...rows, -99, -99, -99, -99];
   const a = [...arches, -99, -99, -99, -99, -99, -99, -99, -99];
   const s = Array.from({ length: 6 }, (_, i) => seams[i] ? new THREE.Vector4(...seams[i]) : new THREE.Vector4(0, 0, 0, 0));
   return {
@@ -372,6 +406,9 @@ function wearUniforms({ mudLine = 0.55, mud = 0.9, splatter = 0.8, archBoost = 0
     uArch2: { value: new THREE.Vector4(a[4], a[5], a[6], a[7]) },
     uArchR: { value: new THREE.Vector2(...archR) },
     uSeams: { value: s },
+    uDetail: { value: new THREE.Vector4(rivets, peel, dents, seamDepth) },
+    uRows: { value: new THREE.Vector4(r[0], r[1], r[2], r[3]) },
+    uRowsX: { value: new THREE.Vector2(...rowsX) },
   };
 }
 /** Wheel materials: their own mud (wheel-local space spins with the wheel, so the muck turns with it). */
@@ -392,6 +429,13 @@ function wearMat(W, params, { seams = false, wet = 1, key = 'veh' } = {}) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position; vON = normal;'),
     fragHook: fs => fs.replace('#include <common>', '#include <common>\n' + WEAR_COMMON)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + WEAR_FRAG)
+      .replace('#include <normal_fragment_maps>', `{
+        // detail bump: fades out once a millimetre feature is smaller than a pixel
+        float hD = vDetailH(vOP, normalize(vON));
+        float fade = 1.0 - smoothstep(0.004, 0.012, length(fwidth(vOP)));
+        normal = vPerturb(-vViewPosition, normal, vec2(dFdx(hD), dFdy(hD)) * fade, faceDirection);
+      }
+      #include <normal_fragment_maps>`)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n material.clearcoat *= wGloss;\n#endif'),
   });
 }
@@ -652,7 +696,7 @@ export function buildHilux(terrain, opts = {}) {
   const { FA, RA, AR, AY, R, TW, hw } = HL;
   const W = wearUniforms({
     mudLine: wreck ? 0.75 : 0.6, mud: wreck ? 0.75 : 0.95, splatter: 0.85, archBoost: 0.35, dust: wreck ? 0.9 : 0.55, rust: wreck ? 0.72 : 0, streaks: wreck ? 0.9 : 0.5,
-    arches: [FA, RA], archR: [AR, AY],
+    arches: [FA, RA], archR: [AR, AY], dents: wreck ? 1.6 : 0.4,
     seams: [[0.845, 0.48, 1.2, 0.78], [-0.415, 0.48, 1.2, 0.78], [-0.52, 0.56, 1.2, 0.0]],
   });
   const M = hiluxMats(opts.color ?? 0xd4d1c8, W, wreck);
@@ -910,12 +954,14 @@ function updateHilux(v, dt) {
 /** The rig is built with the tank's middle third at the origin (where a charge is planted). */
 export function buildTanker(opts = {}) {
   const OX = 2.4; // shift: rig coordinates -> group local
+  // weathering runs in the meshes' own space (the inner rig group), so no OX shift here
   const W = wearUniforms({
     mudLine: 0.75, mud: 0.8, splatter: 0.8, archBoost: 0.25, dust: 0.55, rust: 0, streaks: 0.7,
-    arches: [7.25 + OX, 1.9 + OX, 0.6 + OX, -6.45 + OX], archR: [0.6, 0.52],
-    seams: [[5.62 + OX, 1.25, 3.0, 0.9], [4.15 + OX, 1.25, 3.0, 0.9]],
+    arches: [7.25, 1.9, 0.6, -6.45], archR: [0.6, 0.52],
+    seams: [[5.62, 1.25, 3.0, 0.9], [4.15, 1.25, 3.0, 0.9], [4.03, 1.15, 3.0, 0.9]],
+    rivets: 1, rows: [1.2, 2.22, 2.98], rowsX: [4.0, 5.76], dents: 0.25,
   });
-  W.uArch2.value.set(-7.7 + OX, -99, -99, -99);
+  W.uArch2.value.set(-7.7, -99, -99, -99);
   const M = {
     paint: wearMat(W, { color: opts.color ?? 0x7a0d10, roughness: 0.32, metalness: 0.2, clearcoat: 0.9, clearcoatRoughness: 0.1 }, { seams: true }),
     chrome: wearMat(W, { color: 0xe2e2e2, roughness: 0.08, metalness: 1 }),
@@ -951,7 +997,7 @@ export function buildTanker(opts = {}) {
   P.add(M.chrome, rbox(0.32, 0.36, 2.48, 0.06), M4(8.4, 0.68, 0));
   P.add(M.under, rbox(0.4, 0.12, 0.9, 0.02), M4(8.15, 0.48, 0));
   // hood
-  const hood = [[8.22, 1.04], [8.22, 2.02], [8.16, 2.07], [5.75, 2.13], [5.75, 1.04]];
+  const hood = [[8.22, 1.3], [8.22, 2.02], [8.16, 2.07], [5.75, 2.13], [5.75, 1.3]];
   const hhw = 0.6;
   const Fhood = v => { const u = clamp(v.z / hhw, -1, 1); v.y += 0.035 * (1 - u * u) * smooth(1.95, 2.05, v.y); v.z *= 1 - 0.07 * smooth(5.8, 8.2, v.x); };
   P.add(M.paint, profileBody(hood, hhw, { bevel: 0.06, steps: 8, F: Fhood }));
@@ -960,16 +1006,30 @@ export function buildTanker(opts = {}) {
   P.add(M.trim, rbox(0.04, 1.02, 0.9, 0.01), M4(8.3, 1.48, 0));
   for (let k = 0; k < 13; k++) P.add(M.chrome, rbox(0.03, 0.018, 0.9, 0.006), M4(8.31, 1.02 + k * 0.077, 0));
   P.add(M.chrome, rbox(0.05, 0.05, 0.4, 0.02), M4(8.32, 2.02, 0));
-  // fenders: a swept sheet over each front wheel, rolling down at its outer edge
-  const fr = 0.66, fang = [0.42, 2.62];
-  const fenderOut = [], fenderIn = [];
-  for (let i = 0; i <= 24; i++) { const a = fang[0] + (fang[1] - fang[0]) * i / 24; fenderOut.push([FX + Math.cos(a) * fr, R + Math.sin(a) * fr]); fenderIn.push([FX + Math.cos(a) * (fr - 0.045), R + Math.sin(a) * (fr - 0.045)]); }
-  const fenderSh = [[8.3, 0.95], ...fenderOut, [6.2, 1.1], [5.75, 1.12], [5.75, 1.075], [6.2, 1.055], ...fenderIn.reverse(), [8.27, 0.91]];
-  const fz0 = 0.56, fzw = 0.7;
-  const Ffend = v => { const u = clamp((Math.abs(v.z) - fz0) / fzw, 0, 1); v.y -= 0.045 * u * u; };
-  const fend = profileBody(fenderSh, fzw / 2, { bevel: 0.012, segs: 2, steps: 8, curve: 24 });
-  fend.translate(0, 0, fz0 + fzw / 2); deform(fend, wrapF(Ffend));
-  P.add(M.paint, fend); P.add(M.paint, mirrorZ(fend));
+  // fenders, measured off the W900 general-arrangement drawing (polar about the wheel centre): the edge
+  // starts just above the hub behind the tyre, peaks 0.92 m up under the hood line, and comes down in a
+  // broad round front to hub height ahead of the tyre. Across the truck the sheet is crowned and rolls
+  // down from the hood side to a turned lip past the tyre; a black liner closes the underside.
+  const fz0 = 0.5, fz1 = 1.24;
+  const RO = [[0.06, 0.66], [0.35, 0.7], [0.62, 0.77], [1.0, 0.87], [1.57, 0.92], [2.1, 0.92], [2.55, 0.87], [3.06, 0.85]];
+  const rOut = th => { let i = 0; while (i < RO.length - 2 && th > RO[i + 1][0]) i++; const [a0, r0] = RO[i], [a1, r1] = RO[i + 1], t = clamp((th - a0) / (a1 - a0), 0, 1); return r0 + (r1 - r0) * (t * t * (3 - 2 * t)); };
+  const fenderSheet = (inset) => {
+    const NU = 48, V = [[0, 0.03], [0.25, 0.02], [0.5, 0.0], [0.72, -0.025], [0.88, -0.06], [0.97, -0.1], [1.0, -0.15], [0.985, -0.2]];
+    const pos = [], idx = [];
+    for (let i = 0; i <= NU; i++) {
+      const th = RO[0][0] + (RO.at(-1)[0] - RO[0][0]) * i / NU, r = rOut(th) - inset, c = Math.cos(th), sn = Math.sin(th);
+      for (const [v, dr] of V) { const rr = r + dr; pos.push(FX + c * rr, R + sn * rr, fz0 + (fz1 - fz0) * v - (v > 0.99 ? inset : 0)); }
+    }
+    for (let i = 0; i < NU; i++) for (let j = 0; j < V.length - 1; j++) { const a = i * V.length + j, b = a + V.length; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const out = prep(g); if (out.attributes.normal.getY(Math.floor(NU / 2) * V.length * 6) < 0) flipWinding(out); return out;
+  };
+  const fendTop = fenderSheet(0), fendLiner = fenderSheet(0.03);
+  flipWinding(fendLiner);
+  P.add(M.paint, fendTop); P.add(M.paint, mirrorZ(fendTop));
+  P.add(M.trim, fendLiner); P.add(M.trim, mirrorZ(fendLiner));
+  // inner splash wall between fender and frame
+  for (const z of [1, -1]) P.add(M.trim, new THREE.PlaneGeometry(1.7, 0.7), M4(FX - 0.05, 1.05, z * fz0, 0, z > 0 ? Math.PI : 0, 0));
   for (const z of [1, -1]) {
     // fender-mounted rectangular headlamps in chrome bezels, turn lamps
     P.add(M.chrome, rbox(0.2, 0.22, 0.46, 0.04), M4(8.0, 1.38, z * 0.84));
