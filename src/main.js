@@ -32,7 +32,7 @@ game.load((k, label) => { bar.style.width = (k * 100).toFixed(0) + '%'; stepEl.t
       game.mode = 'title';
       const cp = document.getElementById('clickToPlay');
       cp.classList.remove('hidden');
-      cp.addEventListener('click', () => { cp.classList.add('hidden'); game.deploy(sel.cls, sel.primary); }, { once: true });
+      cp.addEventListener('click', () => { cp.classList.add('hidden'); game.deploy(sel.cls, sel.primary, { briefing: false }); }, { once: true });
     } else game.showTitle();
   })
   .catch(err => {

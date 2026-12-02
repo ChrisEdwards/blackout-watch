@@ -26,6 +26,7 @@ import { Ballistics } from './weapons/ballistics.js';
 import { AIManager } from './ai/ai.js';
 import { prewarmSoldiers } from './ai/soldier.js';
 import { Mission01 } from './mission/mission01.js';
+import { Briefing } from './mission/briefing.js';
 import { HUD, buildMapCanvas } from './ui/hud.js';
 import { CLASSES, WEAPONS, DIFFICULTY } from './rules/rules.js';
 
@@ -309,7 +310,7 @@ export class Game {
   }
 
   // ---------------- deployment ----------------
-  deploy(clsId, primaryId) {
+  deploy(clsId, primaryId, { briefing = true } = {}) {
     const ctx = this.ctx;
     const cls = CLASSES[clsId];
     $('#classSelect').classList.add('hidden');
@@ -322,9 +323,12 @@ export class Game {
     this.mission = ctx.mission = new Mission01(ctx);
     this.mission.start();
     this.hud.show(true);
-    this.mode = 'play';
     this.paused = false;
     this.input.lock();
+    // the briefing flyover plays first (skippable); restarts go straight in
+    const begin = () => { this.mode = 'play'; this.mission.beginInsertion(); };
+    if (briefing) { this.mode = 'briefing'; (this.briefing ||= new Briefing(this)).start(begin); }
+    else { this.radio.say('wr.insert', { delay: 1 }); begin(); }
     this.renderer.compile(this.scene, this.player.camera);
     this.renderer.compile(this.weapons.scene, this.weapons.cam);
     $('#fade').style.opacity = 1;
@@ -365,7 +369,10 @@ export class Game {
     if (this.completing || this.mission?.phase === 'complete') return; // already extracted: no KIA over the debrief
     this.deathT = 0;
     this.radio.clear();
-    this.radio.say('ow.kia1', { delay: 1.1 }).say('ow.kia2', { delay: 0.8 });
+    // one short line, different every death (and sometimes just the open channel's hiss)
+    const pool = ['ow.kia.a', 'ow.kia.b', 'ow.kia.c', 'ow.kia.d', 'ow.kia.e', 'ow.kia.f'].filter(id => id !== this._lastKia);
+    if (this._lastKia === undefined || Math.random() < 0.85) { this._lastKia = pool[Math.floor(Math.random() * pool.length)]; this.radio.say(this._lastKia, { delay: 1.4 }); }
+    else this._lastKia = null;
     audio.playMusic('kia', { fade: 1.5, volume: 0.9, loop: false });
     const sub = this.mission.checkpoint ? 'WRAITH-ONE IS DOWN · CHECKPOINT AVAILABLE' : 'WRAITH-ONE IS DOWN';
     $('#deathSub').textContent = sub;
@@ -432,7 +439,10 @@ export class Game {
     this.time += dt; ctx.time = this.time;
     U.uTime.value = this.time;
     let cam;
-    if (this.player && (this.mode === 'play' || this.mode === 'dead' || this.mode === 'debrief')) {
+    if (this.mode === 'briefing') {
+      cam = this.cineCam;
+      this.briefing.update(dt); this.ai.update(dt); this.fx.update(dt, this.time); this.hud.update(dt); // hud: radio subtitles
+    } else if (this.player && (this.mode === 'play' || this.mode === 'dead' || this.mode === 'debrief')) {
       cam = this.player.camera;
       if (playing) this._updatePlay(dt);
       else if (this.mode !== 'play') { this.player.update(dt, input, true); this.ai.update(dt); this.mission.update(dt); this.fx.update(dt, this.time); }
@@ -447,7 +457,7 @@ export class Game {
     this.structures.update(dt, this.time);
     this.sky.update(cam);
     if (this.weather.t < 1 || this.weather.flash > 0.01 || !this._envInit) { this.sky.updateEnvironment(this.scene, false, this.time); this._envInit = true; }
-    const focus = this.player ? this.player.pos : this.cineFocus || new THREE.Vector3();
+    const focus = this.player && this.mode !== 'briefing' ? this.player.pos : this.cineFocus || new THREE.Vector3();
     this._updateShadowCam(focus);
     if (!playing && this.mode === 'title') this.fx.update(dt, this.time);
     // post uniforms

@@ -311,3 +311,27 @@ canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
 #letterbox.on .cap, #letterbox.on .skip { opacity: 1; }
 #hud.ride > *:not(#radio) { opacity: 0 !important; transition: opacity 0.8s; }
 #hud.ride #radio { bottom: calc(11vh + 24px); }
+
+/* mission briefing flyover */
+#briefing { position: fixed; inset: 0; pointer-events: none; z-index: 31; opacity: 0; transition: opacity 0.8s; font-family: var(--font); }
+#briefing.on { opacity: 1; }
+#briefing .head { position: absolute; top: calc(11vh + 22px); left: 48px; }
+#briefing .head b { display: block; font-size: 13px; letter-spacing: 0.5em; color: var(--amber); font-weight: 600; }
+#briefing .head span { display: block; font-family: var(--mono); font-size: 11px; letter-spacing: 0.25em; color: rgba(230,235,225,0.6); margin-top: 4px; }
+#briefing .objs { position: absolute; left: 48px; top: 50%; transform: translateY(-40%); width: 380px; display: flex; flex-direction: column; gap: 14px; }
+#briefing .obj { display: flex; gap: 14px; padding: 12px 16px; background: linear-gradient(90deg, rgba(5,9,12,0.78), rgba(5,9,12,0.2)); border-left: 2px solid var(--amber); opacity: 0; transform: translateX(-18px); transition: all 0.6s cubic-bezier(.2,.7,.2,1); }
+#briefing .obj.in { opacity: 1; transform: none; }
+#briefing .obj.optional { border-left-color: #8fe3ff; }
+#briefing .obj.extract { border-left-color: #7dff9a; }
+#briefing .obj .n { font-family: var(--mono); font-size: 22px; color: rgba(230,235,225,0.35); }
+#briefing .obj .tag { font-family: var(--mono); font-size: 10px; letter-spacing: 0.3em; color: var(--amber); }
+#briefing .obj.optional .tag { color: #8fe3ff; }
+#briefing .obj.extract .tag { color: #7dff9a; }
+#briefing .obj .t { font-size: 20px; font-weight: 600; letter-spacing: 0.06em; min-height: 24px; color: #eef2ea; }
+#briefing .obj .s { font-size: 13px; color: rgba(230,235,225,0.62); line-height: 1.35; margin-top: 2px; }
+#briefing .labels { position: absolute; inset: 0; }
+#briefing .lbl { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity 0.6s; white-space: nowrap; }
+#briefing .lbl.in { opacity: 1; }
+#briefing .lbl.out { opacity: 0; transition-delay: 0s !important; }
+#briefing .lbl i { position: absolute; left: -6px; top: -6px; width: 10px; height: 10px; border: 1.5px solid var(--amber); transform: rotate(45deg); }
+#briefing .lbl span { position: absolute; left: 14px; top: -24px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.25em; color: #eef2ea; background: rgba(5,9,12,0.55); padding: 3px 8px; border-bottom: 1px solid var(--amber); }

@@ -72,9 +72,12 @@ export class Mission01 {
     ctx.ai.startSafeArea(I);
     this._addInteractables();
     this.setObjectives();
-    ctx.radio.clear();
-    this.radio('ow.insert1', 1.5); this.radio('ow.clear', 0.4); this.radio('ow.insert2', 0.6); this.radio('ow.insert3', 0.6); this.radio('wr.insert', 0.2);
-    ctx.audio.stopMusic(5);
+  }
+
+  /** control starts (after the briefing flyover, src/mission/briefing.js): the brief has been given, so the radio stays quiet */
+  beginInsertion() {
+    this.t = 0; this.stats.start = this.ctx.time;
+    this.ctx.audio.stopMusic(5);
   }
 
   saveCheckpoint(name) {

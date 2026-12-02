@@ -1927,21 +1927,61 @@
   "score": 1,
   "heard": "Optional. A fuel tanker at the Western Lumber Mill is staging their reinforcement convoy. Blow it, and the convoy stays home"
  },
- "ow.kia1": {
-  "file": "ow.kia1.mp3",
+ "ow.insert4": {
+  "file": "ow.insert4.mp3",
   "role": "overwatch",
-  "dur": 2.87,
-  "sig": "175fd47691",
+  "dur": 5.22,
+  "sig": "45f27febd6",
   "score": 1,
-  "heard": "Wraith One, overwatch. Wraith, respond"
+  "heard": "Once the relay is dark, Shadow 2-1 pulls you out from the southern helipad up the ridge"
  },
- "ow.kia2": {
-  "file": "ow.kia2.mp3",
+ "ow.kia.a": {
+  "file": "ow.kia.a.mp3",
   "role": "overwatch",
-  "dur": 6.83,
-  "sig": "327ac18ffc",
+  "dur": 2.14,
+  "sig": "d42b52d8ca",
   "score": 1,
-  "heard": "Wraith One come in Wraith One is down I say again Wraith One is down"
+  "heard": "Wraith Wraith, respond"
+ },
+ "ow.kia.b": {
+  "file": "ow.kia.b.mp3",
+  "role": "overwatch",
+  "dur": 1.57,
+  "sig": "3e6b37dabb",
+  "score": 1,
+  "heard": "I've lost Wraith's vitals"
+ },
+ "ow.kia.c": {
+  "file": "ow.kia.c.mp3",
+  "role": "overwatch",
+  "dur": 1.79,
+  "sig": "246f97e586",
+  "score": 1,
+  "heard": "Wraith One is down"
+ },
+ "ow.kia.d": {
+  "file": "ow.kia.d.mp3",
+  "role": "overwatch",
+  "dur": 1.65,
+  "sig": "dca01c2462",
+  "score": 1,
+  "heard": "Wraith damn it"
+ },
+ "ow.kia.e": {
+  "file": "ow.kia.e.mp3",
+  "role": "overwatch",
+  "dur": 1.59,
+  "sig": "ff60fddd0b",
+  "score": 1,
+  "heard": "No signal from Wraith One"
+ },
+ "ow.kia.f": {
+  "file": "ow.kia.f.mp3",
+  "role": "overwatch",
+  "dur": 1.99,
+  "sig": "41e1a42c58",
+  "score": 1,
+  "heard": "Wraith 1, come in. Come in"
  },
  "ow.kill1": {
   "file": "ow.kill1.mp3",

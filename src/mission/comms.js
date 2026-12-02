@@ -12,7 +12,7 @@ export class Comms {
     this.chatter = [['net.a1', 'net.a2'], ['net.c1'], ['net.b1', 'net.b2'], ['net.d1', 'net.d2']];
     this.chatterT = 45;
     const ev = ctx.events;
-    // held until the opening transmission is over, then it jumps the rest of the briefing
+    // called the moment Wraith is made (the brief itself is given before control starts)
     ev.on('playerSpotted', () => { if (this.m.phase === 'insertion') this.spotted = true; });
     ev.on('enemyKilled', ({ shooter }) => { if (shooter === 'player') this.onKill(); });
     ev.on('playerDamaged', ({ amount }) => this.onHurt(amount));
@@ -40,7 +40,7 @@ export class Comms {
     const ctx = this.ctx, P = ctx.player, m = this.m;
     if (!P?.alive) return;
     if (m.phase === 'insertion') {
-      if (this.spotted && m.t > 9.5) { this.spotted = false; this.say1('ow.spotted', { next: true }); }
+      if (this.spotted && m.t > 1) { this.spotted = false; this.say1('ow.spotted', { next: true }); }
       const M = SITES.mill, T = ctx.structures.terminal.pos;
       if (!m.flags.tanker && Math.hypot(P.pos.x - M.x, P.pos.z - M.z) < 55) this.say1('ow.mill');
       if (P.pos.distanceTo(T) < 48) this.say1('ow.outpost');
