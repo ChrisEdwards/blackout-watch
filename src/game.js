@@ -27,7 +27,7 @@ import { AIManager } from './ai/ai.js';
 import { prewarmSoldiers } from './ai/soldier.js';
 import { Mission01 } from './mission/mission01.js';
 import { HUD, buildMapCanvas } from './ui/hud.js';
-import { CLASSES, WEAPONS } from './rules/rules.js';
+import { CLASSES, WEAPONS, DIFFICULTY } from './rules/rules.js';
 
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
 const $ = s => document.querySelector(s);
@@ -268,6 +268,15 @@ export class Game {
       });
       el.appendChild(card);
     }
+    // difficulty, chosen alongside the loadout (also under Settings)
+    const dp = $('#diffPick');
+    dp.innerHTML = '<div class="lbl">DIFFICULTY</div>' + Object.entries(DIFFICULTY).map(([id, d]) => `<button data-d="${id}" class="${this.settings.difficulty === id ? 'on' : ''}"><b>${d.label.toUpperCase()}</b><span>${d.blurb}</span></button>`).join('');
+    dp.onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      this.settings.difficulty = b.dataset.d; this.settings.save();
+      audio.play('uiClick', { bus: 'ui' });
+      dp.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    };
     $('#classSelect').classList.remove('hidden');
   }
 
@@ -279,7 +288,7 @@ export class Game {
     ];
     const el = $('#settingsRows');
     el.innerHTML = rows.map(([k, l, a, b, st]) => `<div class="row"><label>${l}</label><input type="range" min="${a}" max="${b}" step="${st}" value="${s[k]}" data-k="${k}"><span class="val">${(+s[k]).toFixed(st < 1 ? 2 : 0)}</span></div>`).join('')
-      + `<div class="row"><label>Difficulty (Easy: fewer, slower, weaker enemies)</label><select data-k="difficulty">${[['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']].map(([v, l]) => `<option value="${v}" ${s.difficulty === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`
+      + `<div class="row"><label>Difficulty (applies from the next deploy or checkpoint)</label><select data-k="difficulty">${Object.entries(DIFFICULTY).map(([v, d]) => `<option value="${v}" ${s.difficulty === v ? 'selected' : ''}>${d.label}</option>`).join('')}</select></div>`
       + `<div class="row"><label>Enemy fire markers (show where shots come from)</label><input type="checkbox" data-k="fireMarkers" ${s.fireMarkers ? 'checked' : ''}></div>`
       + `<div class="row"><label>Mouse sensitivity, invert Y and key bindings</label><button class="btn small" data-act="toControls">Controls ▸</button></div>`
       + `<div class="row"><label>Show FPS</label><input type="checkbox" data-k="showFps" ${s.showFps ? 'checked' : ''}></div>`

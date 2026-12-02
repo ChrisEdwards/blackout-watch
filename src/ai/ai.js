@@ -93,7 +93,9 @@ export class Enemy {
     this.know.time = this.ctx.time;
     if (seen) this.know.seen = true;
     if (this.state !== 'combat') {
-      this.state = 'combat'; this.reactT = (0.35 + Math.random() * 0.45) * difficultyOf(this.ctx.settings).react;
+      const D = difficultyOf(this.ctx.settings);
+      this.state = 'combat'; this.reactT = (0.35 + Math.random() * 0.45) * D.react;
+      this.warn = D.warn; // the first bursts go wide: you hear and see where they are before they can hurt you
       if (seen) { this.mgr.barks.say(this, 'contact', { squadCD: 12, force: true }); this.ctx.events.emit('playerSpotted', { enemy: this }); }
       else this.ctx.audio.play3D('squelch', this.pos, { volume: 0.5, maxDist: 40 });
     }
@@ -142,6 +144,16 @@ export class AIManager {
     const k = Math.min(1, (this.ctx.time - g.endT) / S.safeFade);
     if (k >= 1) { this.safe = null; return 1; }
     return S.safeSight + (1 - S.safeSight) * (k * k * (3 - 2 * k));
+  }
+  /** Grant (or keep) an attack token. A token lasts a couple of bursts, then passes to someone else. */
+  _token(e, max) {
+    const now = this.ctx.time;
+    if (e.tokenUntil > now) return true;
+    let n = 0;
+    for (const o of this.enemies) if (!o.dead && o.tokenUntil > now) n++;
+    if (n >= max) return false;
+    e.tokenUntil = now + 2.4 + Math.random() * 1.2;
+    return true;
   }
   shield(sec = SPAWN_SAFETY.respawnShield) { this.shieldUntil = this.ctx.time + sec; }
   get shielded() { return this.ctx.time < this.shieldUntil; }
@@ -227,8 +239,9 @@ export class AIManager {
   }
 
   squad(members, opts = {}) {
-    // easy: thin out squads (new spawns only)
-    if (difficultyOf(this.ctx.settings).drop && members.length >= 3) members = members.slice(0, members.length >= 5 ? -2 : -1);
+    // difficulty thins every squad (the leader always comes)
+    const keep = Math.max(1, Math.round(members.length * difficultyOf(this.ctx.settings).count));
+    if (keep < members.length) members = members.slice(0, keep);
     const sq = { id: this.squads.length, members: [], movers: 0, lastGrenade: -100, objective: opts.objective || null, tag: opts.tag };
     // kit: the radio-carrying leader loadout only for real squads; pairs and lone sentries dress as riflemen
     if (!opts.exempt) members = members.map(m => this._safeSpot(m));
@@ -250,7 +263,8 @@ export class AIManager {
 
   alertSquad(src, pos) {
     if (!src.squad) return;
-    for (const m of src.squad.members) if (!m.dead && m !== src) setTimeout(() => { if (!m.dead) m._learn(pos, false); }, 400 + Math.random() * 900);
+    const k = difficultyOf(this.ctx.settings).react;
+    for (const m of src.squad.members) if (!m.dead && m !== src) setTimeout(() => { if (!m.dead) m._learn(pos, false); }, (400 + Math.random() * 900) * k);
   }
 
   alertAll(pos) { for (const e of this.alive) e._learn(pos, false); }
@@ -539,7 +553,7 @@ export class AIManager {
         e.decideT = 0.6 + Math.random() * 0.9;
         const sq = e.squad;
         const coverOK = e.cover && e.inCover;
-        const flanking = e.role === 'flanker' && (e.suppression > 0.4 || (age > 4 && e.know.seen));
+        const flanking = difficultyOf(ctx.settings).flank && e.role === 'flanker' && (e.suppression > 0.4 || (age > 4 && e.know.seen));
         const tooFar = dist > 55;
         const objectiveRush = e.objective && (!e.know.visible || dist > 25);
         const canMove = !sq || dist > 40 || sq.movers < Math.max(1, Math.ceil(sq.members.filter(m => !m.dead).length / 2));
@@ -564,7 +578,7 @@ export class AIManager {
           }
         }
         // grenades: flush a player hiding in cover
-        if (e.grenades > 0 && this.grenadeCD <= 0 && this.concealment() >= 1 && !this.shielded && !e.know.visible && age < 6 && age > 1.5 && dist > 8 && dist < 32 && (!sq || now - sq.lastGrenade > 14) && Math.random() < 0.5) {
+        if (e.grenades > 0 && this.grenadeCD <= 0 && this.concealment() >= 1 && !this.shielded && !e.know.visible && age < 6 && age > 1.5 && dist > 8 && dist < 32 && (!sq || now - sq.lastGrenade > 14) && Math.random() < 0.5 * difficultyOf(ctx.settings).nade) {
           this._throwGrenade(e, threat, 'frag');
           e.grenades--; this.grenadeCD = 10; if (sq) sq.lastGrenade = now;
         } else if (e.smokes > 0 && e.suppression > 0.6 && e.moving && Math.random() < 0.4) {
@@ -675,7 +689,10 @@ export class AIManager {
     if (!vis && !suppressive) { e.burstLeft = 0; return; }
     const target = vis ? P.pos : e.know.pos;
     const d = e.pos.distanceTo(target);
-    if (d > (vis ? 110 : 60)) return;
+    const D = difficultyOf(ctx.settings);
+    // nobody shoots you from further than the weather lets them see you: no rounds out of the fog
+    const maxR = Math.min(D.range, ctx.weather.visibility * 0.95 + 5);
+    if (d > (vis ? maxR : Math.min(60, maxR))) return;
     // must face roughly toward the target
     const ty = Math.atan2(-(target.x - e.pos.x), -(target.z - e.pos.z));
     let dy = ty - e.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
@@ -684,12 +701,14 @@ export class AIManager {
     if (e.fireCD > 0) return;
     if (e.burstLeft <= 0) {
       if (e.suppression > 0.75 && e.inCover && Math.random() < 0.6) { e.fireCD = 0.8; return; }
+      // attack tokens: only so many hostiles may be shooting at you at once; the rest hold, then rotate in
+      if (!this._token(e, D.attackers)) { e.fireCD = 0.35 + Math.random() * 0.5; return; }
       e.burstLeft = 3 + Math.floor(Math.random() * 4);
       if (e.shotIdx > 18 && Math.random() < 0.12) { e.shotIdx = 0; e.fireCD = 1.6; this.barks.say(e, 'reload', { cd: 30, squadCD: 12 }); return; }
       e.aimSettle = e.aimSettle ?? 0;
+      e.missBurst = vis && e.warn > 0; if (e.missBurst) e.warn--;
     }
     e.burstLeft--; e.shotIdx++;
-    const D = difficultyOf(ctx.settings);
     e.fireCD = (e.burstLeft > 0 ? 60 / e.weapon.rpm * (1 + Math.random() * 0.3) : 0.55 + Math.random() * 0.9) * (e.burstLeft > 0 ? 1 : D.cd);
     e.firingT = 0.08; e.model.fire = 1; e.markT = 2.5; // markT: HUD fire-marker timer // brief highlight so the shooter is easier to pick out
     // accuracy model
@@ -700,6 +719,12 @@ export class AIManager {
     const weatherK = 1 + (1 - ctx.weather.visibility / 150) * 0.6;
     const err = (0.22 + d * 0.016 + Math.min(1, P.speed / 6) * 0.5 + e.suppression * 0.9 + (vis ? 0 : 1.6) + (P.stance !== 'stand' ? 0.12 : 0)) * weatherK / (e.accuracy * D.acc) * (e.shotIdx < 3 ? 1.35 : 1);
     aimPoint.x += (Math.random() - 0.5) * 2 * err; aimPoint.y += (Math.random() - 0.5) * 1.6 * err; aimPoint.z += (Math.random() - 0.5) * 2 * err;
+    if (e.missBurst) {
+      // a warning burst: snaps past and kicks up the dirt beside you, never into you
+      const side = Math.random() < 0.5 ? -1 : 1, rx = P.pos.z - e.pos.z, rz = e.pos.x - P.pos.x, rl = Math.hypot(rx, rz) || 1;
+      const off = 1.4 + Math.random() * 1.6;
+      aimPoint.set(P.pos.x + rx / rl * side * off, P.pos.y + (Math.random() < 0.6 ? 0.05 : 1.2 + Math.random()), P.pos.z + rz / rl * side * off);
+    }
     const from = e.eye.clone();
     const dir = aimPoint.sub(from).normalize();
     ctx.ballistics.fire({ origin: from, dir, def: e.weapon, shooter: e, tracer: e.shotIdx % 3 === 0, muzzle });

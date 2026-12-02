@@ -52,5 +52,15 @@ Graphics quality (Low / Medium / High / Ultra), FOV, head-bob and shake intensit
 ## Controls
 Every action can be rebound under **Controls** (title screen or pause menu). Each action gets a primary and an alternate key, and mouse buttons count too, including the side buttons. Aim, crouch and sprint can each be hold or toggle. There are presets (WASD, ESDF, and a left-handed IJKL layout) and a live keyboard and mouse map that lights up whatever you hover. If you bind a key that's already in use, the two actions swap keys, the menu explains the change, and Undo puts it back. Bindings are physical key positions, so they work on any layout. Key names follow your layout where the browser exposes it, so an AZERTY board shows Z where QWERTY shows W. HUD prompts always show your current keys. Mouse sensitivity and invert Y live here as well. The action list is `src/core/bindings.js`, and the menu is `src/ui/controlsMenu.js`.
 
+## Difficulty
+Recruit, Regular and Veteran are picked on the loadout screen (or under **Settings**). They borrow techniques from Halo and The Last of Us:
+- **Attack tokens:** only a few hostiles may shoot at you at once (2 / 3 / 5). The rest reposition and rotate in.
+- **Warning shots:** a hostile's first bursts after spotting you snap past and kick up dirt beside you (2 / 1 / 0), so you learn where they are before they can hurt you.
+- **No fire from the fog:** nobody shoots at you from beyond what the weather lets them see.
+- **Death's door:** on Recruit and Regular, a single burst can't take you from 40+ HP to dead. It leaves you on 1 HP to get to cover, and damage taken below 35 HP is cut.
+- **Numbers:** squads spawn at 55 % / 80 % / 100 % strength. Recruit has no flankers and fewer grenades, and Recruit and Regular start with extra med-pouches.
+
+The tuning table is `DIFFICULTY` in `src/rules/rules.js`.
+
 ## Spawn safety
 The insertion overlook is a safe area. No hostile is posted or patrols within 95 m of it, and enemies can't pick you out there until you leave it or open fire. No enemy ever spawns within 38 m of you, or inside your view within 90 m. After a checkpoint restart, nobody fires or throws for 3 s. The tuning lives in `SPAWN_SAFETY` in `src/rules/rules.js`.

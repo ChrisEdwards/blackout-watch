@@ -121,13 +121,27 @@ export function recoilKick(weapon, index) {
   return { v, h: h * r.h * 3 };
 }
 
-// Enemy tuning per difficulty. Normal is all 1.0 (the baseline game).
-// acc: enemy aim accuracy, dmg: damage to the player, react: enemy reaction delay, vis: sight range,
-// alert: how fast they notice you, cd: delay between enemy bursts, drop: spawn fewer enemies per squad (applies to new spawns).
+// Enemy tuning per difficulty. The ids stay easy / normal / hard (saved settings); players see the labels.
+// acc: enemy aim accuracy, dmg: damage to the player, react: delay before a hostile opens up, vis: sight range,
+// alert: how fast they notice you, cd: pause between bursts, count: share of each squad that spawns,
+// attackers: how many hostiles may shoot at you at once (the rest reposition and wait their turn),
+// warn: bursts a hostile deliberately misses after first spotting you (the "warning shots" that say where
+// they are), range: furthest they'll fire at you (never further than the weather lets them see),
+// flank: whether squads send flankers, nade: grenade appetite, mercy: damage cut while you're below 35 HP,
+// gate: one burst can't take you from healthy (40+) to dead, you're left on 1 HP instead, meds: extra med-pouches.
 export const DIFFICULTY = {
-  easy: { acc: 0.55, dmg: 0.6, react: 1.8, vis: 0.8, alert: 0.7, cd: 1.4, drop: true },
-  normal: { acc: 1, dmg: 1, react: 1, vis: 1, alert: 1, cd: 1, drop: false },
-  hard: { acc: 1.25, dmg: 1.15, react: 0.8, vis: 1.1, alert: 1.2, cd: 0.85, drop: false },
+  easy: {
+    label: 'Recruit', blurb: 'Fewer, slower hostiles. Two shoot at a time, they warn before they hit, and a burst can\'t drop you from healthy.',
+    acc: 0.75, dmg: 0.5, react: 2.0, vis: 0.75, alert: 0.6, cd: 1.6, count: 0.55, attackers: 2, warn: 2, range: 55, flank: false, nade: 0.3, mercy: 0.5, gate: true, meds: 2,
+  },
+  normal: {
+    label: 'Regular', blurb: 'The intended fight. Squads flank and push, but only three hostiles engage you at once.',
+    acc: 0.8, dmg: 0.75, react: 1.35, vis: 0.9, alert: 0.85, cd: 1.2, count: 0.8, attackers: 3, warn: 1, range: 80, flank: true, nade: 0.7, mercy: 0.3, gate: true, meds: 1,
+  },
+  hard: {
+    label: 'Veteran', blurb: 'Full squads, sharp aim, no warning shots and no safety net.',
+    acc: 1.15, dmg: 1.1, react: 0.85, vis: 1.05, alert: 1.15, cd: 0.9, count: 1, attackers: 5, warn: 0, range: 110, flank: true, nade: 1, mercy: 0, gate: false, meds: 0,
+  },
 };
 export const difficultyOf = settings => DIFFICULTY[settings && settings.difficulty] || DIFFICULTY.normal;
 

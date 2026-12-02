@@ -2,7 +2,7 @@
 // 100ms coyote time + jump buffering, slope sliding, camera choreography, finite health & healing.
 import * as THREE from 'three';
 import { damp, clamp, lerp } from '../core/noise.js';
-import { HP_MAX, MED } from '../rules/rules.js';
+import { HP_MAX, MED, difficultyOf } from '../rules/rules.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const STAND = 1.64, CROUCH = 1.08, SLIDE = 0.78;
@@ -25,7 +25,8 @@ export class Player {
     this.stamina = cls.move.stamina; this.staminaMax = cls.move.stamina;
     this.sprinting = false;
     this.hp = HP_MAX;
-    this.meds = cls.meds;
+    this.meds = cls.meds + (difficultyOf(ctx.settings).meds || 0);
+    this.lastHighT = -10; // last time Wraith was healthy (see the death's-door gate in takeDamage)
     this.healing = 0; // progress seconds
     this.alive = true;
     this.bobPhase = 0; this.bobAmt = 0;
@@ -91,6 +92,10 @@ export class Player {
     if (!this.alive || this.ctx.mission?.phase === 'complete') return; // safe once aboard the helicopter
     let dmg = amount;
     if (zone === 'torso') dmg *= 1 - (this.cls.torsoArmor || 0);
+    const D = difficultyOf(this.ctx.settings);
+    if (this.hp < 35) dmg *= 1 - D.mercy;
+    // death's door: one burst can't take a healthy Wraith straight to dead; it leaves them on 1 HP to react
+    if (D.gate && this.hp - dmg <= 0 && this.ctx.time - this.lastHighT < 1.2) dmg = Math.max(0, this.hp - 1);
     this.hp -= dmg;
     this.stats.damageTaken += dmg;
     this.damageFlash = Math.min(1, this.damageFlash + 0.35 + dmg / 60);
@@ -109,6 +114,7 @@ export class Player {
     const ctx = this.ctx, physics = ctx.physics, M = this.cls.move, settings = ctx.settings;
     if (!this.alive) { this._updateCamera(dt); return; }
     if (this.ride) { this.ride.heli.updateRideCamera(this, dt); this.sprinting = false; this.healing = 0; return; }
+    if (this.hp >= 40) this.lastHighT = ctx.time;
     // ---- input ----
     let fx = 0, fz = 0;
     if (!blocked) {
