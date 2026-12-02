@@ -2,10 +2,10 @@
  "df.board": {
   "file": "df.board.mp3",
   "role": "dustoff",
-  "dur": 5.16,
-  "sig": "1220d24814",
+  "dur": 4.82,
+  "sig": "e1238dc8aa",
   "score": 1,
-  "heard": "Wraith one aboard. Dust off two one, wheels up. Nice work out there"
+  "heard": "Wraith One aboard. Shadow Two-One, wheels up. Nice work out there"
  },
  "df.fire": {
   "file": "df.fire.mp3",
@@ -26,10 +26,10 @@
  "df.smoke": {
   "file": "df.smoke.mp3",
   "role": "dustoff",
-  "dur": 5.84,
-  "sig": "f08d924f4b",
+  "dur": 5.7,
+  "sig": "4f9c319296",
   "score": 1,
-  "heard": "Wraith One, dust off two one. I see green smoke. Twenty seconds out. Hold the perimeter"
+  "heard": "Wraith One, Shadow Two One. I see green smoke. Twenty seconds out. Hold the perimeter"
  },
  "df.ten": {
   "file": "df.ten.mp3",
@@ -1786,18 +1786,18 @@
  "net.e1": {
   "file": "net.e1.mp3",
   "role": "overwatch",
-  "dur": 3.85,
-  "sig": "95a184c075",
+  "dur": 3.74,
+  "sig": "87860f963b",
   "score": 1,
-  "heard": "Dust off two one, overwatch. Stand by for extraction tasking"
+  "heard": "Shadow two-one, overwatch. Stand by for extraction tasking"
  },
  "net.e2": {
   "file": "net.e2.mp3",
   "role": "dustoff",
-  "dur": 3.46,
-  "sig": "ffe5dbd519",
+  "dur": 3.37,
+  "sig": "1018b20ab3",
   "score": 1,
-  "heard": "Dustoff two-one standing by, spun up and ready"
+  "heard": "Shadow 2-1 standing by, spun up and ready"
  },
  "ow.blocked1": {
   "file": "ow.blocked1.mp3",
@@ -1978,10 +1978,10 @@
  "ow.lz": {
   "file": "ow.lz.mp3",
   "role": "overwatch",
-  "dur": 3.75,
-  "sig": "a3da386916",
-  "score": 0.86,
-  "heard": "You are at the LZ. Pop green smoke to mark it for dust-off"
+  "dur": 3.5,
+  "sig": "8357cd9986",
+  "score": 1,
+  "heard": "You are at the LZ. Pop green smoke to mark it for shadow"
  },
  "ow.mill": {
   "file": "ow.mill.mp3",
@@ -2130,10 +2130,10 @@
  "wr.smoke": {
   "file": "wr.smoke.mp3",
   "role": "wraith",
-  "dur": 3.48,
-  "sig": "57f8bb51df",
+  "dur": 3.21,
+  "sig": "12792d4760",
   "score": 1,
-  "heard": "Dustoff, Wraith. Smoke is out. LZ is hot"
+  "heard": "Shadow, Wraith, smoke is out. LZ is hot"
  },
  "wr.spike": {
   "file": "wr.spike.mp3",

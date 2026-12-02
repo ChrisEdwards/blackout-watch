@@ -52,7 +52,7 @@ async function main() {
     }
   }
   // ---- radio
-  list.append(el('h2', null, 'RADIO — through the earpiece chain (squelch, band-limit, rotor bed for Dustoff)'));
+  list.append(el('h2', null, 'RADIO — through the earpiece chain (squelch, band-limit, rotor bed for Shadow 2-1)'));
   for (const [id, [who, text]] of Object.entries(LINES)) {
     const ch = SPEAKERS[who].channel;
     const play = ch === 'enemyRadio' ? () => barks.radio({ pos: where().setY(0), dead: false }, id) : () => radio.say(id, { priority: true });

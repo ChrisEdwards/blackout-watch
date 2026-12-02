@@ -22,6 +22,7 @@ npm run build    # production bundle in dist/
 - **Health:** finite 100 HP. Med-pouches take 3 s and restore 40 HP. More can be scavenged from fallen enemies and supply crates.
 - **AI:** squads move from cover to cover, flank when suppressed, throw grenades and smoke, and react to the weather.
 - **Mission:** insertion from a safe overlook → optional tanker sabotage → plant the decryption spike → 60 s hold in a storm (plus a convoy if the tanker survived) → push uphill to the LZ in fog → green smoke → 20 s hold → helicopter extraction. Checkpoints are saved at the hold and at extraction.
+- **Extraction:** Shadow 2-1 is an MH-60M Black Hawk (the 160th SOAR's special-operations variant), modelled on real UH-60 proportions with its refuelling probe, chin FLIR, M134 miniguns and low-visibility near-black paint. It flies a physical approach and flare, turns its open door toward you and lands. Board through either door and you ride out from a cabin seat with free look while the crew chief works the minigun on the tree line, until the fade to the debrief. The model is `src/mission/heliModel.js`, and the flight and boarding are in `src/mission/helicopter.js`.
 
 ## Code map
 `src/rules` holds rendering-free match data: weapons, classes, damage, timings. It is shared with the future Control / Sabotage modes, and the map's multiplayer metadata lives in `src/world/layout.js`.
@@ -34,7 +35,7 @@ Reload choreography lives in `src/weapons/reloadAnims.js`. With `npm run dev`, `
 ## Audio
 Sound effects, voices and music are generated with the [ElevenLabs CLI](https://www.npmjs.com/package/@elevenlabs/cli) (`elevenlabs auth login` first) and committed under `public/audio/`:
 - **Sound:** 74 sounds with several takes each, so a repeated sound never plays the same take twice running. They cover close and at-range gunfire, valley echo tails, impacts per surface, footsteps per surface, reload foley, explosions and thunder, plus stereo weather and forest beds.
-- **Voices:** Overwatch, the Dustoff 2-1 pilot (keyed up over live rotor noise), Wraith-One, background net chatter, and the hostiles: five voices shouting tactical callouts in 3D, with their own command net heard from their handheld radios.
+- **Voices:** Overwatch, the Shadow 2-1 pilot (an MH-60M Black Hawk) (keyed up over live rotor noise), Wraith-One, background net chatter, and the hostiles: five voices shouting tactical callouts in 3D, with their own command net heard from their handheld radios.
 - **Radio:** a live Web Audio chain in `src/audio/radio.js` (band-limit, saturation, squelch key-up and tail, hiss bed, ducking, lightning static) with subtitles timed to each clip.
 - **Score:** title, hold, extraction, debrief and KIA cues.
 

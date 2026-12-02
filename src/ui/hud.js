@@ -59,6 +59,17 @@ export class HUD {
 
   show(v) { this.root.classList.toggle('hidden', !v); }
 
+  /** letterboxed ride-out: everything but the radio subtitles steps aside */
+  cinematic(on, caption = '') {
+    let lb = document.getElementById('letterbox');
+    if (!lb) { lb = h('div'); lb.id = 'letterbox'; lb.innerHTML = '<i class="top"></i><i class="bot"></i><div class="cap"></div><div class="skip"></div>'; document.body.appendChild(lb); }
+    lb.classList.toggle('on', on);
+    this.root.classList.toggle('ride', on);
+    lb.querySelector('.cap').textContent = caption;
+    lb.querySelector('.skip').textContent = '';
+  }
+  cinematicSkip(text) { const e = document.querySelector('#letterbox .skip'); if (e) e.textContent = text; }
+
   toast(text, dur = 2.2) {
     const e = h('div', 'toast', text);
     this.toastEl.appendChild(e);

@@ -99,7 +99,7 @@ export class Mission01 {
     ctx.weapons.weapons.forEach((w, i) => { w.mag = c.weapons[i].mag; w.reserve = Math.max(c.weapons[i].reserve, w.def.mag * 2); });
     ctx.weapons.gadgets = { ...c.gadgets };
     this.flags = { ...c.flags };
-    this.heli.group.visible = false; this.heli.state = 'idle'; this.heli.sound?.stop();
+    this.heli.reset(); this.boardReady = false;
     if (c.phase === 'hold') this._enterHold(true);
     else if (c.phase === 'extract') this._enterExtract(true);
     ctx.ai.shield(); // a beat to get your hands on the gun before anyone opens up
@@ -159,10 +159,11 @@ export class Mission01 {
       enabled: () => this.phase === 'lz' && !this.flags.smoke,
       onUse: () => this._popSmoke(),
     });
-    ctx.interactables.push({
-      kind: 'board', pos: st.lz, radius: 7, prompt: 'Board Helicopter', time: 0.6,
-      enabled: () => this.boardReady,
-      onUse: () => this._complete(),
+    // one boarding point at each cabin door; the helicopter keeps their positions current
+    for (const side of [-1, 1]) ctx.interactables.push({
+      kind: 'board', pos: this.heli.doorPos[side], radius: 3.2, prompt: 'Board Shadow 2-1', time: 0.5,
+      enabled: () => this.boardReady && this.heli.landed,
+      onUse: () => this._complete(side),
     });
   }
 
@@ -323,12 +324,12 @@ export class Mission01 {
     this.setObjectives();
   }
 
-  _complete() {
+  _complete(side = 1) {
     if (this.phase === 'complete') return;
-    this.phase = 'complete';
-    this.heli.state = 'depart'; this.heli.t = 0;
-    const ctx = this.ctx;
-    ctx.events.emit('missionComplete', this.summary());
+    this.phase = 'complete'; // from here Wraith can't be hurt: they're climbing aboard
+    this.ctx.hud.setProgress(null);
+    this.heli.board(side);
+    this.ctx.events.emit('missionComplete', this.summary());
   }
 
   summary() {

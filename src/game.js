@@ -228,6 +228,8 @@ export class Game {
     this.canvas.addEventListener('click', () => { if (this.mode === 'play' && !this.input.locked && !this.paused) this.input.lock(); });
     this.events.on('playerDied', () => this._onDeath());
     this.events.on('missionComplete', s => this._onComplete(s));
+    this.events.on('heliBoarded', () => this._onLiftoff());
+    this.events.on('extractionDone', () => this._onExtracted());
   }
 
   showTitle() {
@@ -366,12 +368,25 @@ export class Game {
     }, 2600);
   }
 
+  // Wraith climbs aboard Shadow 2-1: the ride out is played from the cabin, the debrief waits for the fade
   _onComplete(s) {
     this.completing = true;
-    this.radio.say('wr.board', { priority: true }).say('df.board').say('ow.complete', { delay: 1.2 });
-    audio.playMusic('debrief', { fade: 5, loop: false });
-    setTimeout(() => { $('#fade').style.opacity = 1; }, 3500);
+    this.summaryStats = s;
+    this.radio.say('wr.board', { priority: true, delay: 1.2 });
+  }
+
+  _onLiftoff() {
+    this.radio.say('df.board', { delay: 0.6 }).say('ow.complete', { delay: 2.5 });
+    audio.playMusic('debrief', { fade: 6, loop: false });
+    this.hud.cinematicSkip(`PRESS ${this.bindings.labelFor('jump').toUpperCase()} TO SKIP`);
+  }
+
+  _onExtracted() {
+    const s = this.summaryStats;
+    $('#fade').style.transition = 'opacity 1.6s';
+    $('#fade').style.opacity = 1;
     setTimeout(() => {
+      this.hud.cinematic(false);
       this.mode = 'debrief';
       this.input.unlock();
       const mm = Math.floor(s.time / 60), ss = Math.floor(s.time % 60);
@@ -385,7 +400,7 @@ export class Game {
       $('#debrief').classList.remove('hidden');
       $('#fade').style.opacity = 0;
       this.hud.show(false);
-    }, 5200);
+    }, 1900);
   }
 
   _resize() {
@@ -448,7 +463,8 @@ export class Game {
     } else {
       audio.updateListener(cam, this.weather, {});
     }
-    const vm = this.player && this.mode === 'play' && this.player.alive ? this.weapons : null;
+    if (import.meta.env.DEV && this.debugView) cam = this.debugView(cam) || cam; // dev: look at anything from anywhere
+    const vm = this.player && this.mode === 'play' && this.player.alive && !this.player.ride ? this.weapons : null;
     this.post.render(this.scene, cam, this.fxScene, vm ? vm.scene : null, vm ? vm.cam : null, U.uSunDir.value);
     input.endFrame();
   }
@@ -476,9 +492,12 @@ export class Game {
     const mouse = input.consumeMouse();
     const mapOpen = !$('#map').classList.contains('hidden');
     if (input.actHit('map')) this._toggleMap();
-    const blocked = mapOpen;
+    const riding = !!P.ride;
+    if (riding && P.ride.stage === 'seated' && (input.actHit('jump') || input.actHit('interact'))) this.mission.heli.skip();
+    const blocked = mapOpen || riding;
     P.assistNear = THREE.MathUtils.damp(P.assistNear, this.settings.aimAssist > 0 && !blocked ? this.ai.aimAssistAt(P.camera.position, P.forward, 200) : 0, 18, dt);
     if (!blocked) { P.look(mouse.dx, mouse.dy); this.weapons.feedMouse(mouse.dx, mouse.dy); }
+    else if (riding && P.ride.stage === 'seated') P.look(mouse.dx, mouse.dy);
     P.litByFlood = this._floodAt(P.pos) > 0.2;
     P.update(dt, input, blocked);
     P.camera.updateMatrixWorld();

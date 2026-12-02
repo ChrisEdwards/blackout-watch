@@ -40,3 +40,33 @@ game.load((k, label) => { bar.style.width = (k * 100).toFixed(0) + '%'; stepEl.t
     stepEl.textContent = 'ERROR: ' + err.message;
     stepEl.style.color = '#ff4b3a';
   });
+
+// dev-only console helpers for testing late-mission beats: __dev.lz() jumps to the LZ and pops smoke
+if (import.meta.env.DEV) window.__dev = {
+  ready: () => new Promise(r => { const f = () => (game.mode === 'title' ? r() : setTimeout(f, 200)); f(); }),
+  lz(killFrac = 0.85) {
+    document.getElementById('title').classList.add('hidden');
+    game.deploy('assault', 'M4A1');
+    const m = game.mission, P = game.player; P.hp = 1e6;
+    game.ai.enemies.forEach(e => { if (Math.random() < killFrac) e.kill(); });
+    P.spawn(-66, 104, 0.6); m.phase = 'lz'; m.setObjectives(); m._popSmoke();
+    m.heli.t = m.heli.dur - 0.5;
+    return m.heli;
+  },
+  async door(side = 1) {
+    const h = game.mission.heli;
+    await new Promise(r => { const f = () => (h.state === 'landed' ? r() : setTimeout(f, 200)); f(); });
+    const P = game.player, d = h.doorPos[side];
+    P.spawn(d.x + (d.x - h.group.position.x) * 0.6, d.z + (d.z - h.group.position.z) * 0.6, 0);
+    P.yaw = Math.atan2(-(d.x - P.pos.x), -(d.z - P.pos.z)); P.pitch = -0.05;
+  },
+  orbit(az, el, dist, ty = 2, fov = 50) {
+    const h = game.mission.heli; let c;
+    game.debugView = cam => {
+      c = c || cam.clone(); const p = h.group.position;
+      c.fov = fov; c.aspect = cam.aspect; c.updateProjectionMatrix();
+      c.position.set(p.x + Math.sin(az) * Math.cos(el) * dist, p.y + ty + Math.sin(el) * dist, p.z + Math.cos(az) * Math.cos(el) * dist);
+      c.lookAt(p.x, p.y + ty, p.z); c.updateMatrixWorld(); return c;
+    };
+  },
+};

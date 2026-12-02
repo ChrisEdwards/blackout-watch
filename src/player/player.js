@@ -108,6 +108,7 @@ export class Player {
   update(dt, input, blocked) {
     const ctx = this.ctx, physics = ctx.physics, M = this.cls.move, settings = ctx.settings;
     if (!this.alive) { this._updateCamera(dt); return; }
+    if (this.ride) { this.ride.heli.updateRideCamera(this, dt); this.sprinting = false; this.healing = 0; return; }
     // ---- input ----
     let fx = 0, fz = 0;
     if (!blocked) {

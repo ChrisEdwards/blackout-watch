@@ -10,7 +10,8 @@
 // world = a hostile shouting, heard in 3D.
 export const SPEAKERS = {
   overwatch: { callsign: 'OVERWATCH', channel: 'radio' },
-  dustoff: { callsign: 'DUSTOFF 2-1', channel: 'radio', bed: 'rotor' },
+  // the MH-60M crew (role id kept as 'dustoff' so the cast file still matches)
+  dustoff: { callsign: 'SHADOW 2-1', channel: 'radio', bed: 'rotor' },
   wraith: { callsign: 'WRAITH-ONE', channel: 'self' },
   saber: { callsign: 'SABER 2-2', channel: 'net' },
   hq: { callsign: 'HOSTILE NET', channel: 'enemyRadio' },
@@ -48,14 +49,14 @@ export const LINES = {
   // ---- extraction
   'ow.extract': ['overwatch', 'Upload complete. Relay is ours. Get to the southern helipad, one-fifty meters uphill. Ridge fog is rolling in thick.', '[relieved, then serious, radio voice]'],
   'ow.pursuit': ['overwatch', 'Pursuit team on your six, coming down from the tower road.', OW_URGENT],
-  'ow.lz': ['overwatch', 'You are at the LZ. Pop green smoke to mark it for Dustoff.', OW],
-  'wr.smoke': ['wraith', 'Dustoff, Wraith. Smoke is out. LZ is hot.', '[urgent, breathless]'],
-  'df.smoke': ['dustoff', 'Wraith-One, Dustoff two-one. I see green smoke. Twenty seconds out. Hold the perimeter!', PILOT],
+  'ow.lz': ['overwatch', 'You are at the LZ. Pop green smoke to mark it for Shadow.', OW],
+  'wr.smoke': ['wraith', 'Shadow, Wraith. Smoke is out. LZ is hot.', '[urgent, breathless]'],
+  'df.smoke': ['dustoff', 'Wraith-One, Shadow two-one. I see green smoke. Twenty seconds out. Hold the perimeter!', PILOT],
   'df.ten': ['dustoff', 'Ten seconds! Coming in hot. Keep their heads down!', PILOT],
   'df.fire': ['dustoff', 'Taking fire from the tree line! Make it quick, Wraith!', '[urgent, shouting over loud helicopter rotor noise]'],
   'df.landed': ['dustoff', 'Wheels down! Get aboard, Wraith!', PILOT],
   'wr.board': ['wraith', "I'm on! Go, go!", '[shouting, breathless]'],
-  'df.board': ['dustoff', 'Wraith-One aboard. Dustoff two-one, wheels up. Nice work out there.', '[relieved, warm, shouting over helicopter rotor noise]'],
+  'df.board': ['dustoff', 'Wraith-One aboard. Shadow two-one, wheels up. Nice work out there.', '[relieved, warm, shouting over helicopter rotor noise]'],
   'ow.complete': ['overwatch', 'Overwatch, all stations. Relay is dark, and the package is ours. Wraith-One, outstanding work. Overwatch out.', '[warm, proud, composed]'],
   // ---- reactive
   'ow.hurt1': ['overwatch', 'Wraith, your vitals are dropping. Get in cover and patch up.', '[concerned, urgent]'],
@@ -83,8 +84,8 @@ export const LINES = {
   'net.c1': ['overwatch', 'All stations, Overwatch. Weather cell moving up the valley. Expect lightning within the hour.', OW],
   'net.d1': ['saber', 'Saber two-two, set.', '[calm radio voice]'],
   'net.d2': ['overwatch', 'Roger, two-two. Hold there.', OW],
-  'net.e1': ['overwatch', 'Dustoff two-one, Overwatch. Stand by for extraction tasking.', OW],
-  'net.e2': ['dustoff', 'Dustoff two-one, standing by. Spun up and ready.', '[calm, confident radio voice]'],
+  'net.e1': ['overwatch', 'Shadow two-one, Overwatch. Stand by for extraction tasking.', OW],
+  'net.e2': ['dustoff', 'Shadow two-one, standing by. Spun up and ready.', '[calm, confident radio voice]'],
   // ---- the hostiles' own net, heard from their radios
   'hq.alert': ['hq', 'All units, all units! Intruder at the relay. Converge on the outpost, now!', '[shouting, commanding]'],
   'hq.check1': ['hq', 'Patrol, radio check. Patrol, respond.', '[stern, suspicious]'],
