@@ -288,12 +288,14 @@ const BARK_FRAG = fs => fs
     vec3 bc = bAlb.rgb * uBarkTone * mix(vec3(0.9, 0.93, 0.97), vec3(1.07, 1.0, 0.93), vBark.x) * (0.86 + 0.28 * vBark.y);
     float bMicroK = 1.0 - smoothstep(2.0, 9.0, bDist);
     vec2 bmUv = bUv * vec2(4.0, 8.0);
-    if (bMicroK > 0.0) bc *= mix(1.0, textureGrad(uMicroMap, bmUv, bdx * 4.0, bdy * 8.0).r / 0.214, 0.5 * bMicroK);
+    if (bMicroK > 0.0) bc *= mix(1.0, textureGrad(uMicroMap, bmUv, bdx * 4.0, bdy * 8.0).r / 0.214, 0.12 * bMicroK);
     vec3 bwN = inverseTransformDirection(bN, viewMatrix);
     float hm = vBark.z, Ht = max(vBark.w, 1.0);
     // rain streaks run down the bark from branch stubs and crotches
     float streak = bNoise(vec3(vBarkUv.x * 9.0, hm * 0.35, vBarkH * 17.0)) * 0.7 + bNoise(vec3(vBarkUv.x * 23.0, hm * 0.8, 3.0)) * 0.3;
     bc *= mix(1.0, 0.8, smoothstep(0.5, 0.85, streak));
+    // anti-tiling: large, slow tone drift up and around the trunk hides the 2 m texture repeat
+    bc *= 0.88 + 0.24 * bNoise(vec3(vBarkUv.x * 0.7, hm * 0.45, vBarkH * 23.0));
     // soil splashed onto the lowest half metre
     float splash = 1.0 - smoothstep(0.0, 0.7, hm + (bAlb.a - 0.5) * 0.3);
     bc = mix(bc, bc * vec3(0.66, 0.6, 0.55), splash * 0.55);
@@ -330,7 +332,7 @@ const BARK_FRAG = fs => fs
       mapN.xy *= normalScale * (1.0 - bMoss * 0.65);
       if (bMicroK > 0.0) {
         vec3 dN = textureGrad(uMicroNormal, bmUv, bdx * 4.0, bdy * 8.0).xyz * 2.0 - 1.0;
-        dN.xy *= bMicroK * (1.0 - bMoss);
+        dN.xy *= 0.4 * bMicroK * (1.0 - bMoss);
         vec3 t = mapN + vec3(0.0, 0.0, 1.0), u = dN * vec3(-1.0, -1.0, 1.0);   // reoriented normal mapping
         mapN = t * dot(t, u) / t.z - u;
       }
@@ -479,7 +481,7 @@ export class Forest {
       firA: ['barkFir', [1, 1, 1], 0.0, 0.03, 1],
       firB: ['barkFirOld', [0.96, 0.95, 0.96], -0.1, 0.035, 1],
       cedar: ['barkCedar', [1, 1, 1], 0.15, 0.025, 0.3],
-      snag: ['barkSnag', [1, 1, 1], -0.3, 0.04, 0.6],
+      snag: ['barkDead', [1, 1, 1], -0.3, 0.03, 0.6],
     };
     const barkMats = {}, heroMats = {};
     for (const k in barkDefs) { barkMats[k] = barkMat(...barkDefs[k]); if (heroR) heroMats[k] = barkMat(...barkDefs[k], true); }

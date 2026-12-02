@@ -200,7 +200,7 @@ export class Props {
 
   _buildLogs() {
     const { tex } = this.ctx;
-    const bark = tex.get('bark', 512);
+    const bark = tex.get('barkDead', 512);
     const moss = tex.get('moss', 512);
     const geo = new THREE.CylinderGeometry(1, 1, 1, 14, 6, false);
     geo.rotateZ(Math.PI / 2); // along x
@@ -212,7 +212,7 @@ export class Props {
     }
     geo.computeVertexNormals();
     const uv = geo.attributes.uv;
-    const mat = new THREE.MeshStandardMaterial({ map: bark.map, normalMap: bark.normalMap, roughnessMap: bark.orm, roughness: 1, metalness: 0, color: 0xb8aa98 });
+    const mat = new THREE.MeshStandardMaterial({ map: bark.map, normalMap: bark.normalMap, roughnessMap: bark.orm, roughness: 1, metalness: 0, color: 0xe0d8d0 });
     patchMaterial(mat, {
       key: 'log', wet: 1, uniforms: { uMA: { value: moss.map } },
       vertHook: vs => vs.replace('#include <common>', '#include <common>\nvarying vec3 vLN;')
@@ -245,10 +245,10 @@ export class Props {
 
   _buildStumps(rng) {
     const { terrain, physics, tex } = this.ctx;
-    const bark = tex.get('bark', 512);
+    const bark = tex.get('barkDead', 512);
     const geo = new THREE.CylinderGeometry(0.5, 0.62, 1, 12, 1);
     geo.translate(0, 0.5, 0);
-    const mat = patchMaterial(new THREE.MeshStandardMaterial({ map: bark.map, normalMap: bark.normalMap, roughness: 0.95, metalness: 0, color: 0xa89888 }), { key: 'stump', wet: 1 });
+    const mat = patchMaterial(new THREE.MeshStandardMaterial({ map: bark.map, normalMap: bark.normalMap, roughness: 0.95, metalness: 0, color: 0xe0d8d0 }), { key: 'stump', wet: 1 });
     const items = [];
     const S = this.ctx.sitesExclusion;
     for (let k = 0; k < this.ctx.quality.stumps; k++) {
