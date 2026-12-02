@@ -1,4 +1,5 @@
 import './ui/style.css';
+import * as THREE from 'three';
 import { Game } from './game.js';
 import { Bindings, withKeys } from './core/bindings.js';
 
@@ -60,6 +61,39 @@ if (import.meta.env.DEV) window.__dev = {
     P.spawn(d.x + (d.x - h.group.position.x) * 0.6, d.z + (d.z - h.group.position.z) * 0.6, 0);
     P.yaw = Math.atan2(-(d.x - P.pos.x), -(d.z - P.pos.z)); P.pitch = -0.05;
   },
+  // free camera: __dev.look([x,y,z], [tx,ty,tz]); __dev.tree(i, dist, eyeH, lookH) frames a forest tree; __dev.look() resets
+  look(from, to, fov = 50) {
+    if (!from) { game.debugView = null; return; }
+    let c; ['title', 'hud'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
+    game.cineFocus = new THREE.Vector3(...to);
+    game.debugView = cam => {
+      c = c || cam.clone(); c.fov = fov; c.aspect = cam.aspect; c.near = 0.05; c.updateProjectionMatrix();
+      c.position.set(...from); c.lookAt(...to); c.updateMatrixWorld(); return c;
+    };
+  },
+  tree(i = 0, dist = 3, eyeH = 1.6, lookH = 2, az = 0.6, kind) {
+    const T = game.forest.trees.filter(t => (!kind || t.kind === kind) && t.s > 0.7 && Math.hypot(t.x, t.z) < 150);
+    const t = T[i % T.length];
+    this.look([t.x + Math.sin(az) * dist, t.y + eyeH, t.z + Math.cos(az) * dist], [t.x, t.y + lookH, t.z]);
+    return { kind: t.kind, s: t.s, vi: t.vi };
+  },
+  // show a generated texture set (albedo | normal | ORM | height) as an overlay: __dev.tex('barkFir', 1024); __dev.tex() hides it
+  tex(name, size = 512, px = 340) {
+    document.getElementById('devTex')?.remove();
+    if (!name) return;
+    const set = game.ctx.tex.get(name, size), { alb, nor, orm } = set.raw;
+    const wrap = document.createElement('div'); wrap.id = 'devTex';
+    wrap.style.cssText = 'position:fixed;left:0;top:0;z-index:9999;display:flex;gap:4px;background:#000;padding:4px';
+    const views = [[alb, 0], [nor, 0], [orm, 0], [alb, 3]];
+    for (const [buf, ch] of views) {
+      const c = document.createElement('canvas'); c.width = c.height = size; c.style.width = c.style.height = px + 'px';
+      const g = c.getContext('2d'), im = g.createImageData(size, size);
+      for (let i = 0; i < size * size; i++) for (let k = 0; k < 4; k++) im.data[i * 4 + k] = k === 3 ? 255 : ch ? buf[i * 4 + ch] : buf[i * 4 + k];
+      g.putImageData(im, 0, 0); wrap.appendChild(c);
+    }
+    document.body.appendChild(wrap);
+  },
+  weather(state, dur = 1) { game.weather.set(state, dur, true); },
   orbit(az, el, dist, ty = 2, fov = 50) {
     const h = game.mission.heli; let c;
     game.debugView = cam => {

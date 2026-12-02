@@ -2,54 +2,133 @@
 // sword ferns, an infinite camera-following grass field, distant ridge forest and deadfall.
 import * as THREE from 'three';
 import { RNG, noise, noiseB, smoothstep } from '../core/noise.js';
-import { U, WIND_GLSL, patchMaterial, windDepthMaterial } from '../render/shared.js';
+import { patchMaterial, windDepthMaterial, treeDepthMaterial } from '../render/shared.js';
 import { SITES, WORLD } from './layout.js';
 
 // ---------------- geometry builders ----------------
+// Trees use the 'tree' wind layout: aSway = (height / H, distance along branch, H), aBranch = (phase, length, card edge).
 class GeoBuilder {
-  constructor() { this.pos = []; this.nor = []; this.uv = []; this.sway = []; this.idx = []; }
-  vert(p, n, u, v, s0, s1) { this.pos.push(p.x, p.y, p.z); this.nor.push(n.x, n.y, n.z); this.uv.push(u, v); this.sway.push(s0, s1); return this.pos.length / 3 - 1; }
+  constructor(tree = false) { this.tree = tree; this.pos = []; this.nor = []; this.uv = []; this.sway = []; this.br = []; this.idx = []; }
+  vert(p, n, u, v, s0, s1, s2 = 0, b0 = 0, b1 = 0, b2 = 0) {
+    this.pos.push(p.x, p.y, p.z); this.nor.push(n.x, n.y, n.z); this.uv.push(u, v);
+    if (this.tree) { this.sway.push(s0, s1, s2); this.br.push(b0, b1, b2); } else this.sway.push(s0, s1);
+    return this.pos.length / 3 - 1;
+  }
   tri(a, b, c) { this.idx.push(a, b, c); }
   build() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('aSway', new THREE.Float32BufferAttribute(this.sway, 2));
+    g.setAttribute('aSway', new THREE.Float32BufferAttribute(this.sway, this.tree ? 3 : 2));
+    if (this.tree) g.setAttribute('aBranch', new THREE.Float32BufferAttribute(this.br, 3));
     g.setIndex(this.idx);
     g.computeBoundingSphere();
     return g;
   }
 }
 
-function makeTrunk(rng, H, r0, opts = {}) {
-  const b = new GeoBuilder();
-  const radial = 10, segs = opts.segs || 14;
-  const bendX = rng.float(-0.4, 0.4), bendZ = rng.float(-0.4, 0.4);
-  const reps = Math.max(1, Math.round((Math.PI * 2 * r0) / 1.6));
+// Bark tiles are 1.0 m around by 2.5 m tall (see barkFir / barkCedar / barkSnag in texgen).
+const BARK_TILE_U = 1.0, BARK_TILE_V = 2.5;
+
+// Trunk: an irregular, lobed cross-section that drifts with height (no two rings alike), buttress roots that flare
+// into the ground (fluted on cedars), a gentle S-bend, and dead branch stubs on the self-pruned lower bole.
+function makeTrunk(rng, H, r0, kind, opts = {}) {
+  const b = new GeoBuilder(true);
+  const radial = 18, segs = opts.segs || 26;
+  const bendX = rng.float(-0.45, 0.45), bendZ = rng.float(-0.45, 0.45);
+  const sX = rng.float(-0.12, 0.12), sZ = rng.float(-0.12, 0.12);
+  const reps = Math.max(1, Math.round((Math.PI * 2 * r0 * 1.25) / BARK_TILE_U));
   const topFrac = opts.topFrac ?? 1.0;
+  const cedar = kind === 'cedar';
+  // angular harmonics (lobes) with phases that wander up the trunk
+  const harm = [2, 3, 5, 7].map(k => ({ k, a: rng.float(0.015, 0.05) * (k === 2 ? 1.6 : 1), ph: rng.float(0, 6.28), dr: rng.float(-0.35, 0.35) }));
+  const roots = []; const nRoots = cedar ? rng.int(7, 10) : rng.int(4, 7);
+  for (let k = 0; k < nRoots; k++) roots.push({ a: (k / nRoots) * Math.PI * 2 + rng.float(-0.3, 0.3), s: rng.float(0.5, 1.0) });
+  const rootSharp = cedar ? 10 : 5, rootAmp = cedar ? 1.3 : 0.85;
+  const radiusAt = (a, y, t) => {
+    let r = r0 * (1 - 0.88 * t * topFrac);
+    let lob = 1;
+    for (const h of harm) lob += h.a * Math.sin(h.k * a + h.ph + y * h.dr);
+    let flare = 0;
+    const yb = Math.max(0, y + 0.3);
+    for (const rt of roots) {
+      let d = Math.abs(((a - rt.a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI);
+      flare += rt.s * Math.pow(Math.max(0, Math.cos(d)), rootSharp);
+    }
+    const fall = Math.exp(-yb * (cedar ? 0.9 : 1.3));
+    r *= lob * (1 + 0.55 * fall + rootAmp * flare * fall * fall);
+    return r;
+  };
   const p = new THREE.Vector3(), n = new THREE.Vector3();
+  const rowStart = [];
   for (let j = 0; j <= segs; j++) {
-    const t = j / segs, y = t * H * topFrac - 0.6;
-    const flare = 1 + 0.9 * Math.exp(-Math.max(0, y) * 1.4);
-    const r = r0 * (1 - 0.88 * t * topFrac) * flare;
-    const ox = bendX * t * t, oz = bendZ * t * t;
+    const tl = j / segs;
+    const t = Math.pow(tl, 1.25);                     // more rings near the flared base
+    const y = t * H * topFrac - 0.7;
+    const ox = bendX * t * t + sX * Math.sin(t * 5.0), oz = bendZ * t * t + sZ * Math.sin(t * 4.3 + 1);
+    rowStart.push(b.pos.length / 3);
     for (let i = 0; i <= radial; i++) {
       const a = (i / radial) * Math.PI * 2;
-      const wob = 1 + 0.06 * Math.sin(a * 3 + y * 0.7) + (y < 1.5 ? 0.18 * Math.max(0, Math.sin(a * 5)) * (1.5 - y) / 1.5 : 0);
-      p.set(Math.cos(a) * r * wob + ox, y, Math.sin(a) * r * wob + oz);
-      n.set(Math.cos(a), 0.15, Math.sin(a)).normalize();
-      b.vert(p, n, (i / radial) * reps, y / 2.2, Math.pow(Math.max(0, y) / H, 2) * 0.9, 0);
+      const r = radiusAt(a % (Math.PI * 2), y, t);
+      p.set(Math.cos(a) * r + ox, y, Math.sin(a) * r + oz);
+      n.set(Math.cos(a), 0.1, Math.sin(a)).normalize();
+      b.vert(p, n, (i / radial) * reps, y / BARK_TILE_V, Math.max(0, y) / H, 0, H, 0, 0, 0);
     }
   }
   for (let j = 0; j < segs; j++) for (let i = 0; i < radial; i++) {
     const a = j * (radial + 1) + i, c = a + radial + 1;
     b.tri(a, c, a + 1); b.tri(a + 1, c, c + 1);
   }
-  return { geo: b.build(), bendX, bendZ };
+  const trunkVerts = b.pos.length / 3;
+  // dead branch stubs (self-pruned lower bole): short tapered spikes angled slightly down
+  const crownStart = opts.crownStart ?? 0.35;
+  const nStubs = kind === 'snag' ? rng.int(14, 22) : cedar ? rng.int(4, 8) : rng.int(10, 18);
+  const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
+  for (let k = 0; k < nStubs; k++) {
+    const yr = rng.float(2.2, H * topFrac * (kind === 'snag' ? 0.9 : crownStart + 0.04));
+    const t = (yr + 0.7) / (H * topFrac);
+    const a = rng.float(0, Math.PI * 2);
+    const r = radiusAt(a, yr, t) * 0.92;
+    const ox = bendX * t * t + sX * Math.sin(t * 5.0), oz = bendZ * t * t + sZ * Math.sin(t * 4.3 + 1);
+    const len = rng.float(0.25, kind === 'snag' ? 1.6 : 0.9) * (1 - t * 0.5);
+    const rad = rng.float(0.035, 0.075) * (r0 / 0.6);
+    const droop = rng.float(-0.45, 0.05);
+    const dir = tmpA.set(Math.cos(a), droop, Math.sin(a)).normalize();
+    const base = tmpB.set(Math.cos(a) * r + ox, yr, Math.sin(a) * r + oz);
+    const up = Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+    const e1 = new THREE.Vector3().crossVectors(dir, up).normalize(), e2 = new THREE.Vector3().crossVectors(e1, dir).normalize();
+    const sides = 5, st = b.pos.length / 3;
+    for (let ring = 0; ring <= 1; ring++) {
+      const rr = ring ? rad * 0.35 : rad;
+      const c = base.clone().addScaledVector(dir, ring ? len : -0.05);
+      for (let q = 0; q <= sides; q++) {
+        const aa = (q / sides) * Math.PI * 2;
+        const nn = e1.clone().multiplyScalar(Math.cos(aa)).addScaledVector(e2, Math.sin(aa));
+        p.copy(c).addScaledVector(nn, rr);
+        b.vert(p, nn, q / sides * 0.3 + k * 0.17, (yr + ring * len) / BARK_TILE_V, Math.max(0, p.y) / H, 0, H, 0, 0, 0);
+      }
+    }
+    for (let q = 0; q < sides; q++) { const a0 = st + q, c0 = a0 + sides + 1; b.tri(a0, c0, a0 + 1); b.tri(a0 + 1, c0, c0 + 1); }
+    // broken end cap
+    const tip = b.vert(base.clone().addScaledVector(dir, len * 1.04), dir, 0.5 + k * 0.17, (yr + len) / BARK_TILE_V, Math.max(0, yr) / H, 0, H, 0, 0, 0);
+    for (let q = 0; q < sides; q++) b.tri(st + sides + 1 + q, tip, st + sides + 2 + q);
+  }
+  const g = b.build();
+  // smooth normals over the whole trunk, then weld the u-seam so there is no lighting crease
+  g.computeVertexNormals();
+  const nor = g.attributes.normal;
+  for (let j = 0; j <= segs; j++) {
+    const a = rowStart[j], c = a + radial;
+    const x = nor.getX(a) + nor.getX(c), y = nor.getY(a) + nor.getY(c), z = nor.getZ(a) + nor.getZ(c);
+    const l = Math.hypot(x, y, z) || 1;
+    nor.setXYZ(a, x / l, y / l, z / l); nor.setXYZ(c, x / l, y / l, z / l);
+  }
+  void trunkVerts;
+  return { geo: g, bendX, bendZ };
 }
 
-function addBranchCard(b, base, dir, L, W, droop, roll, H, crownC) {
+function addBranchCard(b, base, dir, L, W, droop, roll, H, crownC, phase) {
   const segs = 3;
   const side = new THREE.Vector3(-dir.z, 0, dir.x);
   // roll the card around the branch axis
@@ -68,8 +147,7 @@ function addBranchCard(b, base, dir, L, W, droop, roll, H, crownC) {
       p.set(cx + sideR.x * o, y + sideR.y * o, cz + sideR.z * o);
       // volumetric normal: outward from crown axis, biased up
       n.set(p.x - crownC.x, (p.y - crownC.y) * 0.35 + 0.55, p.z - crownC.z).normalize();
-      const sway = Math.pow(Math.max(0, p.y) / H, 2) * 0.9;
-      b.vert(p, n, t, k, sway, t * 0.9 + 0.1);
+      b.vert(p, n, t, k, Math.max(0, base.y) / H, t, H, phase, L, k);
     }
   }
   for (let s = 0; s < segs; s++) {
@@ -79,7 +157,7 @@ function addBranchCard(b, base, dir, L, W, droop, roll, H, crownC) {
 }
 
 function makeFoliage(rng, H, trunk, kind) {
-  const b = new GeoBuilder();
+  const b = new GeoBuilder(true);
   const cfg = kind === 'cedar'
     ? { start: 0.16, tiers: 26, cards: 7, lmax: 0.2, droop: 0.75, width: 0.75, leaderDroop: true }
     : kind === 'firB'
@@ -100,17 +178,112 @@ function makeFoliage(rng, H, trunk, kind) {
       const L = Lt * rng.float(0.7, 1.1);
       dir.set(Math.cos(ang), 0, Math.sin(ang));
       base.set(ox + dir.x * 0.15, y + rng.float(-0.3, 0.3), oz + dir.z * 0.15);
-      addBranchCard(b, base, dir, L, L * cfg.width + 0.4, cfg.droop * (1 + 0.7 * tt * tt) * rng.float(0.8, 1.2), rng.float(-0.5, 0.5), H, crownC);
+      addBranchCard(b, base, dir, L, L * cfg.width + 0.4, cfg.droop * (1 + 0.7 * tt * tt) * rng.float(0.8, 1.2), rng.float(-0.5, 0.5), H, crownC, rng.next());
     }
   }
   // leader spire
   for (let k = 0; k < 3; k++) {
     dir.set(Math.cos(k * 2.1), 0, Math.sin(k * 2.1));
     base.set(trunk.bendX, H * 0.97, trunk.bendZ);
-    addBranchCard(b, base, new THREE.Vector3(dir.x * 0.25, 0, dir.z * 0.25).normalize(), 1.6, 0.9, 0.6, 1.2, H, crownC); // leader branches droop downward (no upward horns)
+    addBranchCard(b, base, new THREE.Vector3(dir.x * 0.25, 0, dir.z * 0.25).normalize(), 1.6, 0.9, 0.6, 1.2, H, crownC, rng.next()); // leader branches droop downward (no upward horns)
   }
   return b.build();
 }
+
+// Bark shading for the instanced trunks: per-tree UV offset + spiral grain so no two trunks line up, parallax
+// occlusion mapping on the deep furrows up close, per-tree tone, and moss that climbs the base and the wet side of
+// each trunk (amount varies per tree), settling into furrows first. Rain darkens and glosses it via patchMaterial.
+const BARK_VERT = vs => vs
+  .replace('#include <common>', '#include <common>\nvarying vec2 vBarkUv; varying vec4 vBark;')
+  .replace('#include <uv_vertex>', `#include <uv_vertex>
+    {
+    #ifdef USE_INSTANCING
+      vec3 bOrg = instanceMatrix[3].xyz; float bS = length(instanceMatrix[0].xyz);
+    #else
+      vec3 bOrg = vec3(0.0); float bS = 1.0;
+    #endif
+      float bh1 = fract(sin(dot(bOrg.xz, vec2(12.9898, 78.233))) * 43758.5453);
+      float bh2 = fract(sin(dot(bOrg.xz, vec2(39.3468, 11.135))) * 24634.6345);
+      float hm = position.y * bS;
+      vBarkUv = uv + vec2(bh1 * 13.0 + position.y * (bh2 - 0.5) * 0.05, bh2 * 7.0);
+      vBark = vec4(bh1, bh2, hm, aSway.z * bS);
+    }`);
+const BARK_FRAG = fs => fs
+  .replace('#include <common>', `#include <common>
+    varying vec2 vBarkUv; varying vec4 vBark;
+    uniform sampler2D uMossMap; uniform float uBarkDepth; uniform float uMossBias; uniform vec3 uBarkTone;
+    float bHash(float n){ return fract(sin(n) * 43758.5453); }
+    float bNoise(vec3 p){
+      vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      float n = dot(i, vec3(1.0, 57.0, 113.0));
+      return mix(mix(mix(bHash(n), bHash(n + 1.0), f.x), mix(bHash(n + 57.0), bHash(n + 58.0), f.x), f.y),
+                 mix(mix(bHash(n + 113.0), bHash(n + 114.0), f.x), mix(bHash(n + 170.0), bHash(n + 171.0), f.x), f.y), f.z);
+    }`)
+  .replace('#include <map_fragment>', `
+    vec2 bUv = vBarkUv;
+    vec2 bdx = dFdx(vBarkUv), bdy = dFdy(vBarkUv);
+    float bDist = length(vViewPosition);
+    float pomK = (1.0 - smoothstep(5.0, 20.0, bDist)) * uBarkDepth * clamp(vBark.w / 20.0, 0.25, 1.2);
+    if (pomK > 0.002) {
+      // parallax occlusion mapping, tangent frame from screen-space derivatives (no tangent attribute needed)
+      vec3 Vv = normalize(vViewPosition); vec3 Nn = normalize(vNormal);
+      vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
+      vec3 q1p = cross(q1, Nn), q0p = cross(Nn, q0);
+      vec3 T = q1p * bdx.x + q0p * bdy.x, B = q1p * bdx.y + q0p * bdy.y;
+      float det = max(dot(T, T), dot(B, B)); float isc = det == 0.0 ? 0.0 : inversesqrt(det);
+      T *= isc; B *= isc;
+      vec3 Vt = vec3(dot(Vv, T), dot(Vv, B), dot(Vv, Nn));
+      Vt.z = max(Vt.z, 0.3);
+      vec2 P = Vt.xy / Vt.z * pomK / vec2(${BARK_TILE_U.toFixed(2)}, ${BARK_TILE_V.toFixed(2)});
+      float NL = mix(8.0, 20.0, 1.0 - abs(Vt.z));
+      float layer = 1.0 / NL; vec2 dUV = P * layer;
+      float cur = 0.0; vec2 uvp = bUv;
+      float dm = 1.0 - textureGrad(map, uvp, bdx, bdy).a;
+      for (int i = 0; i < 20; i++) {
+        if (cur >= dm || float(i) >= NL) break;
+        uvp -= dUV; dm = 1.0 - textureGrad(map, uvp, bdx, bdy).a; cur += layer;
+      }
+      vec2 prv = uvp + dUV;
+      float aft = dm - cur, bef = (1.0 - textureGrad(map, prv, bdx, bdy).a) - cur + layer;
+      bUv = mix(uvp, prv, clamp(aft / (aft - bef + 1e-5), 0.0, 1.0));
+    }
+    vec4 bAlb = textureGrad(map, bUv, bdx, bdy);
+    diffuseColor.rgb *= bAlb.rgb * uBarkTone * mix(vec3(0.88, 0.92, 0.97), vec3(1.08, 1.0, 0.92), vBark.x) * (0.82 + 0.32 * vBark.y);
+    // moss: a sock at the base, a band up the wet side, patchy, filling furrows first
+    float bMoss = 0.0;
+    {
+      vec3 bwN = inverseTransformDirection(normalize(vNormal), viewMatrix);
+      float hm = vBark.z, Ht = max(vBark.w, 1.0);
+      float side = dot(normalize(bwN.xz + 1e-4), normalize(vec2(-0.35, -1.0))) * 0.5 + 0.5;
+      float patchy = bNoise(vFogWorld * vec3(1.1, 0.35, 1.1) + vBark.x * 31.0);
+      float fine = bNoise(vFogWorld * vec3(6.0, 3.0, 6.0)) * 0.6 + bNoise(vFogWorld * vec3(19.0, 11.0, 19.0)) * 0.4;
+      vec4 mossT = texture2D(uMossMap, vBarkUv * vec2(4.0, 10.0));
+      float sock = (1.0 - smoothstep(0.1, 0.5 + 2.5 * vBark.y * vBark.y, hm)) * (0.55 + 0.45 * vBark.y);
+      float band = side * side * smoothstep(0.25, 0.9, vBark.y + uMossBias) * (1.0 - smoothstep(Ht * 0.15, Ht * 0.55, hm));
+      float zone = max(sock, band);
+      float aff = textureGrad(roughnessMap, bUv, bdx, bdy).a;
+      // clumpy edge: moss height + fine noise break the boundary into cushions instead of a painted gradient
+      bMoss = smoothstep(0.6, 0.7, zone * (0.35 + 0.8 * patchy) + aff * 0.3 + (fine - 0.5) * 0.35 + (mossT.a - 0.5) * 0.3 + uMossBias * 0.4);
+      vec3 mossC = mossT.rgb * vec3(0.95, 1.12, 0.75);
+      mossC = mix(mossC, mossC * vec3(1.15, 1.05, 0.7), patchy);
+      diffuseColor.rgb = mix(diffuseColor.rgb, mossC, bMoss);
+    }`)
+  .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * textureGrad(roughnessMap, bUv, bdx, bdy).g;
+    roughnessFactor = mix(roughnessFactor, 0.97, bMoss);`)
+  .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replaceAll('vNormalMapUv', 'vBarkUv'))
+  .replace('#include <normal_fragment_maps>', `{
+      vec3 mapN = textureGrad(normalMap, bUv, bdx, bdy).xyz * 2.0 - 1.0;
+      mapN.xy *= normalScale * (1.0 - bMoss * 0.65);
+      normal = normalize(tbn * mapN);
+    }`)
+  .replace('#include <aomap_fragment>', `{
+      float ambientOcclusion = mix(textureGrad(aoMap, bUv, bdx, bdy).r, 1.0, bMoss * 0.6);
+      reflectedLight.indirectDiffuse *= ambientOcclusion;
+      #if defined( USE_ENVMAP ) && defined( STANDARD )
+        float dotNV = saturate( dot( geometryNormal, geometryViewDir ) );
+        reflectedLight.indirectSpecular *= computeSpecularOcclusion( dotNV, ambientOcclusion, material.roughness );
+      #endif
+    }`);
 
 function makeFern(rng) {
   const b = new GeoBuilder();
@@ -187,34 +360,53 @@ export class Forest {
     const { terrain, physics, tex } = this.ctx;
     const rng = new RNG(77);
     // ---- materials ----
-    const bark = tex.get('bark', 512);
-    const barkMat = patchMaterial(new THREE.MeshStandardMaterial({
-      map: bark.map, normalMap: bark.normalMap, roughnessMap: bark.orm, aoMap: bark.orm, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(1.6, 1.6),
-    }), { wind: 'instanced', wet: 1, key: 'bark' });
+    const bsz = this.ctx.quality.shadow >= 2048 ? 1024 : 512;
+    const moss = tex.get('moss', 512);
+    const barkMat = (recipe, tone, mossBias, depth) => {
+      const set = tex.get(recipe, bsz);
+      const m = new THREE.MeshStandardMaterial({
+        map: set.map, normalMap: set.normalMap, roughnessMap: set.orm, aoMap: set.orm, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(1.5, 1.5),
+      });
+      return patchMaterial(m, {
+        wind: 'tree', wet: 1, key: 'bark|' + recipe, vertHook: BARK_VERT, fragHook: BARK_FRAG,
+        uniforms: { uMossMap: { value: moss.map }, uBarkDepth: { value: bsz >= 1024 ? depth : 0 }, uMossBias: { value: mossBias }, uBarkTone: { value: new THREE.Color(...tone) } },
+      });
+    };
+    const barkMats = {
+      firA: barkMat('barkFir', [1, 1, 1], 0.0, 0.05),
+      firB: barkMat('barkFir', [0.95, 0.95, 0.97], -0.1, 0.055),
+      cedar: barkMat('barkCedar', [1, 1, 1], 0.15, 0.03),
+      snag: barkMat('barkSnag', [1, 1, 1], -0.3, 0.035),
+    };
     const branch = tex.get('firBranch', 512);
     const foliageMat = patchMaterial(new THREE.MeshStandardMaterial({
       map: branch.map, normalMap: branch.normalMap, roughnessMap: branch.orm, alphaTest: 0.45, side: THREE.DoubleSide,
       roughness: 1, metalness: 0, alphaToCoverage: true, color: 0xffffff,
     }), {
-      wind: 'instanced', wet: 0.6, key: 'foliage',
+      wind: 'tree', wet: 0.6, key: 'foliage',
       fragHook: fs => fs.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         // subsurface-ish transmission when backlit by the low sun
         { vec3 vd = normalize(vFogWorld - cameraPosition); float bl = pow(max(dot(vd, uSunDir), 0.0), 4.0);
           reflectedLight.indirectDiffuse += diffuseColor.rgb * uFogSunColor * bl * 0.9; }`),
     });
-    const depthMat = windDepthMaterial(branch.map, 0.45);
-    const trunkDepth = windDepthMaterial(null, 0);
-    this.materials = { barkMat, foliageMat };
+    const depthMat = treeDepthMaterial(branch.map, 0.45);
+    const trunkDepth = treeDepthMaterial(null, 0);
+    this.materials = { barkMats, foliageMat };
 
-    // ---- variants ----
+    // ---- variants: two distinct trunks + crowns per species, so neighbours never share a silhouette ----
     const kinds = ['firA', 'firB', 'cedar', 'snag'];
     const heights = { firA: 34, firB: 42, cedar: 27, snag: 17 };
     const radii = { firA: 0.55, firB: 0.62, cedar: 0.75, snag: 0.45 };
+    const crownStart = { firA: 0.34, firB: 0.42, cedar: 0.16, snag: 0.9 };
+    const NV = 2;
     const variants = {};
     for (const k of kinds) {
-      const H = heights[k];
-      const trunk = makeTrunk(rng, H, radii[k], k === 'snag' ? { topFrac: 0.85 } : {});
-      variants[k] = { H, r: radii[k], trunk: trunk.geo, foliage: k === 'snag' ? null : makeFoliage(rng, H, trunk, k) };
+      variants[k] = [];
+      for (let vi = 0; vi < NV; vi++) {
+        const H = heights[k] * (vi ? 0.94 : 1);
+        const trunk = makeTrunk(rng, H, radii[k], k, k === 'snag' ? { topFrac: 0.85, crownStart: 0.9 } : { crownStart: crownStart[k] });
+        variants[k].push({ H, r: radii[k], trunk: trunk.geo, foliage: k === 'snag' ? null : makeFoliage(rng, H, trunk, k) });
+      }
     }
 
     // ---- scatter ----
@@ -241,23 +433,22 @@ export class Forest {
         const hue = rng.float(-0.04, 0.04);
         const color = new THREE.Color().setHSL(0.0, 0, 1).multiplyScalar(rng.float(0.82, 1.12));
         color.r *= 1 + hue; color.b *= 1 - hue;
-        if (kind === 'snag') color.setRGB(0.75, 0.75, 0.78);
-        const it = { x, y: y - 0.2, z, s, rot: rng.float(0, Math.PI * 2), color, kind };
+        if (kind === 'snag') color.setRGB(0.92, 0.92, 0.95);
+        const it = { x, y: y - 0.2, z, s, rot: rng.float(0, Math.PI * 2), color, kind, vi: rng.int(0, NV - 1), tiltX: rng.float(-0.025, 0.025), tiltZ: rng.float(-0.025, 0.025) };
         lists[kind].push(it);
         this.trees.push(it);
-        const v = variants[kind];
+        const v = variants[kind][it.vi];
         const cr = v.r * s * 1.25;
         physics.addCylinder(x, z, Math.max(0.12, cr), y - 1, y + v.H * s * 0.92, 'wood', { tree: true });
       }
     }
     // ---- meshes ----
-    for (const k of kinds) {
-      const v = variants[k];
-      buildInstanced(this.group, v.trunk, barkMat, lists[k], { color: new THREE.Color(1, 1, 1), depthMat: trunkDepth });
-      if (v.foliage) {
-        // pass per-instance color for tint variety
-        buildInstanced(this.group, v.foliage, foliageMat, lists[k], { color: new THREE.Color(1, 1, 1), depthMat: depthMat });
-      }
+    for (const k of kinds) for (let vi = 0; vi < NV; vi++) {
+      const v = variants[k][vi], list = lists[k].filter(it => it.vi === vi);
+      if (!list.length) continue;
+      buildInstanced(this.group, v.trunk, barkMats[k], list, { color: new THREE.Color(1, 1, 1), depthMat: trunkDepth });
+      // per-instance color gives the crowns tint variety
+      if (v.foliage) buildInstanced(this.group, v.foliage, foliageMat, list, { color: new THREE.Color(1, 1, 1), depthMat });
     }
 
     // canopy density mask (for grass suppression, AI concealment, rain shelter)

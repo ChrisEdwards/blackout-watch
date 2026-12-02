@@ -76,6 +76,64 @@ vec3 windOffset(vec3 wp, float sway, float flutter){
 }
 `;
 
+// Tree wind, after Crytek's vegetation animation (GPU Gems 3, ch. 16) and SpeedTree's hierarchy:
+//  1. main bending: the whole tree leans from its base, phase and gusts taken from the tree's ORIGIN (never per vertex,
+//     which is what made crowns shear and jitter), length-preserving so the top drops as it leans, at the tree's own
+//     slow natural frequency (taller = slower);
+//  2. branch bending: each branch bobs as a unit with its own phase and frequency, amplitude growing to the tip;
+//  3. edge flutter: a few millimetres to centimetres of needle-tip shiver, phase-coherent along the branch.
+// Gust fronts travel downwind across the forest, so you can watch a gust roll through the canopy.
+// aSway = (height / H, distance along branch 0..1, H in local units); aBranch = (branch phase, branch length, card edge).
+export const TREE_WIND_GLSL = /* glsl */`
+float bwHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec4 bwTri(vec4 x){ x = abs(fract(x + 0.5) * 2.0 - 1.0); return x * x * (3.0 - 2.0 * x); }
+vec3 treeWind(vec3 org, vec3 rel, float sc, vec3 sw, vec3 br){
+  float Hw = sw.z * sc;
+  float seed = bwHash(org.xz);
+  vec2 side = vec2(-uWindDir.y, uWindDir.x);
+  float x = dot(org.xz, uWindDir), y = dot(org.xz, side);
+  float g1 = sin(uTime * 0.42 - x * 0.045 + sin(y * 0.021) * 1.5);
+  float g2 = sin(uTime * 0.19 - x * 0.017 + 1.3 + y * 0.009);
+  float gust = clamp(0.5 + 0.35 * g1 + 0.3 * g2, 0.0, 1.0);
+  float w = uWindStrength * (0.55 + 0.9 * gust * (0.35 + uGust));
+  float f0 = 0.2 * sqrt(30.0 / max(Hw, 3.0)) * (0.88 + 0.24 * seed);          // Hz
+  vec4 tw = bwTri(vec4(uTime * f0 + seed, uTime * f0 * 1.37 + seed * 3.1, uTime * f0 * 0.71 + seed * 5.3, 0.0)) * 2.0 - 1.0;
+  float along = w * (0.55 + 0.3 * tw.x + 0.15 * tw.y);
+  float across = w * 0.16 * tw.z;
+  vec2 bend = (uWindDir * along + side * across) * 0.024;
+  float push = 0.0;
+  vec3 pd = org - uPush.xyz; float pl = length(pd.xz);
+  if (uPush.w > 0.0 && pl < 26.0) {
+    push = uPush.w * (1.0 - pl / 26.0);
+    bend += normalize(pd.xz + 1e-4) * push * 0.035 * (0.8 + 0.25 * sin(uTime * 6.0 + pl));
+  }
+  float hN = clamp(sw.x, 0.0, 1.2);
+  vec3 off = vec3(bend.x, 0.0, bend.y) * Hw * hN * hN;
+  float L = length(rel);
+  off = normalize(rel + off) * L - rel;                                           // keep length: the top dips as it leans
+  float bt = sw.y;
+  if (bt > 0.0) {
+    float ph = br.x * 17.0 + seed * 11.0;
+    float bf = 0.9 + 0.6 * fract(br.x * 7.13);
+    vec4 bw = bwTri(vec4(uTime * bf + ph, uTime * bf * 0.53 + ph * 1.7, uTime * bf * 3.1 + ph * 2.3 + bt * 0.6, 0.0)) * 2.0 - 1.0;
+    float energy = w * (0.45 + 0.55 * gust) + push * 1.6;
+    float amp = bt * bt * br.y * sc * (0.006 + 0.03 * energy);
+    vec3 bo = vec3(0.0, (bw.x * 0.7 + bw.y * 0.3) * amp, 0.0);
+    bo.xz += uWindDir * amp * (0.7 + 0.3 * bw.y) * 0.5;
+    bo.y += bw.z * bt * sc * (0.003 + 0.012 * energy) * (0.4 + 0.6 * br.z);   // needle-tip flutter
+    off += bo;
+  }
+  return off;
+}
+`;
+const TREE_VERTEX = /* glsl */`
+      #ifdef USE_INSTANCING
+        vec3 tOrg = instanceMatrix[3].xyz;
+        mat3 bwIm = mat3(instanceMatrix); float s2 = dot(bwIm[0], bwIm[0]);
+        vec3 tRel = (instanceMatrix * vec4(position, 1.0)).xyz - tOrg;
+        transformed += transpose(bwIm) * treeWind(tOrg, tRel, sqrt(s2), aSway, aBranch) / s2;
+      #endif`;
+
 const VARY_V = `varying vec3 vFogWorld;\n`;
 
 // Patch a MeshStandard/Physical material.
@@ -90,8 +148,11 @@ export function patchMaterial(mat, opts = {}) {
     if (prev && prev !== THREE.Material.prototype.onBeforeCompile) prev(shader, renderer);
     Object.assign(shader.uniforms, U);
     let vs = shader.vertexShader, fs = shader.fragmentShader;
-    vs = vs.replace('#include <common>', '#include <common>\n' + VARY_V + WIND_GLSL + (wind ? 'attribute vec2 aSway;\n' : ''));
-    if (wind === 'instanced') {
+    const attrs = wind === 'tree' ? 'attribute vec3 aSway; attribute vec3 aBranch;\n' + TREE_WIND_GLSL : wind ? 'attribute vec2 aSway;\n' : '';
+    vs = vs.replace('#include <common>', '#include <common>\n' + VARY_V + WIND_GLSL + attrs);
+    if (wind === 'tree') {
+      vs = vs.replace('#include <begin_vertex>', '#include <begin_vertex>' + TREE_VERTEX);
+    } else if (wind === 'instanced') {
       vs = vs.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
         vec3 iwp = (instanceMatrix * vec4(position, 1.0)).xyz;
@@ -144,6 +205,19 @@ export function windDepthMaterial(map, alphaTest = 0.5) {
       #endif`);
   };
   m.customProgramCacheKey = () => 'bwdepth|' + (map ? 1 : 0);
+  return m;
+}
+
+// Shadow depth material for trees: same three-level wind as the tree materials, so shadows sway in sync.
+export function treeDepthMaterial(map, alphaTest = 0.5) {
+  const m = new THREE.MeshDepthMaterial({ map, alphaTest, side: THREE.DoubleSide });
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, U);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + WIND_GLSL + 'attribute vec3 aSway; attribute vec3 aBranch;\n' + TREE_WIND_GLSL)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>' + TREE_VERTEX);
+  };
+  m.customProgramCacheKey = () => 'bwtreedepth|' + (map ? 1 : 0);
   return m;
 }
 

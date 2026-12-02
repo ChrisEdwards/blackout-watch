@@ -56,6 +56,18 @@ vec3 worley(vec2 uv, float freq, float jitter){
   }
   return vec3(f1,f2,id);
 }
+// periodic anisotropic worley (freq per axis, integers): returns (F1, F2, cellId)
+vec3 worleyA(vec2 uv, vec2 freq, float jitter){
+  vec2 p = uv*freq; vec2 i = floor(p), f = fract(p);
+  float f1 = 9.0, f2 = 9.0; float id = 0.0;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+    vec2 g = vec2(x,y); vec2 c = mod(i+g, freq);
+    vec2 o = 0.5 + (hash22(c)-0.5)*jitter;
+    float d = length(g+o-f);
+    if(d<f1){ f2=f1; f1=d; id = hash12(c*1.7+3.1); } else if(d<f2){ f2=d; }
+  }
+  return vec3(f1,f2,id);
+}
 vec3 toLinear(vec3 c){ return pow(c, vec3(2.2)); }
 `;
 
@@ -203,6 +215,92 @@ export const RECIPES = {
       c = mix(c, inner, smoothstep(0.55, 0.8, fine) * (1.0 - ridge) * 0.6);
       c = mix(c, vec3(0.2, 0.26, 0.12), smoothstep(0.64, 0.78, fbm(uv + 5.0, 3.0, 4)) * 0.45 * ridge); // moss/lichen
       s.albedo = c; s.height = h; s.rough = 0.92; s.ao = 0.25 + 0.75 * smoothstep(0.0, 0.5, h); s.metal = 0.0; s.alpha = 1.0;
+      return s;
+    }` },
+  // ---- trunk barks. One tile = 1.0 m around x 2.5 m tall (the trunk UVs match), so features are authored
+  // with vertical cell counts 2.5x smaller per metre. Albedo alpha = height (for parallax), ORM alpha = where moss
+  // and lichen take hold (furrows, rough plates).
+  barkFir: { n: 9.0, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      // Mature Douglas-fir: broad, flat-topped corky ridges that run long, braid, split and rejoin, separated by
+      // deep, narrow, dark furrows. Elongated Voronoi (cells ~11 cm x 80 cm) under a strong sideways domain warp
+      // that changes with height, so ridges wander and never line up.
+      float wx = (fbm(vec2(uv.x * 0.5, uv.y) + 0.31, 3.0, 4) - 0.5) * 0.22 + (gnoise(uv * vec2(7.0, 2.0), vec2(7.0, 2.0)) - 0.5) * 0.08;
+      float wy = (fbm(uv + 0.57, 2.0, 3) - 0.5) * 0.1;
+      vec2 q = uv + vec2(wx, wy);
+      vec3 w = worleyA(q, vec2(8.0, 2.0), 1.0);
+      vec3 w2 = worleyA(q + vec2(0.37, 0.21), vec2(14.0, 2.0), 1.0);
+      float edge = min(w.y - w.x, (w2.y - w2.x) * 1.4 + 0.3 * step(0.45, w2.z) + 0.03);   // a second net splits some ridges
+      float wall = smoothstep(0.06, 0.24 + 0.1 * w.z, edge);       // steep furrow walls, furrows ~3 cm wide
+      float top = smoothstep(0.25, 0.7, edge);                      // slight crown on the flat ridge tops
+      float lam = gnoise(vec2(q.x * 40.0, q.y * 120.0), vec2(40.0, 120.0));
+      float flake = smoothstep(0.6, 0.78, gnoise(q * vec2(30.0, 45.0), vec2(30.0, 45.0)));
+      float cross = smoothstep(0.84, 0.96, gnoise(vec2(q.x * 18.0, q.y * 30.0), vec2(18.0, 30.0))) * wall;
+      float fine = fbm(q, 24.0, 4);
+      float h = wall * (0.62 + 0.18 * top + 0.12 * lam + 0.08 * fine) - cross * 0.3 - flake * 0.05 * wall;
+      h = clamp(h, 0.0, 1.0);
+      vec3 furrow = mix(vec3(0.035, 0.022, 0.016), vec3(0.11, 0.06, 0.035), smoothstep(0.0, 0.3, h));
+      vec3 cork = mix(vec3(0.25, 0.18, 0.13), vec3(0.38, 0.31, 0.26), fine * 0.6 + w.z * 0.4);
+      cork = mix(cork, vec3(0.47, 0.43, 0.39), flake * 0.4 + top * 0.12);           // weathered grey scale on top
+      cork = mix(cork, vec3(0.34, 0.17, 0.09), smoothstep(0.7, 0.9, fine) * 0.35);    // cinnamon where scales flaked off
+      vec3 c = mix(furrow, cork, smoothstep(0.35, 0.6, h));
+      c *= 1.0 - cross * 0.55;
+      float lich = smoothstep(0.62, 0.74, fbm(uv + 7.3, 4.0, 4)) * wall;
+      c = mix(c, vec3(0.5, 0.55, 0.43), lich * 0.5);                                  // pale crust lichen on ridges
+      s.albedo = c; s.height = h; s.rough = 0.93 - flake * 0.05; s.ao = 0.15 + 0.85 * smoothstep(0.05, 0.6, h); s.metal = 0.0;
+      s.alpha = clamp(1.0 - wall * 0.7 + lich * 0.3, 0.0, 1.0);
+      return s;
+    }` },
+  barkCedar: { n: 7.0, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      // Western red cedar: long fibrous strips that interweave in a shallow net, grey outer weathering over red-brown.
+      vec2 wv = vec2(fbm(uv * vec2(1.0, 1.0) + 0.2, 3.0, 4) - 0.5, 0.0);
+      vec2 q = uv + wv * 0.08;
+      vec3 w = worleyA(q, vec2(16.0, 2.0), 0.9);
+      float edge = w.y - w.x;
+      float strip = smoothstep(0.0, 0.3, edge);
+      float fib = gnoise(vec2(q.x * 260.0, q.y * 10.0), vec2(260.0, 10.0));
+      float fib2 = gnoise(vec2(q.x * 110.0, q.y * 5.0), vec2(110.0, 5.0));
+      float peel = smoothstep(0.7, 0.85, gnoise(vec2(q.x * 30.0, q.y * 6.0), vec2(30.0, 6.0))) * strip;
+      float fine = fbm(q, 16.0, 4);
+      float h = strip * (0.6 + 0.25 * fib + 0.15 * fib2) * (0.85 + 0.25 * w.z) - peel * 0.12;
+      h = clamp(h, 0.0, 1.0);
+      vec3 red = mix(vec3(0.36, 0.17, 0.09), vec3(0.5, 0.27, 0.15), fine);
+      vec3 grey = mix(vec3(0.38, 0.33, 0.29), vec3(0.56, 0.52, 0.47), fib * 0.6 + fine * 0.4);
+      float weather = smoothstep(0.45, 0.75, fbm(q * vec2(2.0, 1.0) + 3.0, 4.0, 4) + h * 0.25) * 0.85;
+      vec3 c = mix(red, grey, weather);
+      c = mix(c, red * 1.1, peel);                                                 // freshly peeled strips show red
+      c = mix(vec3(0.08, 0.045, 0.03), c, smoothstep(0.03, 0.3, h));
+      c *= 0.85 + 0.25 * fib;
+      s.albedo = c; s.height = h; s.rough = 0.9; s.ao = 0.3 + 0.7 * smoothstep(0.0, 0.5, h); s.metal = 0.0;
+      s.alpha = clamp(1.0 - smoothstep(0.1, 0.6, h) * 0.6, 0.0, 1.0);
+      return s;
+    }` },
+  barkSnag: { n: 7.0, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      // Long-dead snag: bark mostly sloughed off, silver weathered wood with spiralling checks and a few bark islands.
+      vec2 q = uv + vec2(uv.y * 0.12 + (fbm(uv + 1.7, 3.0, 4) - 0.5) * 0.06, 0.0);
+      float grain = gnoise(vec2(q.x * 180.0, q.y * 6.0), vec2(180.0, 6.0));
+      float grain2 = sin((q.x + (fbm(uv, 2.0, 3) - 0.5) * 0.08) * 6.2831 * 40.0) * 0.5 + 0.5;
+      vec3 w = worleyA(q, vec2(7.0, 2.0), 0.9);
+      float check = smoothstep(0.05, 0.0, w.y - w.x) * step(0.35, w.z);               // deep drying cracks
+      float barkIsland = smoothstep(0.6, 0.66, fbm(uv + 9.1, 3.0, 4));
+      vec3 bw = worleyA(q, vec2(11.0, 5.0), 0.95);
+      float plate = smoothstep(0.0, 0.4, bw.y - bw.x);
+      float fine = fbm(q, 20.0, 4);
+      float hw = 0.45 + grain * 0.15 + grain2 * 0.08 - check * 0.4;
+      float hb = 0.55 + plate * 0.45;
+      float h = clamp(mix(hw, hb, barkIsland), 0.0, 1.0);
+      vec3 wood = mix(vec3(0.42, 0.4, 0.37), vec3(0.62, 0.6, 0.56), grain * 0.6 + fine * 0.4);
+      wood = mix(wood, vec3(0.32, 0.26, 0.2), smoothstep(0.55, 0.8, fbm(uv + 4.0, 3.0, 4)) * 0.6);  // rot stain
+      wood *= 1.0 - check * 0.75;
+      vec3 bk = mix(vec3(0.07, 0.05, 0.035), mix(vec3(0.24, 0.18, 0.14), vec3(0.34, 0.29, 0.25), fine), plate);
+      vec3 c = mix(wood, bk, barkIsland);
+      s.albedo = c; s.height = h; s.rough = mix(0.8, 0.93, barkIsland); s.ao = 0.35 + 0.65 * h; s.metal = 0.0;
+      s.alpha = clamp(check * 0.6 + barkIsland * 0.4 + (1.0 - h) * 0.3, 0.0, 1.0);
       return s;
     }` },
   concrete: { n: 3.0, src: /* glsl */`
