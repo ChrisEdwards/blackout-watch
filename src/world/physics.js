@@ -45,6 +45,18 @@ export class PhysicsWorld {
     return this._add({ type: BOX, x, y, z, hx, hy, hz, yaw, c, s, surface, bound: Math.hypot(hx, hz), top: y + hy, walkable: true, ...extra });
   }
 
+  // move a box collider (vehicles): re-bin it in the grid only when it changes cells
+  moveBox(c, x, y, z, yaw) {
+    const r = c.bound;
+    const key = (px, pz) => `${Math.floor((px - r + HALF) / CELL)},${Math.floor((pz - r + HALF) / CELL)},${Math.floor((px + r + HALF) / CELL)},${Math.floor((pz + r + HALF) / CELL)}`;
+    const k0 = key(c.x, c.z), k1 = key(x, z);
+    if (k0 !== k1) {
+      this._cellRange(c.x - r, c.z - r, c.x + r, c.z + r, cell => { const i = cell.indexOf(c); if (i >= 0) cell.splice(i, 1); });
+      this._cellRange(x - r, z - r, x + r, z + r, cell => cell.push(c));
+    }
+    c.x = x; c.y = y; c.z = z; c.yaw = yaw; c.c = Math.cos(yaw); c.s = Math.sin(yaw); c.top = y + c.hy;
+  }
+
   // ----- raycast -----
   raycast(o, d, maxDist, opts = {}) {
     let best = maxDist, hit = null;

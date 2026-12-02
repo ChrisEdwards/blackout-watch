@@ -94,6 +94,23 @@ if (import.meta.env.DEV) window.__dev = {
     document.body.appendChild(wrap);
   },
   weather(state, dur = 1) { game.weather.set(state, dur, true); },
+  // frame a vehicle: __dev.veh('convoy' | 'tanker' | 'wreck', azimuth, elevation, dist, lookH); 'convoy' follows it
+  veh(which = 'convoy', az = 0.8, el = 0.25, dist = 9, ty = 1.2, fov = 50) {
+    const m = game.mission, st = game.structures;
+    const obj = which === 'tanker' ? st.tanker.group : which === 'wreck' ? st.wreck.root : m.convoy.truck.root;
+    ['title', 'hud'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
+    let c;
+    game.debugView = cam => {
+      c = c || cam.clone(); const p = obj.position.clone(), yaw = obj.rotation.y + az;
+      if (which === 'convoy') p.y = m.convoy.truck.rig.y;
+      c.fov = fov; c.aspect = cam.aspect; c.near = 0.05; c.updateProjectionMatrix();
+      c.position.set(p.x + Math.cos(yaw) * Math.cos(el) * dist, p.y + ty + Math.sin(el) * dist, p.z - Math.sin(yaw) * Math.cos(el) * dist);
+      c.lookAt(p.x, p.y + ty, p.z); c.updateMatrixWorld(); return c;
+    };
+  },
+  get game() { return game; },
+  deploy() { document.getElementById('title').classList.add('hidden'); game.deploy('assault', 'M4A1'); game.player.hp = 1e6; game.briefing?.skip?.(); },
+  convoy() { const m = game.mission; m.convoy.reset(); m.convoy.start(); return m.convoy; },
   orbit(az, el, dist, ty = 2, fov = 50) {
     const h = game.mission.heli; let c;
     game.debugView = cam => {

@@ -435,6 +435,11 @@ export class AIManager {
         if (e.deadT > 90) { ctx.scene.remove(e.model.root); }
         continue;
       }
+      if (e.ride) { // riding in a vehicle: the vehicle places them (src/mission/convoy.js); kneel and hold on
+        e.model.setDetail(e.pos.distanceToSquared(P.pos) < 28 * 28 ? 0 : 1);
+        e.model.animate(dt, { speed: 0, crouch: e.ride.hop ? 0.25 : 1, aim: 0.15, yaw: e.yaw });
+        continue;
+      }
       this._think(e, dt);
       this._move(e, dt);
       this._shoot(e, dt);

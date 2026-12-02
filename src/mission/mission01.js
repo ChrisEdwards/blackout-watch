@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { SITES, ASSAULT_VECTORS, smoothPoly, polyAt, polyLength } from '../world/layout.js';
 import { MATCH, SPAWN_SAFETY } from '../rules/rules.js';
 import { Helicopter } from './helicopter.js';
-import { makePickup } from '../world/structures.js';
+import { Convoy } from './convoy.js';
 import { Comms } from './comms.js';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -66,6 +66,8 @@ export class Mission01 {
     ctx.weather.timer = 150;
     const I = SITES.insertion;
     ctx.player.spawn(I.x, I.z - 1, 0.25);
+    this.convoy = this.convoy || new Convoy(ctx);
+    this.convoy.reset();
     this._spawnInitial();
     // the overlook is a safe area: nobody patrols near it, and nobody can make Wraith out there
     ctx.ai.enforceClearance(I, SPAWN_SAFETY.insertionClear);
@@ -103,6 +105,8 @@ export class Mission01 {
     ctx.weapons.gadgets = { ...c.gadgets };
     this.flags = { ...c.flags };
     this.heli.reset(); this.boardReady = false;
+    this.convoy?.reset();
+    if (this.flags.tanker) this.convoy?.scorchFrom(this.ctx.structures.tanker.pos);
     if (c.phase === 'hold') this._enterHold(true);
     else if (c.phase === 'extract') this._enterExtract(true);
     ctx.ai.shield(); // a beat to get your hands on the gun before anyone opens up
@@ -200,8 +204,9 @@ export class Mission01 {
     }
     st.tanker.fireLoop = ctx.audio.loop('fireLoop', { pos: p, volume: 1.0, ref: 6, reverb: 0.2 });
     // scorch + tilt the wreck
-    st.tanker.group.traverse(o => { if (o.isMesh && o.material && o.material.color) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.12); o.material.roughness = 1; } });
-    st.tanker.group.rotation.z = 0.12; st.tanker.group.position.y -= 0.3;
+    st.tanker.model.scorch(1);
+    st.tanker.group.rotation.x += 0.07; st.tanker.group.position.y -= 0.22; // tyres burnt out, the rig settles onto one side
+    this.convoy?.scorchFrom(p);
     ctx.ai.explosionDamage(p, 14, 260, 'player');
     ctx.events.emit('noise', { pos: p, radius: 230, kind: 'explosion' });
     const P = ctx.player, d = P.pos.distanceTo(p);
@@ -252,34 +257,9 @@ export class Mission01 {
   }
 
   _startConvoy() {
-    const ctx = this.ctx;
     this.radio('ow.convoy', 0, { priority: true });
     this.enemyNet('hq.convoy', 3);
-    const truck = makePickup(ctx.mats, 0x3a4232, false);
-    ctx.scene.add(truck);
-    const path = smoothPoly(ASSAULT_VECTORS.convoyPath, 3);
-    this.convoy = { truck, path, s: 0, L: polyLength(path), sound: ctx.audio.loop('truckLoop', { pos: truck.position, volume: 1.2, ref: 8 }) };
-  }
-
-  _updateConvoy(dt) {
-    const c = this.convoy, ctx = this.ctx;
-    if (!c || c.done) return;
-    c.s += dt * 9;
-    const p = polyAt(c.path, Math.min(c.s, c.L));
-    const y = ctx.terrain.heightAt(p.x, p.z);
-    c.truck.position.set(p.x, y, p.z);
-    c.truck.rotation.y = Math.atan2(-p.tz, p.tx);
-    c.sound.setPos(c.truck.position);
-    for (const wh of c.truck.userData.wheels) wh.rotation.y += dt * 20;
-    if (c.s >= c.L) {
-      c.done = true;
-      c.sound.set(0.4, 1);
-      const T = SITES.terminal;
-      const members = [0, 1, 2, 3].map(i => ({ x: p.x + (i - 1.5) * 1.6, z: p.z + 2.5, state: 'combat', heavy: i < 2, objective: v3(T.x, 0, T.z) }));
-      const sq = ctx.ai.squad(members, { tag: 'convoy', exempt: true }); // they climb out of the truck you watched arrive
-      for (const m of sq.members) m._learn(ctx.player.pos, false);
-      ctx.physics.addBox(p.x, y + 1, p.z, 2.6, 1, 1.05, c.truck.rotation.y, 'metal');
-    }
+    this.convoy.start();
   }
 
   _startAlarm() {
@@ -371,9 +351,7 @@ export class Mission01 {
       this.wasBlocked = blocked;
       ctx.hud.setProgress(this.upload, blocked ? 'UPLOAD INTERRUPTED — CLEAR THE TERMINAL' : `UPLOADING RELAY DATA  ${Math.ceil((1 - this.upload) * MATCH.holdDuration)}s`, blocked);
       if (this.upload >= 1) { ctx.hud.setProgress(null); this._enterExtract(false); }
-      this._updateConvoy(dt);
     } else if (this.phase === 'extract') {
-      this._updateConvoy(dt);
       if (ctx.player.pos.distanceTo(ctx.structures.lz) < 16) {
         this.phase = 'lz';
         this.radio('ow.lz', 0, { priority: true });
@@ -387,6 +365,7 @@ export class Mission01 {
       else ctx.hud.setProgress(null);
       if (this.boardReady && !this._boardObj) { this._boardObj = true; this.phase = 'board'; this.setObjectives(); }
     }
+    this.convoy?.update(dt); // parked: no-op
     this.heli.update(dt, ctx.time);
     // keep the board objective pinned to the helicopter
     if (this.phase === 'board' && this.objectives[0]) this.objectives[0].pos.copy(this.heli.group.position);

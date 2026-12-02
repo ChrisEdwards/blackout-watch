@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RNG } from '../core/noise.js';
 import { patchMaterial } from '../render/shared.js';
 import { Batcher, boxGeo, cylGeo, makeGlow, Floodlight } from './kit.js';
+import { buildHilux, buildTanker as buildTankerModel } from './vehicles.js';
 import { SITES, ROAD, TOWER_TRAIL, smoothPoly, polyAt, polyLength } from './layout.js';
 
 function pbrMat(set, extra = {}, wet = 1, key = '') {
@@ -527,33 +528,28 @@ export class Structures {
   }
 
   buildTanker(x, z, yaw) {
-    const g = new THREE.Group();
+    const T = buildTankerModel();
     const y = this.h(x, z);
-    g.position.set(x, y, z);
-    g.rotation.y = yaw;
-    const mats = this.mats;
-    const add = (geo, mat, px, py, pz, rx = 0, ry = 0, rz = 0) => {
-      const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.rotation.set(rx, ry, rz); m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
-    };
-    // trailer tank along local x
-    add(cylGeo(1.25, 1.25, 9, 24, 3), mats.tank, -1.2, 2.25, 0, 0, 0, Math.PI / 2);
-    add(new THREE.SphereGeometry(1.25, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), mats.tank, 3.3, 2.25, 0, 0, 0, -Math.PI / 2);
-    add(new THREE.SphereGeometry(1.25, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), mats.tank, -5.7, 2.25, 0, 0, 0, Math.PI / 2);
-    add(boxGeo(10, 0.3, 1.6), mats.darkMetal, -1.2, 0.95, 0);
-    add(boxGeo(8.5, 0.12, 0.6), mats.grating, -1.2, 3.55, 0);
-    // hazard band
-    add(cylGeo(1.27, 1.27, 0.3, 24, 1, true), patchMaterial(new THREE.MeshStandardMaterial({ color: 0xb02010, roughness: 0.6 }), { key: 'band' }), -1.2, 2.25, 0, 0, 0, Math.PI / 2);
-    // cab
-    add(boxGeo(2.4, 2.3, 2.4), mats.containerRed, 5.6, 1.95, 0);
-    add(boxGeo(1.6, 1.2, 2.4), mats.containerRed, 7.3, 1.4, 0);
-    add(boxGeo(0.05, 0.9, 2.0), mats.glass, 6.82, 2.5, 0);
-    for (const wx of [-4.6, -3.4, 4.8, 7.0]) for (const wz of [-1.0, 1.0]) add(new THREE.CylinderGeometry(0.5, 0.5, 0.36, 16), mats.rubber, wx, 0.5, wz, Math.PI / 2, 0, 0);
+    const g = T.group;
+    g.position.set(x, y, z); g.rotation.y = yaw;
+    // sit level on the average of the ground under the axles
+    const c = Math.cos(yaw), s = Math.sin(yaw), at = (lx, lz) => this.h(x + lx * c + lz * s, z - lx * s + lz * c);
+    // rest the rig on its axles: pitch through the steer axle and the trailer tandem, roll across the track
+    const [xf, xr] = T.axles, gf = at(xf, 0), gr = at(xr, 0);
+    const pitch = Math.atan2(gf - gr, xf - xr);
+    const roll = Math.atan2(Math.min(at(xf, -1.05), at(xr, -1.05)) - Math.min(at(xf, 1.05), at(xr, 1.05)), 2.1);
+    g.rotation.set(roll, yaw, pitch, 'YXZ');
+    g.position.y = gf - xf * Math.sin(pitch) - 0.015;
     this.group.add(g);
-    const c = this.ctx.physics.addBox(x, y + 1.9, z, 6.7, 1.7, 1.3, yaw, 'metal', { walkable: true, tanker: true });
-    // place cover around it
-    for (const s of [-1, 1]) for (const a of [-3, 0, 3]) this.ctx.cover.push({ x: x + Math.cos(yaw) * a + Math.sin(yaw) * s * 2.2, z: z - Math.sin(yaw) * a + Math.cos(yaw) * s * 2.2, ox: x, oz: z, h: 2.5, surface: 'metal', taken: null });
-    const plant = new THREE.Vector3(x + Math.sin(yaw) * 1.6, y + 1.3, z + Math.cos(yaw) * 1.6);
-    return { group: g, collider: c, pos: new THREE.Vector3(x, y + 2.2, z), plantPos: plant, alive: true };
+    let collider = null;
+    for (const [k, [cx, cy, cz, hx, hy, hz]] of Object.entries(T.boxes)) {
+      const box = this.ctx.physics.addBox(x + cx * c + cz * s, g.position.y + cy, z - cx * s + cz * c, hx, hy, hz, yaw, 'metal', { walkable: true, tanker: k === 'tank' });
+      if (k === 'tank') collider = box;
+    }
+    // cover along both flanks of the barrel and beside the cab
+    for (const sd of [-1, 1]) for (const a of [-7, -4, -1, 2, 6]) this.ctx.cover.push({ x: x + c * a + s * sd * 1.9, z: z - s * a + c * sd * 1.9, ox: x, oz: z, h: 2.5, surface: 'metal', taken: null });
+    const plant = new THREE.Vector3(x + s * 1.6, g.position.y + 1.3, z + c * 1.6);
+    return { group: g, model: T, collider, pos: new THREE.Vector3(x, g.position.y + 2.2, z), plantPos: plant, alive: true };
   }
 
   // ---------------- HELIPAD ----------------
@@ -680,10 +676,11 @@ export class Structures {
   // ---------------- abandoned pickup near the road (cover + set dressing) ----------------
   buildWreck() {
     const x = -66, z = 154.5;
-    const truck = makePickup(this.mats, 0x4a3a2a, true);
-    truck.position.set(x, this.h(x, z) + 0.05, z);
-    truck.rotation.set(0.04, 0.6, 0.06);
-    this.group.add(truck);
+    const truck = buildHilux(this.ctx.terrain, { wreck: true, color: 0x5a3a2c });
+    truck.root.position.set(x, this.h(x, z) - 0.02, z);
+    truck.root.rotation.set(0.04, 0.6, 0.06);
+    this.group.add(truck.root);
+    this.wreck = truck;
     this.ctx.physics.addBox(x, this.h(x, z) + 1, z, 2.6, 1.0, 1.05, 0.6, 'metal');
     for (const s of [-1, 1]) this.ctx.cover.push({ x: x + Math.sin(0.6) * s * 2, z: z + Math.cos(0.6) * s * 2, ox: x, oz: z, h: 1.6, surface: 'metal', taken: null });
   }
@@ -728,29 +725,5 @@ function makeNetAlpha() {
   return t;
 }
 
-// Generic pickup truck (used for the wreck and the reinforcement convoy).
-export function makePickup(mats, color = 0x3a4a3a, wrecked = false) {
-  const g = new THREE.Group();
-  const body = patchMaterial(new THREE.MeshStandardMaterial({ color, roughness: wrecked ? 0.85 : 0.45, metalness: 0.5, map: mats.olive.map, normalMap: mats.olive.normalMap }), { key: 'truckbody' + (wrecked ? 'w' : '') });
-  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
-  add(boxGeo(5.2, 0.7, 2.0), body, 0, 0.95, 0);
-  add(boxGeo(2.2, 1.0, 1.9), body, 0.6, 1.75, 0);
-  add(boxGeo(1.5, 0.5, 1.9), body, 2.1, 1.45, 0);
-  add(boxGeo(2.4, 0.5, 0.08), body, -1.5, 1.5, 0.96);
-  add(boxGeo(2.4, 0.5, 0.08), body, -1.5, 1.5, -0.96);
-  add(boxGeo(0.08, 0.5, 1.9), body, -2.6, 1.5, 0);
-  add(boxGeo(0.06, 0.75, 1.7), mats.glass, 1.72, 1.85, 0, 0, 0, -0.35);
-  add(boxGeo(1.6, 0.6, 0.04), mats.glass, 0.5, 1.85, 0.96);
-  add(boxGeo(1.6, 0.6, 0.04), mats.glass, 0.5, 1.85, -0.96);
-  const wheels = [];
-  for (const wx of [-1.7, 1.8]) for (const wz of [-0.95, 0.95]) {
-    if (wrecked && wx < 0 && wz > 0) continue;
-    wheels.push(add(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 16), mats.rubber, wx, wrecked ? 0.3 : 0.42, wz, Math.PI / 2, 0, 0));
-  }
-  if (!wrecked) {
-    const hl = makeGlow(0xfff0d0, 0.9, 5); hl.position.set(2.9, 1.2, 0.7); g.add(hl);
-    const hl2 = makeGlow(0xfff0d0, 0.9, 5); hl2.position.set(2.9, 1.2, -0.7); g.add(hl2);
-  }
-  g.userData.wheels = wheels;
-  return g;
-}
+// Kept for callers that want a generic pickup: now the Hilux from vehicles.js.
+export function makePickup(terrain, opts = {}) { return buildHilux(terrain, opts); }
