@@ -4,3 +4,6 @@ dist
 
 # ElevenLabs raw takes, QA sheets (scripts/audio)
 audio-raw
+
+# Downloaded animation sources (scripts/anim)
+anim-raw

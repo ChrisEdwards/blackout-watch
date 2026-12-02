@@ -1,0 +1,156 @@
+{
+ "out": "../../public/anim/soldier.bin",
+ "fps": 30,
+ "sources": [
+  {
+   "file": "../../anim-raw/UAL1_Standard_RM.glb",
+   "sides": {
+    "R": "_r",
+    "L": "_l"
+   },
+   "map": {
+    "hips": "pelvis",
+    "spine": "spine_01",
+    "spine2": "spine_02",
+    "chest": "spine_03",
+    "neck": "neck_01",
+    "head": "Head",
+    "clav*": "clavicle*",
+    "uArm*": "upperarm*",
+    "fArm*": "lowerarm*",
+    "hand*": "hand*",
+    "thigh*": "thigh*",
+    "shin*": "calf*",
+    "foot*": "foot*",
+    "toe*": "ball*",
+    "thumb1*": "thumb_01*",
+    "thumb2*": "thumb_02*",
+    "thumb3*": "thumb_03*",
+    "index1*": "index_01*",
+    "index2*": "index_02*",
+    "index3*": "index_03*",
+    "middle1*": "middle_01*",
+    "middle2*": "middle_02*",
+    "middle3*": "middle_03*",
+    "ring1*": "ring_01*",
+    "ring2*": "ring_02*",
+    "ring3*": "ring_03*",
+    "pinky1*": "pinky_01*",
+    "pinky2*": "pinky_02*",
+    "pinky3*": "pinky_03*"
+   },
+   "clips": {
+    "idle": {
+     "from": "Idle_Loop",
+     "loop": true
+    },
+    "walk": {
+     "from": "Walk_Loop",
+     "loop": true
+    },
+    "jog": {
+     "from": "Jog_Fwd_Loop",
+     "loop": true
+    },
+    "sprint": {
+     "from": "Sprint_Loop",
+     "loop": true
+    },
+    "crouchIdle": {
+     "from": "Crouch_Idle_Loop",
+     "loop": true
+    },
+    "crouchWalk": {
+     "from": "Crouch_Fwd_Loop",
+     "loop": true
+    },
+    "hitChest": {
+     "from": "Hit_Chest"
+    },
+    "hitHead": {
+     "from": "Hit_Head"
+    },
+    "death": {
+     "from": "Death01",
+     "fixedRoot": true
+    },
+    "roll": {
+     "from": "Roll"
+    },
+    "jumpStart": {
+     "from": "Jump_Start"
+    },
+    "jumpLoop": {
+     "from": "Jump_Loop",
+     "loop": true
+    },
+    "jumpLand": {
+     "from": "Jump_Land"
+    },
+    "pistolIdle": {
+     "from": "Pistol_Idle_Loop",
+     "loop": true
+    }
+   }
+  },
+  {
+   "file": "../../anim-raw/UAL2_Standard_RM.glb",
+   "sides": {
+    "R": "_r",
+    "L": "_l"
+   },
+   "map": {
+    "hips": "pelvis",
+    "spine": "spine_01",
+    "spine2": "spine_02",
+    "chest": "spine_03",
+    "neck": "neck_01",
+    "head": "Head",
+    "clav*": "clavicle*",
+    "uArm*": "upperarm*",
+    "fArm*": "lowerarm*",
+    "hand*": "hand*",
+    "thigh*": "thigh*",
+    "shin*": "calf*",
+    "foot*": "foot*",
+    "toe*": "ball*",
+    "thumb1*": "thumb_01*",
+    "thumb2*": "thumb_02*",
+    "thumb3*": "thumb_03*",
+    "index1*": "index_01*",
+    "index2*": "index_02*",
+    "index3*": "index_03*",
+    "middle1*": "middle_01*",
+    "middle2*": "middle_02*",
+    "middle3*": "middle_03*",
+    "ring1*": "ring_01*",
+    "ring2*": "ring_02*",
+    "ring3*": "ring_03*",
+    "pinky1*": "pinky_01*",
+    "pinky2*": "pinky_02*",
+    "pinky3*": "pinky_03*"
+   },
+   "clips": {
+    "knockback": {
+     "from": "Hit_Knockback"
+    },
+    "throw": {
+     "from": "OverhandThrow"
+    },
+    "getUp": {
+     "from": "LayToIdle",
+     "fixedRoot": true
+    },
+    "climb": {
+     "from": "ClimbUp_1m"
+    },
+    "slideStart": {
+     "from": "Slide_Start"
+    },
+    "slideExit": {
+     "from": "Slide_Exit"
+    }
+   }
+  }
+ ]
+}

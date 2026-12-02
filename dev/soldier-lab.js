@@ -1,12 +1,13 @@
 // Soldier Lab (dev only): a lineup of every enemy loadout under game-like lighting, with pose / camera / LOD
 // controls for reviewing the skinned soldier, its kit and its procedural animation.
-// Open http://localhost:5173/dev/soldier-lab.html (npm run dev). URL params: pose, cam, lod, i (focus), pitch, slope, bones.
+// Open http://localhost:5173/dev/soldier-lab.html (npm run dev). URL params: pose, cam, lod, i (focus), pitch, slope, bones, clip.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { TexGen } from '../src/render/texgen.js';
 import { U } from '../src/render/shared.js';
 import { SoldierModel } from '../src/ai/soldier.js';
+import { parseClips, sampleClip } from '../src/ai/clips.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -39,6 +40,10 @@ for (const k of ['pose', 'cam', 'lod', 'pitch']) if (params.has(k)) $(k).value =
 if (params.has('slope')) $('slope').checked = params.get('slope') === '1';
 const SLOPE = () => ($('slope').checked ? 0.25 : 0);
 if (params.get('bones') === '1') $('bones').checked = true;
+// baked clips, played raw (no IK, rifle hidden)
+const clips = await fetch('/anim/soldier.bin').then(r => (r.ok ? r.arrayBuffer() : null)).then(b => (b ? parseClips(b) : {})).catch(() => ({}));
+for (const n of Object.keys(clips)) $('clip').add(new Option(n));
+if (clips[params.get('clip')]) $('clip').value = params.get('clip');
 const groundY = (x, z) => -z * SLOPE();
 
 const LOADOUTS = [
@@ -77,7 +82,7 @@ function setCam() {
   controls.update();
 }
 setCam();
-for (const id of ['cam', 'lod', 'pose']) $(id).addEventListener('change', () => { if (id === 'lod') soldiers.forEach(s => s.setDetail(+$('lod').value)); if (id === 'cam') setCam(); if (id === 'pose') reset(); });
+for (const id of ['cam', 'lod', 'pose', 'clip']) $(id).addEventListener('change', () => { if (id === 'lod') soldiers.forEach(s => s.setDetail(+$('lod').value)); if (id === 'cam') setCam(); if (id === 'pose' || id === 'clip') reset(); });
 $('slope').addEventListener('change', () => { ground.rotation.x = -Math.PI / 2 + Math.atan(SLOPE()); });
 ground.rotation.x = -Math.PI / 2 + Math.atan(SLOPE());
 $('reset').onclick = () => reset();
@@ -120,6 +125,15 @@ function poseOf(name, t) {
   }
 }
 
+function playClip(s, clip) {
+  s.bones.forEach((b, i) => { b.position.copy(s.rest[i]); b.quaternion.identity(); });
+  const t = clip.loop ? T : T % (clip.duration + 0.8), r = sampleClip(clip, t, s.b);
+  s.root.position.set(r.x, 0, r.z);
+  if (clip.loop) s.root.position.z %= 5;
+  s.root.position.add(s.home); s.root.rotation.y = r.yaw;
+  s.b.rifle.scale.setScalar(1e-4);
+}
+
 const clock = new THREE.Clock();
 const stats = $('stats');
 function frame() {
@@ -128,6 +142,7 @@ function frame() {
     T += dt;
     const P = poseOf($('pose').value, T);
     for (const s of soldiers) {
+      if (clips[$('clip').value]) { playClip(s, clips[$('clip').value]); continue; }
       if (P.yawRate) s.yaw += P.yawRate * dt;
       const vx = P.vx || 0, vz = P.vz || 0;
       // move through the world so planted feet can be judged; loop back after a few metres
