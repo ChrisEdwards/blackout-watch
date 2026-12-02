@@ -500,6 +500,22 @@ class Strut {
   }
 }
 
+/**
+ * Static suspension solve for parked vehicles: probe the ground under each wheel and slide it along its
+ * suspension travel (within +-travel) so every tyre rests on the dirt, none sunk, none floating.
+ * nodes: wheel Object3Ds (centre at the hub); r: loaded radius (tyre bottom below the hub).
+ */
+export function seatWheels(nodes, terrain, r, travel = 0.2) {
+  const w = new V3(), up = new V3(), q = new THREE.Quaternion();
+  for (let pass = 0; pass < 4; pass++) for (const n of nodes) { // a few passes converge on tilted frames
+    n.updateWorldMatrix(true, false);
+    n.getWorldPosition(w); up.set(0, 1, 0).applyQuaternion(n.parent.getWorldQuaternion(q));
+    const bottom = w.y - r * up.y;
+    const d = clamp(terrain.heightAt(w.x, w.z) - bottom, -travel, travel) / Math.max(0.5, up.y);
+    n.position.y += d;
+  }
+}
+
 // ================================================================== VEHICLE RIG (suspension + driving)
 /**
  * spec: { wheels: [{ x, z, r, steer, mesh, spin, steerNode }], mass, Ipitch, Iroll, k, c, rest, droop, bump,

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RNG } from '../core/noise.js';
 import { patchMaterial } from '../render/shared.js';
 import { Batcher, boxGeo, cylGeo, makeGlow, Floodlight } from './kit.js';
-import { buildHilux, buildTanker as buildTankerModel } from './vehicles.js';
+import { buildHilux, buildTanker as buildTankerModel, seatWheels } from './vehicles.js';
 import { SITES, ROAD, TOWER_TRAIL, smoothPoly, polyAt, polyLength } from './layout.js';
 
 function pbrMat(set, extra = {}, wet = 1, key = '') {
@@ -541,6 +541,7 @@ export class Structures {
     g.rotation.set(roll, yaw, pitch, 'YXZ');
     g.position.y = gf - xf * Math.sin(pitch) - 0.015;
     this.group.add(g);
+    seatWheels(T.wheels, this.ctx.terrain, 0.505); // every tyre on the dirt (loaded radius: a little squat)
     let collider = null;
     for (const [k, [cx, cy, cz, hx, hy, hz]] of Object.entries(T.boxes)) {
       const box = this.ctx.physics.addBox(x + cx * c + cz * s, g.position.y + cy, z - cx * s + cz * c, hx, hy, hz, yaw, 'metal', { walkable: true, tanker: k === 'tank' });
@@ -680,6 +681,8 @@ export class Structures {
     truck.root.position.set(x, this.h(x, z) - 0.02, z);
     truck.root.rotation.set(0.04, 0.6, 0.06);
     this.group.add(truck.root);
+    seatWheels(truck.wheels.map(w => w.node), this.ctx.terrain, 0.26, 0.15); // flats: hub 0.26 m up
+    truck.update(0);
     this.wreck = truck;
     this.ctx.physics.addBox(x, this.h(x, z) + 1, z, 2.6, 1.0, 1.05, 0.6, 'metal');
     for (const s of [-1, 1]) this.ctx.cover.push({ x: x + Math.sin(0.6) * s * 2, z: z + Math.cos(0.6) * s * 2, ox: x, oz: z, h: 1.6, surface: 'metal', taken: null });
