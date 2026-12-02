@@ -2,8 +2,12 @@
 // line gets its own camera move over the place she is talking about, map labels pinned to the real
 // landmarks, and the objectives typed into the list as she names them. Any skip key drops you straight in.
 // The whole briefing is told here, before control starts, so nobody talks over your first steps.
+// Camera work follows Cinemachine's deoccluder idea: each shot's crane move is solved against the real
+// forest before it plays (keep the camera clear of every trunk and crown, keep the subject in sight,
+// stay close to the authored move), and any tree left between lens and subject dissolves with a dither.
 import * as THREE from 'three';
 import { SITES } from '../world/layout.js';
+import { U } from '../render/shared.js';
 
 const ease = t => t * t * (3 - 2 * t);
 
@@ -56,8 +60,11 @@ export class Briefing {
     const P = (p) => new THREE.Vector3(p[0], T.heightAt(p[0], p[2]) + p[1], p[2]);
     this.beats = BEATS.map(b => {
       const voice = A.voices?.[b.line]?.duration ?? 4;
-      return { ...b, A: P(b.a), B: P(b.b), L: P(b.look), dur: Math.max(4.6, voice + 1.1) };
+      const beat = { ...b, A: P(b.a), B: P(b.b), L: P(b.look), dur: Math.max(4.6, voice + 1.1) };
+      this._solveShot(beat);
+      return beat;
     });
+    this.occl = 0;
     // the last move: down out of the sky to Wraith's eyes on the overlook
     const P0 = g.player.camera;
     g.player.update(0, g.input, true); // seats the camera at the spawn
@@ -68,6 +75,82 @@ export class Briefing {
     g.hud.show(true); g.hud.cinematic(true, '');
     g.hud.cinematicSkip(`PRESS ${g.bindings.labelFor('jump').toUpperCase()} TO SKIP BRIEFING`);
     g.radio.clear();
+  }
+
+  // ---- shot solver -------------------------------------------------------------------------------
+  /** trees bucketed on a 12 m grid for fast neighbourhood queries */
+  _treeGrid() {
+    if (this._grid) return this._grid;
+    const grid = new Map(), C = 12;
+    for (const t of this.g.forest?.trees ?? []) {
+      const k = `${Math.floor(t.x / C)},${Math.floor(t.z / C)}`;
+      if (!grid.has(k)) grid.set(k, []); grid.get(k).push(t);
+    }
+    return (this._grid = { grid, C });
+  }
+  _near(x, z, r, fn) {
+    const { grid, C } = this._treeGrid();
+    for (let i = Math.floor((x - r) / C); i <= Math.floor((x + r) / C); i++) for (let j = Math.floor((z - r) / C); j <= Math.floor((z + r) / C); j++) {
+      const l = grid.get(`${i},${j}`); if (l) for (const t of l) fn(t);
+    }
+  }
+  /** a tree as a trunk plus a cone of crown: its radius at height y (0 above the top) */
+  static radiusAt(t, y) {
+    const h = t.h ?? 30 * t.s, top = t.y + h;
+    if (y > top + 0.5 || y < t.y - 1) return 0;
+    if (t.kind === 'snag') return 0.6;
+    const base = t.y + h * (t.kind === 'cedar' ? 0.16 : 0.35), rc = 0.14 * h + 0.6;
+    if (y < base) return 0.8 * t.s + 0.3;
+    return THREE.MathUtils.lerp(rc, 0.4, (y - base) / Math.max(1, top - base));
+  }
+  /** cost of a crane move: penetration of crowns along the path, then blocked sight lines to the subject */
+  _shotCost(A, B, L) {
+    let pen = 0, blocked = 0;
+    const p = new THREE.Vector3();
+    const N = 18;
+    for (let i = 0; i <= N; i++) {
+      p.lerpVectors(A, B, ease(i / N));
+      const gy = this.g.ctx.terrain.heightAt(p.x, p.z);
+      pen += Math.max(0, gy + 2.5 - p.y) * 3;
+      this._near(p.x, p.z, 14, t => {
+        const need = Briefing.radiusAt(t, p.y) + 2.5;
+        if (need > 2.5) pen += Math.max(0, need - Math.hypot(p.x - t.x, p.z - t.z));
+      });
+      if (i % 3 === 0) blocked += this._blocked(p, L);
+    }
+    return pen * 10 + blocked * 1.5;
+  }
+  /** how many crowns stand across the sight line p -> L */
+  _blocked(p, L) {
+    let n = 0;
+    const dx = L.x - p.x, dz = L.z - p.z, len = Math.hypot(dx, dz), steps = Math.ceil(len / 10);
+    const seen = new Set();
+    for (let k = 1; k < steps; k++) {
+      const f = k / steps, x = p.x + dx * f, z = p.z + dz * f, y = p.y + (L.y - p.y) * f;
+      this._near(x, z, 10, t => {
+        if (seen.has(t)) return;
+        const r = Briefing.radiusAt(t, y);
+        if (r > 0 && Math.hypot(x - t.x, z - t.z) < r * 0.8) { seen.add(t); n++; }
+      });
+    }
+    return n;
+  }
+  /** search crane offsets (rise, slide across the view, pull back) for the cheapest clear move */
+  _solveShot(b) {
+    const base = this._shotCost(b.A, b.B, b.L);
+    b.cost0 = base;
+    if (base < 0.5) { b.cost = base; return; }
+    const mid = new THREE.Vector3().addVectors(b.A, b.B).multiplyScalar(0.5);
+    const fwd = new THREE.Vector3().subVectors(b.L, mid).setY(0).normalize();
+    const side = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    let best = { cost: base, A: b.A, B: b.B };
+    for (const up of [0, 4, 8, 14, 22, 32]) for (const lat of [0, -8, 8, -16, 16, -26, 26]) for (const back of [0, 8]) {
+      const off = new THREE.Vector3().addScaledVector(side, lat).addScaledVector(fwd, -back); off.y = up;
+      const A = b.A.clone().add(off), B = b.B.clone().add(off);
+      const cost = this._shotCost(A, B, b.L) + (up * 0.06 + Math.abs(lat) * 0.05 + back * 0.05); // stay near the authored shot
+      if (cost < best.cost) best = { cost, A, B };
+    }
+    b.A = best.A; b.B = best.B; b.cost = best.cost;
   }
 
   _beat(i) {
@@ -117,6 +200,7 @@ export class Briefing {
       this.el.classList.remove('on');
       this.labels.forEach(l => l.el.remove()); this.labels = [];
       this.beats = null;
+      U.uOccl.value.w = 0;
       this.g.hud.cinematic(false);
       fade.style.transition = 'opacity 0.9s'; fade.style.opacity = 0;
       this.onDone?.(skipped);
@@ -157,6 +241,11 @@ export class Briefing {
     }
     c.updateMatrixWorld();
     g.cineFocus = c.position.clone();
+    // occluder dither: anything left between the lens and the subject dissolves (eased in and out)
+    const subj = b ? b.L : null;
+    this.occl = THREE.MathUtils.lerp(this.occl ?? 0, subj ? 1 : 0, 1 - Math.exp(-dt * 4));
+    if (subj) U.uOccl.value.set(subj.x, subj.y, subj.z, this.occl);
+    else U.uOccl.value.w = this.occl;
     // pin the map labels to their landmarks
     const w = innerWidth, h = innerHeight, v = new THREE.Vector3();
     for (const l of this.labels) {

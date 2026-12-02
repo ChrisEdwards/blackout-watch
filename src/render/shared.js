@@ -26,6 +26,9 @@ export const U = {
   uTerrainSize: { value: 441 },
   uPush: { value: new THREE.Vector4(0, -1000, 0, 0) },   // xyz pos, w strength (rotor downwash)
   uPlayerPos: { value: new THREE.Vector3() },
+  // camera-occluder dither: xyz subject the camera must see, w strength; radii (core, soft) round the sight line
+  uOccl: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uOcclR: { value: new THREE.Vector3(6, 11, 7) },  // x core, y soft edge, z clearance round the camera
 };
 
 export const FOG_GLSL = /* glsl */`
@@ -135,6 +138,25 @@ const TREE_VERTEX = /* glsl */`
       #endif`;
 
 const VARY_V = `varying vec3 vFogWorld;\n`;
+// Camera-occluder fade for instanced trees (cinematics): a tree whose trunk stands near the camera -> subject
+// sight line, and is tall enough to reach it, dissolves with an interleaved-gradient-noise dither. Computed
+// per instance in the vertex shader; shadow passes are left alone so the forest's shadows never pop.
+const OCCL_VERTEX = /* glsl */`
+      vOccl = 0.0;
+      #ifdef USE_INSTANCING
+      if (uOccl.w > 0.001) {
+        vec3 oOrg = instanceMatrix[3].xyz; float oS = length(instanceMatrix[0].xyz);
+        vec2 oa = cameraPosition.xz, ob = uOccl.xz, op = oOrg.xz, oab = ob - oa;
+        float ot = clamp(dot(op - oa, oab) / max(dot(oab, oab), 1e-3), 0.0, 1.0);
+        float od = length(oa + oab * ot - op);
+        float lineY = mix(cameraPosition.y, uOccl.y, ot);
+        float reach = 1.0 - smoothstep(oOrg.y + 30.0 * oS, oOrg.y + 40.0 * oS, lineY);
+        float near = 1.0 - smoothstep(uOcclR.z, uOcclR.z + 5.0, length(op - oa));
+        vOccl = uOccl.w * max((1.0 - smoothstep(uOcclR.x * mix(0.6, 1.0, oS), uOcclR.y * mix(0.6, 1.0, oS), od)) * reach * step(0.03, ot), near);
+      }
+      #endif`;
+const OCCL_FRAG = /* glsl */`
+      if (vOccl > 0.0) { float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (ign < vOccl) discard; }`;
 
 // Patch a MeshStandard/Physical material.
 // opts: fog (bool), wet (0..1), wind: null | 'instanced', windAttr: attribute name carrying sway (vec2: sway, flutter)
@@ -151,7 +173,10 @@ export function patchMaterial(mat, opts = {}) {
     const attrs = wind === 'tree' ? 'attribute vec3 aSway; attribute vec3 aBranch;\n' + TREE_WIND_GLSL : wind ? 'attribute vec2 aSway;\n' : '';
     vs = vs.replace('#include <common>', '#include <common>\n' + VARY_V + WIND_GLSL + attrs);
     if (wind === 'tree') {
-      vs = vs.replace('#include <begin_vertex>', '#include <begin_vertex>' + TREE_VERTEX);
+      vs = vs.replace('#include <common>', '#include <common>\nvarying float vOccl; uniform vec4 uOccl; uniform vec3 uOcclR;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>' + TREE_VERTEX + OCCL_VERTEX);
+      fs = fs.replace('#include <common>', '#include <common>\nvarying float vOccl;')
+        .replace('#include <alphatest_fragment>', OCCL_FRAG + '\n#include <alphatest_fragment>');
     } else if (wind === 'instanced') {
       vs = vs.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING

@@ -13,6 +13,6 @@
 - [x] (M) Add a way to customize the controls, like all modern games allow.
 - [x] (M) The truck that brought reinforcements was a really really poor model. Pick a known make and model and create a model accurately depictinging it with best-of-breed texturing, etc. Same for the 18-wheeler. Models shoud look real, not like cheap wooden block toys.
 - [x] (M) The truck coming down the hill was actually doing a wheelie (all 4 wheels shoudl be on the ground and it s hould have working suspension...again, best of breed.)
-- [ ] When showing the areas of the map during the intro, tress block some of the things it is trying to show. Make sure the camera has a clear angle when looking at the item being shown.
-- [ ] On the intro screen, one of the scenes has the camera run into a tree. Most of the scees look great.
+- [x] (M) When showing the areas of the map during the intro, tress block some of the things it is trying to show. Make sure the camera has a clear angle when looking at the item being shown.
+- [x] (M) On the intro screen, one of the scenes has the camera run into a tree. Most of the scees look great.
 - [ ] I notice puddles of watter when it rains, which is really nice, but sometimes there is a puddle of water at the bottom of the stream. this should not happen.

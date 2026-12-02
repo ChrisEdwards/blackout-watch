@@ -435,6 +435,7 @@ export class Forest {
         color.r *= 1 + hue; color.b *= 1 - hue;
         if (kind === 'snag') color.setRGB(0.92, 0.92, 0.95);
         const it = { x, y: y - 0.2, z, s, rot: rng.float(0, Math.PI * 2), color, kind, vi: rng.int(0, NV - 1), tiltX: rng.float(-0.025, 0.025), tiltZ: rng.float(-0.025, 0.025) };
+        it.h = variants[kind][it.vi].H * s; // height (cinematic camera solver)
         lists[kind].push(it);
         this.trees.push(it);
         const v = variants[kind][it.vi];
