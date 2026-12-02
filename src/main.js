@@ -81,14 +81,15 @@ if (import.meta.env.DEV) window.__dev = {
   tex(name, size = 512, px = 340) {
     document.getElementById('devTex')?.remove();
     if (!name) return;
-    const set = game.ctx.tex.get(name, size), { alb, nor, orm } = set.raw;
+    const set = game.ctx.tex.get(name, size), { alb, nor, orm, h } = set.raw;
     const wrap = document.createElement('div'); wrap.id = 'devTex';
     wrap.style.cssText = 'position:fixed;left:0;top:0;z-index:9999;display:flex;gap:4px;background:#000;padding:4px';
     const views = [[alb, 0], [nor, 0], [orm, 0], [alb, 3]];
     for (const [buf, ch] of views) {
-      const c = document.createElement('canvas'); c.width = c.height = size; c.style.width = c.style.height = px + 'px';
-      const g = c.getContext('2d'), im = g.createImageData(size, size);
-      for (let i = 0; i < size * size; i++) for (let k = 0; k < 4; k++) im.data[i * 4 + k] = k === 3 ? 255 : ch ? buf[i * 4 + ch] : buf[i * 4 + k];
+      const c = document.createElement('canvas'); c.width = size; c.height = h;
+      c.style.width = px + 'px'; c.style.height = (px * h / size) + 'px'; c.style.transform = 'scaleY(-1)'; // v up
+      const g = c.getContext('2d'), im = g.createImageData(size, h);
+      for (let i = 0; i < size * h; i++) for (let k = 0; k < 4; k++) im.data[i * 4 + k] = k === 3 ? 255 : ch ? buf[i * 4 + ch] : buf[i * 4 + k];
       g.putImageData(im, 0, 0); wrap.appendChild(c);
     }
     document.body.appendChild(wrap);

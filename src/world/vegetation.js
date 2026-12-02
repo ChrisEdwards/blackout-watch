@@ -28,14 +28,18 @@ class GeoBuilder {
   }
 }
 
-// Bark tiles are 1.0 m around by 2.5 m tall (see barkFir / barkCedar / barkSnag in texgen).
-const BARK_TILE_U = 1.0, BARK_TILE_V = 2.5;
+// Bark tiles are 1.0 m around by 2.0 m tall, rendered at 1:2 so texels are square (see src/render/barkRecipes.js).
+const BARK_TILE_U = 1.0, BARK_TILE_V = 2.0;
+// Trees closer than this swap to a dense 'hero' trunk whose vertices are displaced by the bark height, so the
+// silhouette shows real ridges and furrows; beyond it the light trunk draws and parallax fakes the depth.
+const HERO_R = 30;
 
 // Trunk: an irregular, lobed cross-section that drifts with height (no two rings alike), buttress roots that flare
 // into the ground (fluted on cedars), a gentle S-bend, and dead branch stubs on the self-pruned lower bole.
 function makeTrunk(rng, H, r0, kind, opts = {}) {
   const b = new GeoBuilder(true);
-  const radial = 18, segs = opts.segs || 26;
+  const hero = !!opts.hero;
+  const radial = hero ? 72 : 18, segs = opts.segs || 26;
   const bendX = rng.float(-0.45, 0.45), bendZ = rng.float(-0.45, 0.45);
   const sX = rng.float(-0.12, 0.12), sZ = rng.float(-0.12, 0.12);
   const reps = Math.max(1, Math.round((Math.PI * 2 * r0 * 1.25) / BARK_TILE_U));
@@ -62,9 +66,17 @@ function makeTrunk(rng, H, r0, kind, opts = {}) {
   };
   const p = new THREE.Vector3(), n = new THREE.Vector3();
   const rowStart = [];
-  for (let j = 0; j <= segs; j++) {
-    const tl = j / segs;
-    const t = Math.pow(tl, 1.25);                     // more rings near the flared base
+  // ring heights: the light trunk packs rings toward the flared base; the hero trunk rings every 8 cm up to 6 m
+  // (eye level, where the displaced silhouette is seen), then coarser to the top
+  const ts = [], top = H * topFrac;
+  if (hero) {
+    for (let y = -0.7; y < 6; y += 0.08) ts.push((y + 0.7) / top);
+    const t0 = 6.7 / top;
+    for (let j = 0; j <= 40; j++) ts.push(t0 + (1 - t0) * j / 40);
+  } else for (let j = 0; j <= segs; j++) ts.push(Math.pow(j / segs, 1.25));   // more rings near the flared base
+  const rows = ts.length - 1;
+  for (let j = 0; j <= rows; j++) {
+    const t = ts[j];
     const y = t * H * topFrac - 0.7;
     const ox = bendX * t * t + sX * Math.sin(t * 5.0), oz = bendZ * t * t + sZ * Math.sin(t * 4.3 + 1);
     rowStart.push(b.pos.length / 3);
@@ -76,7 +88,7 @@ function makeTrunk(rng, H, r0, kind, opts = {}) {
       b.vert(p, n, (i / radial) * reps, y / BARK_TILE_V, Math.max(0, y) / H, 0, H, 0, 0, 0);
     }
   }
-  for (let j = 0; j < segs; j++) for (let i = 0; i < radial; i++) {
+  for (let j = 0; j < rows; j++) for (let i = 0; i < radial; i++) {
     const a = j * (radial + 1) + i, c = a + radial + 1;
     b.tri(a, c, a + 1); b.tri(a + 1, c, c + 1);
   }
@@ -118,7 +130,7 @@ function makeTrunk(rng, H, r0, kind, opts = {}) {
   // smooth normals over the whole trunk, then weld the u-seam so there is no lighting crease
   g.computeVertexNormals();
   const nor = g.attributes.normal;
-  for (let j = 0; j <= segs; j++) {
+  for (let j = 0; j <= rows; j++) {
     const a = rowStart[j], c = a + radial;
     const x = nor.getX(a) + nor.getX(c), y = nor.getY(a) + nor.getY(c), z = nor.getZ(a) + nor.getZ(c);
     const l = Math.hypot(x, y, z) || 1;
@@ -190,13 +202,23 @@ function makeFoliage(rng, H, trunk, kind) {
   return b.build();
 }
 
-// Bark shading for the instanced trunks: per-tree UV offset + spiral grain so no two trunks line up, parallax
-// occlusion mapping on the deep furrows up close, per-tree tone, and moss that climbs the base and the wet side of
-// each trunk (amount varies per tree), settling into furrows first. Rain darkens and glosses it via patchMaterial.
-const BARK_VERT = vs => vs
-  .replace('#include <common>', '#include <common>\nvarying vec2 vBarkUv; varying vec4 vBark;')
-  .replace('#include <uv_vertex>', `#include <uv_vertex>
-    {
+// Bark shading for the instanced trunks (best-of-breed tricks, all on top of three's standard PBR):
+// - per-tree UV offset and spiral grain, so no two trunks line up;
+// - parallax occlusion mapping (POM) on a tangent frame built from screen-space derivatives, with soft
+//   self-shadowing against the sun (Tatarchuk 2006), so raking light leaves the furrows in real shadow;
+// - micro-detail normals for the last few metres, blended with reoriented normal mapping (Barre-Brisebois & Hill);
+// - macro breakup: rain streaks running down the trunk, soil splash at the base, and fire scars on some firs
+//   (char on the plate faces, furrows untouched), which old-growth Pacific Northwest firs commonly carry;
+// - moss that climbs the base and the wet side, settling into furrows first;
+// - soft indirect light: under sky/ambient light alone, the normal map and AO are eased off, so shaded
+//   trunks read as one soft surface instead of high-contrast blotches; the sun gets the full relief.
+// The hero variant (near the camera) also displaces its dense mesh by the bark height so the silhouette is ragged.
+const barkVert = hero => vs => {
+  vs = vs
+    .replace('#include <common>', `#include <common>
+    varying vec2 vBarkUv; varying vec4 vBark; varying float vBarkH;
+    uniform sampler2D uBarkH; uniform float uBarkDepth; uniform float uHeroR;`)
+    .replace('#include <uv_vertex>', `#include <uv_vertex>
     #ifdef USE_INSTANCING
       vec3 bOrg = instanceMatrix[3].xyz; float bS = length(instanceMatrix[0].xyz);
     #else
@@ -204,14 +226,26 @@ const BARK_VERT = vs => vs
     #endif
       float bh1 = fract(sin(dot(bOrg.xz, vec2(12.9898, 78.233))) * 43758.5453);
       float bh2 = fract(sin(dot(bOrg.xz, vec2(39.3468, 11.135))) * 24634.6345);
-      float hm = position.y * bS;
       vBarkUv = uv + vec2(bh1 * 13.0 + position.y * (bh2 - 0.5) * 0.05, bh2 * 7.0);
-      vBark = vec4(bh1, bh2, hm, aSway.z * bS);
-    }`);
+      vBark = vec4(bh1, bh2, position.y * bS, aSway.z * bS);
+      vBarkH = fract(sin(dot(bOrg.xz, vec2(7.13, 157.1))) * 9631.17);`)
+    .replace('#include <project_vertex>', `#include <project_vertex>
+    #ifdef USE_INSTANCING
+      if (uHeroR > 0.0) {
+        float bHd = distance(bOrg.xz, cameraPosition.xz);
+        if (${hero ? 'bHd >= uHeroR' : 'bHd < uHeroR'}) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);   // other LOD draws it
+      }
+    #endif`);
+  if (hero) vs = vs.replace('#include <begin_vertex>', `#include <begin_vertex>
+      // sink the furrows into the dense mesh (ridge tops stay on the surface, POM digs the rest)
+      transformed -= objectNormal * (1.0 - textureLod(uBarkH, vBarkUv, 4.0).a) * uBarkDepth * 0.8 * smoothstep(-0.7, -0.2, position.y);`);
+  return vs;
+};
 const BARK_FRAG = fs => fs
   .replace('#include <common>', `#include <common>
-    varying vec2 vBarkUv; varying vec4 vBark;
-    uniform sampler2D uMossMap; uniform float uBarkDepth; uniform float uMossBias; uniform vec3 uBarkTone;
+    varying vec2 vBarkUv; varying vec4 vBark; varying float vBarkH;
+    uniform sampler2D uMossMap; uniform sampler2D uMicroMap; uniform sampler2D uMicroNormal;
+    uniform float uBarkDepth; uniform float uMossBias; uniform float uChar; uniform vec3 uBarkTone;
     float bHash(float n){ return fract(sin(n) * 43758.5453); }
     float bNoise(vec3 p){
       vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -223,61 +257,106 @@ const BARK_FRAG = fs => fs
     vec2 bUv = vBarkUv;
     vec2 bdx = dFdx(vBarkUv), bdy = dFdy(vBarkUv);
     float bDist = length(vViewPosition);
-    float pomK = (1.0 - smoothstep(5.0, 20.0, bDist)) * uBarkDepth * clamp(vBark.w / 20.0, 0.25, 1.2);
-    if (pomK > 0.002) {
-      // parallax occlusion mapping, tangent frame from screen-space derivatives (no tangent attribute needed)
-      vec3 Vv = normalize(vViewPosition); vec3 Nn = normalize(vNormal);
-      vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
-      vec3 q1p = cross(q1, Nn), q0p = cross(Nn, q0);
-      vec3 T = q1p * bdx.x + q0p * bdy.x, B = q1p * bdx.y + q0p * bdy.y;
-      float det = max(dot(T, T), dot(B, B)); float isc = det == 0.0 ? 0.0 : inversesqrt(det);
-      T *= isc; B *= isc;
-      vec3 Vt = vec3(dot(Vv, T), dot(Vv, B), dot(Vv, Nn));
-      Vt.z = max(Vt.z, 0.3);
-      vec2 P = Vt.xy / Vt.z * pomK / vec2(${BARK_TILE_U.toFixed(2)}, ${BARK_TILE_V.toFixed(2)});
-      float NL = mix(8.0, 20.0, 1.0 - abs(Vt.z));
+    vec3 bN = normalize(vNormal);
+    vec3 bq0 = dFdx(-vViewPosition), bq1 = dFdy(-vViewPosition);
+    vec3 bq1p = cross(bq1, bN), bq0p = cross(bN, bq0);
+    vec3 bT = normalize(bq1p * bdx.x + bq0p * bdy.x + 1e-9), bB = normalize(bq1p * bdx.y + bq0p * bdy.y + 1e-9);
+    const vec2 bTile = vec2(${BARK_TILE_U.toFixed(2)}, ${BARK_TILE_V.toFixed(2)});
+    float bPomK = (1.0 - smoothstep(7.0, 20.0, bDist)) * uBarkDepth;
+    float bHit = 1.0;
+    if (bPomK > 0.0005) {
+      vec3 Vv = normalize(vViewPosition);
+      vec3 Vt = vec3(dot(Vv, bT), dot(Vv, bB), dot(Vv, bN));
+      float vz = max(Vt.z, 0.2);
+      vec2 P = Vt.xy / vz * bPomK / bTile;
+      float NL = mix(12.0, 32.0, 1.0 - vz);
       float layer = 1.0 / NL; vec2 dUV = P * layer;
       float cur = 0.0; vec2 uvp = bUv;
       float dm = 1.0 - textureGrad(map, uvp, bdx, bdy).a;
-      for (int i = 0; i < 20; i++) {
+      for (int i = 0; i < 32; i++) {
         if (cur >= dm || float(i) >= NL) break;
         uvp -= dUV; dm = 1.0 - textureGrad(map, uvp, bdx, bdy).a; cur += layer;
       }
       vec2 prv = uvp + dUV;
       float aft = dm - cur, bef = (1.0 - textureGrad(map, prv, bdx, bdy).a) - cur + layer;
-      bUv = mix(uvp, prv, clamp(aft / (aft - bef + 1e-5), 0.0, 1.0));
+      float wq = clamp(aft / (aft - bef + 1e-5), 0.0, 1.0);
+      bUv = mix(uvp, prv, wq);
+      bHit = 1.0 - mix(cur, cur - layer, wq);
     }
-    vec4 bAlb = textureGrad(map, bUv, bdx, bdy);
-    diffuseColor.rgb *= bAlb.rgb * uBarkTone * mix(vec3(0.88, 0.92, 0.97), vec3(1.08, 1.0, 0.92), vBark.x) * (0.82 + 0.32 * vBark.y);
+    vec4 bAlb = textureGrad(map, bUv, bdx * 1.6, bdy * 1.6);           // a touch softer: blended, not etched
+    bAlb.rgb = mix(vec3(dot(bAlb.rgb, vec3(0.3, 0.55, 0.15))), bAlb.rgb, 0.6);   // desaturate: dusk light is already warm
+    vec3 bc = bAlb.rgb * uBarkTone * mix(vec3(0.9, 0.93, 0.97), vec3(1.07, 1.0, 0.93), vBark.x) * (0.86 + 0.28 * vBark.y);
+    float bMicroK = 1.0 - smoothstep(2.0, 9.0, bDist);
+    vec2 bmUv = bUv * vec2(4.0, 8.0);
+    if (bMicroK > 0.0) bc *= mix(1.0, textureGrad(uMicroMap, bmUv, bdx * 4.0, bdy * 8.0).r / 0.214, 0.5 * bMicroK);
+    vec3 bwN = inverseTransformDirection(bN, viewMatrix);
+    float hm = vBark.z, Ht = max(vBark.w, 1.0);
+    // rain streaks run down the bark from branch stubs and crotches
+    float streak = bNoise(vec3(vBarkUv.x * 9.0, hm * 0.35, vBarkH * 17.0)) * 0.7 + bNoise(vec3(vBarkUv.x * 23.0, hm * 0.8, 3.0)) * 0.3;
+    bc *= mix(1.0, 0.8, smoothstep(0.5, 0.85, streak));
+    // soil splashed onto the lowest half metre
+    float splash = 1.0 - smoothstep(0.0, 0.7, hm + (bAlb.a - 0.5) * 0.3);
+    bc = mix(bc, bc * vec3(0.66, 0.6, 0.55), splash * 0.55);
+    // fire scar on one side of some trees: char on the plate faces, the furrows keep their colour
+    vec2 charDir = vec2(cos(vBarkH * 40.0), sin(vBarkH * 40.0));
+    float charZ = step(vBarkH, 0.25 * uChar) * smoothstep(-0.2, 0.5, dot(normalize(bwN.xz + 1e-4), charDir))
+                * (1.0 - smoothstep(0.8, 2.2 + 3.0 * fract(vBarkH * 7.0), hm + (bNoise(vFogWorld * 2.0) - 0.5) * 0.8));
+    float bChar = charZ * smoothstep(0.35, 0.7, bAlb.a);
+    bc = mix(bc, vec3(0.022, 0.02, 0.019), bChar * 0.85);
+    diffuseColor.rgb *= bc;
     // moss: a sock at the base, a band up the wet side, patchy, filling furrows first
     float bMoss = 0.0;
     {
-      vec3 bwN = inverseTransformDirection(normalize(vNormal), viewMatrix);
-      float hm = vBark.z, Ht = max(vBark.w, 1.0);
       float side = dot(normalize(bwN.xz + 1e-4), normalize(vec2(-0.35, -1.0))) * 0.5 + 0.5;
       float patchy = bNoise(vFogWorld * vec3(1.1, 0.35, 1.1) + vBark.x * 31.0);
       float fine = bNoise(vFogWorld * vec3(6.0, 3.0, 6.0)) * 0.6 + bNoise(vFogWorld * vec3(19.0, 11.0, 19.0)) * 0.4;
-      vec4 mossT = texture2D(uMossMap, vBarkUv * vec2(4.0, 10.0));
+      vec4 mossT = texture2D(uMossMap, vBarkUv * vec2(4.0, 8.0));
       float sock = (1.0 - smoothstep(0.1, 0.5 + 2.5 * vBark.y * vBark.y, hm)) * (0.55 + 0.45 * vBark.y);
       float band = side * side * smoothstep(0.25, 0.9, vBark.y + uMossBias) * (1.0 - smoothstep(Ht * 0.15, Ht * 0.55, hm));
-      float zone = max(sock, band);
+      float zone = max(sock, band) * (1.0 - charZ);
       float aff = textureGrad(roughnessMap, bUv, bdx, bdy).a;
-      // clumpy edge: moss height + fine noise break the boundary into cushions instead of a painted gradient
       bMoss = smoothstep(0.6, 0.7, zone * (0.35 + 0.8 * patchy) + aff * 0.3 + (fine - 0.5) * 0.35 + (mossT.a - 0.5) * 0.3 + uMossBias * 0.4);
-      vec3 mossC = mossT.rgb * vec3(0.95, 1.12, 0.75);
+      vec3 mossC = mix(vec3(dot(mossT.rgb, vec3(0.3, 0.55, 0.15))), mossT.rgb, 0.75) * vec3(0.85, 0.95, 0.72);
       mossC = mix(mossC, mossC * vec3(1.15, 1.05, 0.7), patchy);
       diffuseColor.rgb = mix(diffuseColor.rgb, mossC, bMoss);
     }`)
   .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * textureGrad(roughnessMap, bUv, bdx, bdy).g;
-    roughnessFactor = mix(roughnessFactor, 0.97, bMoss);`)
+    roughnessFactor = mix(mix(roughnessFactor, 0.7, bChar), 0.97, bMoss);`)
   .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replaceAll('vNormalMapUv', 'vBarkUv'))
-  .replace('#include <normal_fragment_maps>', `{
-      vec3 mapN = textureGrad(normalMap, bUv, bdx, bdy).xyz * 2.0 - 1.0;
+  .replace('#include <normal_fragment_maps>', `
+    vec3 bGeoN = normal;
+    {
+      vec3 mapN = textureGrad(normalMap, bUv, bdx * 2.0, bdy * 2.0).xyz * 2.0 - 1.0;
       mapN.xy *= normalScale * (1.0 - bMoss * 0.65);
+      if (bMicroK > 0.0) {
+        vec3 dN = textureGrad(uMicroNormal, bmUv, bdx * 4.0, bdy * 8.0).xyz * 2.0 - 1.0;
+        dN.xy *= bMicroK * (1.0 - bMoss);
+        vec3 t = mapN + vec3(0.0, 0.0, 1.0), u = dN * vec3(-1.0, -1.0, 1.0);   // reoriented normal mapping
+        mapN = t * dot(t, u) / t.z - u;
+      }
       normal = normalize(tbn * mapN);
     }`)
+  .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(
+    'getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
+    {
+      // POM self-shadow: march from the parallax hit toward the light; the deepest blocker sets a soft shadow
+      vec3 Lt = vec3(dot(directLight.direction, bT), dot(directLight.direction, bB), dot(directLight.direction, bN));
+      if (bPomK > 0.0005 && Lt.z > 0.0) {
+        vec2 Ps = Lt.xy / max(Lt.z, 0.15) * bPomK / bTile;
+        float sh = 0.0;
+        for (int k = 1; k <= 12; k++) {
+          float t = float(k) / 12.0;
+          float hs = textureGrad(map, bUv + Ps * t * (1.0 - bHit), bdx, bdy).a;
+          sh = max(sh, (hs - (bHit + t * (1.0 - bHit))) * (1.0 - t) * 10.0);
+        }
+        directLight.color *= 1.0 - clamp(sh, 0.0, 1.0) * 0.55 * (1.0 - smoothstep(10.0, 20.0, bDist));
+      }
+    }`).replace('#if defined( RE_IndirectDiffuse )', `
+    // indirect (sky / ambient / env) light sees a softened normal: shaded trunks blend instead of going blotchy
+    geometryNormal = normalize(mix(bGeoN, geometryNormal, 0.25));
+    #if defined( RE_IndirectDiffuse )`))
   .replace('#include <aomap_fragment>', `{
-      float ambientOcclusion = mix(textureGrad(aoMap, bUv, bdx, bdy).r, 1.0, bMoss * 0.6);
+      float ambientOcclusion = mix(mix(1.0, textureGrad(aoMap, bUv, bdx, bdy).r, 0.5), 1.0, bMoss * 0.6);
       reflectedLight.indirectDiffuse *= ambientOcclusion;
       #if defined( USE_ENVMAP ) && defined( STANDARD )
         float dotNV = saturate( dot( geometryNormal, geometryViewDir ) );
@@ -335,6 +414,7 @@ function buildInstanced(group, geo, mat, list, opts = {}) {
       s.setScalar(it.s);
       p.set(it.x, it.y, it.z);
       m4.compose(p, q, s);
+      it.m4 ??= m4.clone();
       im.setMatrixAt(k, m4);
       if (opts.color) { col.copy(it.color || opts.color); im.setColorAt(k, col); }
     });
@@ -354,6 +434,21 @@ export class Forest {
     this.ctx = ctx;
     this.group = new THREE.Group();
     this.trees = [];
+    this.heroSets = [];
+  }
+
+  // Hero trunk LOD: every tree within HERO_R (+ margin) of the camera goes into the dense displaced-trunk meshes.
+  // The shaders split exactly at HERO_R by instance origin, so each tree draws once; refilled every 3 m of travel.
+  updateLod(p) {
+    if (!this.heroSets.length || (this._lodAt && this._lodAt.distanceToSquared(p) < 9)) return;
+    (this._lodAt ||= new THREE.Vector3()).copy(p);
+    const R2 = (this.heroR + 6) ** 2;
+    for (const hs of this.heroSets) {
+      let n = 0;
+      for (const it of hs.list) if ((it.x - p.x) ** 2 + (it.z - p.z) ** 2 < R2) hs.mesh.setMatrixAt(n++, it.m4);
+      hs.mesh.count = n;
+      hs.mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   build() {
@@ -362,22 +457,32 @@ export class Forest {
     // ---- materials ----
     const bsz = this.ctx.quality.shadow >= 2048 ? 1024 : 512;
     const moss = tex.get('moss', 512);
-    const barkMat = (recipe, tone, mossBias, depth) => {
+    const micro = tex.get('barkMicro', 512);
+    const heroR = this.heroR = bsz >= 1024 ? HERO_R : 0;
+    const uHeroR = { value: heroR };
+    // depth = metres from ridge top to furrow floor (matches the recipe's phys depth, so normals and POM agree)
+    const barkMat = (recipe, tone, mossBias, depth, char, hero = false) => {
       const set = tex.get(recipe, bsz);
       const m = new THREE.MeshStandardMaterial({
-        map: set.map, normalMap: set.normalMap, roughnessMap: set.orm, aoMap: set.orm, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(1.5, 1.5),
+        map: set.map, normalMap: set.normalMap, roughnessMap: set.orm, aoMap: set.orm, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(0.65, 0.65),
       });
       return patchMaterial(m, {
-        wind: 'tree', wet: 1, key: 'bark|' + recipe, vertHook: BARK_VERT, fragHook: BARK_FRAG,
-        uniforms: { uMossMap: { value: moss.map }, uBarkDepth: { value: bsz >= 1024 ? depth : 0 }, uMossBias: { value: mossBias }, uBarkTone: { value: new THREE.Color(...tone) } },
+        wind: 'tree', wet: 1, key: 'bark|' + recipe + (hero ? '|hero' : ''), vertHook: barkVert(hero), fragHook: BARK_FRAG,
+        uniforms: {
+          uMossMap: { value: moss.map }, uMicroMap: { value: micro.map }, uMicroNormal: { value: micro.normalMap }, uBarkH: { value: set.map },
+          uBarkDepth: { value: bsz >= 1024 ? depth : 0 }, uMossBias: { value: mossBias }, uBarkTone: { value: new THREE.Color(...tone) },
+          uChar: { value: char }, uHeroR,
+        },
       });
     };
-    const barkMats = {
-      firA: barkMat('barkFir', [1, 1, 1], 0.0, 0.05),
-      firB: barkMat('barkFir', [0.95, 0.95, 0.97], -0.1, 0.055),
-      cedar: barkMat('barkCedar', [1, 1, 1], 0.15, 0.03),
-      snag: barkMat('barkSnag', [1, 1, 1], -0.3, 0.035),
+    const barkDefs = {
+      firA: ['barkFir', [1, 1, 1], 0.0, 0.035, 1],
+      firB: ['barkFirOld', [0.96, 0.95, 0.96], -0.1, 0.045, 1],
+      cedar: ['barkCedar', [1, 1, 1], 0.15, 0.025, 0.3],
+      snag: ['barkSnag', [1, 1, 1], -0.3, 0.04, 0.6],
     };
+    const barkMats = {}, heroMats = {};
+    for (const k in barkDefs) { barkMats[k] = barkMat(...barkDefs[k]); if (heroR) heroMats[k] = barkMat(...barkDefs[k], true); }
     const branch = tex.get('firBranch', 512);
     const foliageMat = patchMaterial(new THREE.MeshStandardMaterial({
       map: branch.map, normalMap: branch.normalMap, roughnessMap: branch.orm, alphaTest: 0.45, side: THREE.DoubleSide,
@@ -404,8 +509,11 @@ export class Forest {
       variants[k] = [];
       for (let vi = 0; vi < NV; vi++) {
         const H = heights[k] * (vi ? 0.94 : 1);
-        const trunk = makeTrunk(rng, H, radii[k], k, k === 'snag' ? { topFrac: 0.85, crownStart: 0.9 } : { crownStart: crownStart[k] });
-        variants[k].push({ H, r: radii[k], trunk: trunk.geo, foliage: k === 'snag' ? null : makeFoliage(rng, H, trunk, k) });
+        const topts = k === 'snag' ? { topFrac: 0.85, crownStart: 0.9 } : { crownStart: crownStart[k] };
+        const seed = rng.int(1, 1 << 30);                 // the hero trunk replays the same seed: same lobes, roots, stubs
+        const trunk = makeTrunk(new RNG(seed), H, radii[k], k, topts);
+        const heroTrunk = heroR ? makeTrunk(new RNG(seed), H, radii[k], k, { ...topts, hero: true }).geo : null;
+        variants[k].push({ H, r: radii[k], trunk: trunk.geo, heroTrunk, foliage: k === 'snag' ? null : makeFoliage(rng, H, trunk, k) });
       }
     }
 
@@ -448,6 +556,14 @@ export class Forest {
       const v = variants[k][vi], list = lists[k].filter(it => it.vi === vi);
       if (!list.length) continue;
       buildInstanced(this.group, v.trunk, barkMats[k], list, { color: new THREE.Color(1, 1, 1), depthMat: trunkDepth });
+      if (v.heroTrunk) {
+        // hero LOD: refilled with the trees near the camera (updateLod); shadows come from the light trunks
+        const hm = new THREE.InstancedMesh(v.heroTrunk, heroMats[k], list.length);
+        hm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        hm.count = 0; hm.frustumCulled = false; hm.castShadow = false; hm.receiveShadow = true;
+        this.group.add(hm);
+        this.heroSets.push({ mesh: hm, list });
+      }
       // per-instance color gives the crowns tint variety
       if (v.foliage) buildInstanced(this.group, v.foliage, foliageMat, list, { color: new THREE.Color(1, 1, 1), depthMat });
     }

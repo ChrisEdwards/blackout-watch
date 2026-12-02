@@ -511,6 +511,7 @@ export class Game {
       audio.updateListener(cam, this.weather, {});
     }
     if (import.meta.env.DEV && this.debugView) cam = this.debugView(cam) || cam; // dev: look at anything from anywhere
+    this.forest.updateLod(cam.position);
     const vm = this.player && this.mode === 'play' && this.player.alive && !this.player.ride ? this.weapons : null;
     this.post.render(this.scene, cam, this.fxScene, vm ? vm.scene : null, vm ? vm.cam : null, U.uSunDir.value);
     input.endFrame();
