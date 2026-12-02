@@ -48,9 +48,11 @@ const firSrc = ({ ax, ay, fwMin, fwMax, wall, split }) => /* glsl */`
     float h = mix(0.04 + 0.05 * fibB, face, wl);
 
     // ---- colour (sRGB) ----
-    vec3 rust = mix(vec3(0.42, 0.22, 0.14), vec3(0.56, 0.31, 0.20), hash12(vec2(pid, 3.7)) * 0.5 + fibB * 0.3 + fine * 0.2);
+    // the original cork-brown palette, with cinnamon strands and light grey weathering
+    vec3 rust = mix(vec3(0.25, 0.18, 0.13), vec3(0.38, 0.31, 0.26), hash12(vec2(pid, 3.7)) * 0.5 + fibB * 0.3 + fine * 0.2);
+    rust = mix(rust, vec3(0.34, 0.17, 0.09), smoothstep(0.45, 0.8, fbmA(q + 5.5, vec2(7.0, 2.0), 3)) * 0.45);
     float ash = smoothstep(0.5, 0.75, fbmA(q + 4.1, vec2(5.0, 1.0), 4) + (face - 0.72) * 1.2 + hash12(vec2(pid, 6.0)) * 0.2 - 0.05);
-    vec3 faceC = mix(rust, vec3(0.44, 0.41, 0.39) * (0.9 + 0.2 * fine), ash * 0.75);
+    vec3 faceC = mix(rust, vec3(0.40, 0.36, 0.33) * (0.9 + 0.2 * fine), ash * 0.3);
     faceC *= (0.86 + 0.28 * fibB) * (0.9 + 0.2 * fibA);
     faceC = mix(faceC, faceC * 0.7, smoothstep(0.55, 0.8, fbmA(q + 1.3, vec2(6.0, 2.0), 4)) * 0.6);   // darker streaks
     // furrows are derived from the plate colour and never drop below ~75% of it: no dark outlines, by construction
