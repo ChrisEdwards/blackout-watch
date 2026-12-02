@@ -174,7 +174,10 @@ export class Terrain {
         let grass = (0.45 + 0.55 * meadow) * (1 - road) * (1 - gravel * 0.9) * (1 - pad * 0.8) * (1 - mud * 0.6) * (1 - smoothstep(0.55, 0.9, slope));
         // road edges are lush
         grass = Math.max(grass * 0.85, (smoothstep(4.5, 6, rd) * (1 - smoothstep(9, 14, rd))) * 0.95 * (1 - smoothstep(0.6, 0.9, slope)));
-        const puddle = clamp((road * 0.8 + mud * 0.6) * smoothstep(0.1, 0.5, noiseB.fbm2(x * 0.09, z * 0.09, 3) + 0.15), 0, 1);
+        // rain pools only where it can: in ruts and low mud on near-flat ground, never in the creek channel
+        // or on its banks (moving water and gravel bars drain; the creek has its own surface)
+        const pool = (1 - smoothstep(0.1, 0.24, slope)) * smoothstep(5.5, 8.0, cd);
+        const puddle = clamp((road * 0.8 + mud * 0.6) * smoothstep(0.1, 0.5, noiseB.fbm2(x * 0.09, z * 0.09, 3) + 0.15) * pool, 0, 1);
         const water = 1 - smoothstep(1.5, 3.6, cd);
         m1[o] = road * 255; m1[o + 1] = gravel * 255; m1[o + 2] = mud * 255; m1[o + 3] = clamp(grass, 0, 1) * 255;
         m2[o] = 0; m2[o + 1] = pad * 255; m2[o + 2] = puddle * 255; m2[o + 3] = water * 255;

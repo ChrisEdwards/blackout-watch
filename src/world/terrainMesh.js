@@ -188,6 +188,8 @@ export function buildTerrainMaterial(arrays) {
           // rain puddles in ruts / low mud
           float hLow = 1.0 - (accA.r + accA.g) * 0.5;
           float puddle = smoothstep(1.0 - uWetness * 0.6, 1.06 - uWetness * 0.6, m2.b * (0.75 + hLow * 0.4) + (macro - 0.5) * 0.2) * step(0.05, uWetness);
+          // per-pixel gate on the true surface: flat ground only, and nothing in the creek or on its banks
+          puddle *= smoothstep(0.965, 0.99, Nw.y) * (1.0 - smoothstep(0.02, 0.2, bank));
           if (puddle > 0.001) {
             vec2 rip = rippleN(wp.xz, uTime) * uRain;
             vec3 pn = normalize(vec3(rip.x * 0.35, 1.0, rip.y * 0.35));

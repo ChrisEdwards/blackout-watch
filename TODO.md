@@ -15,4 +15,4 @@
 - [x] (M) The truck coming down the hill was actually doing a wheelie (all 4 wheels shoudl be on the ground and it s hould have working suspension...again, best of breed.)
 - [x] (M) When showing the areas of the map during the intro, tress block some of the things it is trying to show. Make sure the camera has a clear angle when looking at the item being shown.
 - [x] (M) On the intro screen, one of the scenes has the camera run into a tree. Most of the scees look great.
-- [ ] I notice puddles of watter when it rains, which is really nice, but sometimes there is a puddle of water at the bottom of the stream. this should not happen.
+- [x] (M) I notice puddles of watter when it rains, which is really nice, but sometimes there is a puddle of water at the bottom of the stream. this should not happen.
