@@ -4,105 +4,77 @@
 // `phys: [tileWidth m, depth m]` makes texgen derive normals from the same metric height the parallax shader uses.
 // Channels: albedo.a = height (1 = ridge top, 0 = furrow floor), ORM.a = where moss and algae take hold.
 
-// Mature Douglas-fir. What the photos show, and how each is built:
-// - long corky plates that braid, split and rejoin, tapering to points: anisotropic Voronoi (cells ~11 x 50 cm)
-//   under a sideways domain warp that drifts with height, with true border distance so furrows keep a constant
-//   width in metres (F2-F1 balloons into black blobs at plate tips);
-// - narrow, deep furrows whose walls show red-brown, layered cork: steep wall profile, terraced into bands;
-// - ragged, chipped plate edges: two octaves of noise on the border distance;
-// - plates broken into blocks by occasional cross-cracks, each block's lower end standing proud;
-// - each plate a separate facet: its own height and tilt;
-// - plate faces covered in thin flaky scales, grey-weathered over pinkish brown, with cinnamon patches where the
-//   outer layer has flaked off, sooty mottling, pale crust lichen on the faces and green algae deep in furrows.
+// Old-growth fibrous bark (Douglas-fir / sequoia-style), matched to the user's reference photo:
+// - long fibrous ridges, 10-15 cm wide, running metres up the trunk and braiding: very tall anisotropic Voronoi
+//   cells (true border distance in metres) under a strong sideways drift, some ridges forking in two;
+// - furrows that open and close along their length, dark brown, never black;
+// - torn, stringy ridge edges: edge noise stretched along the trunk, not nibbled isotropically;
+// - stringy fibre relief and vertical streaking across every ridge face, the odd diagonal tear;
+// - rust red-brown with ash-grey weathering running in vertical streaks, tiny yellow-green lichen specks.
 const firSrc = ({ ax, ay, fwMin, fwMax, wall, split }) => /* glsl */`
   Surf surf(vec2 uv){
     Surf s;
-    float wx = (fbmA(uv, vec2(3.0, 4.0), 4) - 0.5) * 0.11 + (gnoise(uv * vec2(6.0, 14.0), vec2(6.0, 14.0)) - 0.5) * 0.03;
-    float wy = (fbmA(uv + 0.37, vec2(4.0, 6.0), 3) - 0.5) * 0.025;
-    vec2 q = uv + vec2(wx, wy);
+    float wx = (fbmA(uv, vec2(3.0, 2.0), 4) - 0.5) * 0.16 + (gnoise(uv * vec2(6.0, 5.0), vec2(6.0, 5.0)) - 0.5) * 0.06
+             + (gnoise(uv * vec2(14.0, 12.0), vec2(14.0, 12.0)) - 0.5) * 0.02;
+    vec2 q = uv + vec2(wx, 0.0);
     vec2 cellM = vec2(1.0 / ${ax}, 2.0 / ${ay});
     vec4 v = voronoiB(q, vec2(${ax}, ${ay}), 1.0, cellM);
-    float across = smoothstep(0.35, 0.8, vbNx);   // 0 where a border runs across the trunk
-    vec4 v2 = voronoiB(q + vec2(0.29, 0.13), vec2(${ax} * 2.0, ${ay}), 1.0, vec2(0.5 / ${ax}, 2.0 / ${ay}));
-    float splitOn = step(${split}, hash12(vec2(v.y * 91.7, 3.3)));          // some broad plates fork in two
+    float across = smoothstep(0.35, 0.8, vbNx);
+    vec4 v2 = voronoiB(q + vec2(0.29, 0.13), vec2(${ax} * 2.0, ${ay} + 1.0), 1.0, vec2(0.5 / ${ax}, 2.0 / (${ay} + 1.0)));
+    float splitOn = step(${split}, hash12(vec2(v.y * 91.7, 3.3)));
     float pid = splitOn > 0.5 ? fract(v.y + v2.y * 7.13) : v.y;
-    float dm = splitOn > 0.5 ? min(v.x, v2.x + 0.004) : v.x;
+    float dm = splitOn > 0.5 ? min(v.x, v2.x + 0.003) : v.x;
 
-    float jag = (gnoise(q * vec2(70.0, 40.0), vec2(70.0, 40.0)) - 0.5) * 0.007
-              + (gnoise(q * vec2(190.0, 110.0), vec2(190.0, 110.0)) - 0.5) * 0.002;
-    float fw = mix(${fwMin}, ${fwMax}, hash12(vec2(pid, 7.7))) * mix(0.3, 1.0, across);
-    float de = dm - fw + jag;                                                // metres from the plate edge
+    // torn fibrous edges, and furrows that open and close along their length
+    float jag = (gnoise(q * vec2(40.0, 3.0), vec2(40.0, 3.0)) - 0.5) * 0.014 + (gnoise(q * vec2(90.0, 6.0), vec2(90.0, 6.0)) - 0.5) * 0.01
+              + (gnoise(q * vec2(260.0, 22.0), vec2(260.0, 22.0)) - 0.5) * 0.005;
+    float open = gnoise(q * vec2(5.0, 6.0) + vec2(pid * 7.0, 0.0), vec2(5.0, 6.0));
+    float fw = mix(${fwMin}, ${fwMax}, smoothstep(0.25, 0.8, open)) * mix(0.35, 1.0, across);
+    float de = dm - fw * across + jag + (1.0 - across) * 0.03;    // ridges meeting end to end merge: no notch
     float wl = smoothstep(0.0, ${wall}, de);
-    float wlT = (floor(wl * 5.0) + smoothstep(0.55, 1.0, fract(wl * 5.0))) / 5.0;   // layered cork steps
-    wl = mix(wl, wlT, 0.3);
 
-    // cross-cracks: wobbly, slightly slanted lines across a plate, 2-3 per metre, only some of them open
-    float kc = 2.0 + floor(hash12(vec2(pid, 1.3)) * 3.0) * 0.5;
-    float cyc = (q.y * 2.0 + v.z * cellM.x * (hash12(vec2(pid, 4.1)) - 0.5) * 1.4
-              + (gnoise(q * vec2(30.0, 20.0), vec2(30.0, 20.0)) - 0.5) * 0.05) * kc + hash12(vec2(pid, 2.9)) * 3.0;
-    float cIdx = mod(floor(cyc + 0.5), kc * 2.0);
-    float cdist = (0.5 - abs(fract(cyc) - 0.5)) / kc;
-    float cOn = step(0.3, hash12(vec2(cIdx, pid * 13.0)));
-    float cw = 0.004 + 0.007 * hash12(vec2(cIdx, pid));
-    float crack = cOn * (1.0 - smoothstep(0.0, cw * 1.6, cdist + jag * 0.25)) * smoothstep(0.0, 0.01, de);
-    float stepUp = fract(cyc + 0.5);
-
-    // thin flaky scales (2 x 3 cm), each lifting at its lower edge like a shingle
-    vec4 sc = voronoiB(q, vec2(46.0, 64.0), 1.0, vec2(1.0 / 46.0, 2.0 / 64.0));
-    float scGap = smoothstep(0.0002, 0.0009, sc.x + (gnoise(q * vec2(300.0, 300.0), vec2(300.0)) - 0.5) * 0.0012);
-    float scH = hash12(vec2(sc.y, 5.5)) * 0.6 + (0.5 - sc.w) * 0.4;
-    // patches where the grey outer layer has flaked off, exposing cinnamon cork a little lower
-    vec4 fl = voronoiB(q + 0.51, vec2(18.0, 20.0), 1.0, vec2(1.0 / 18.0, 2.0 / 20.0));
-    float off = step(0.74, hash12(vec2(fl.y, 8.8))) * smoothstep(0.001, 0.005, fl.x);
-
+    // fibre relief: long stringy ridges across each face, plus finer strands
+    float fibA = 1.0 - abs(gnoise(q * vec2(110.0, 4.0), vec2(110.0, 4.0)) * 2.0 - 1.0);
+    float fibB = gnoise(q * vec2(320.0, 12.0), vec2(320.0, 12.0));
     float fine = fbm(q, 32.0, 4);
-    float fib = gnoise(q * vec2(260.0, 24.0), vec2(260.0, 24.0));
-    // corky lumps: blobby cells a few cm across, each raised by a random amount
-    vec3 ck = worley(q + 0.13, 36.0, 1.0);
-    float cork = smoothstep(0.9, 0.1, ck.x) * (0.4 + 0.6 * ck.z);
+    // rare diagonal tears where strips have pulled away
+    float tc = (q.y * 2.0 + q.x * 0.8 + (gnoise(q * vec2(20.0, 8.0), vec2(20.0, 8.0)) - 0.5) * 0.1) * 3.0;
+    float tear = step(0.8, hash12(vec2(mod(floor(tc + 0.5), 6.0), pid * 13.0)))
+               * (1.0 - smoothstep(0.0, 0.006, (0.5 - abs(fract(tc) - 0.5)) / 3.0)) * smoothstep(0.0, 0.01, de);
     vec2 tiltD = hash22(vec2(pid * 31.0, 1.0)) - 0.5;
-    float face = 0.74 + (hash12(vec2(pid, 9.1)) - 0.5) * 0.16 + dot(v.zw, tiltD) * 0.22
-               + smoothstep(0.0, 0.05, de) * 0.06
-               + (fine - 0.5) * 0.14 + (ridge(q, 14.0, 5) - 0.5) * 0.22 + (cork - 0.5) * 0.16 + scH * 0.03 * scGap - (1.0 - scGap) * 0.015
-               + stepUp * 0.05 * cOn - off * 0.06;
-    face -= crack * 0.25;
-    float bottom = 0.03 + 0.04 * fib + 0.02 * smoothstep(-0.01, 0.0, de);
-    float h = mix(bottom, face, wl) + fib * 0.03 * wl * (1.0 - wl) * 4.0;
+    float face = 0.72 + (hash12(vec2(pid, 9.1)) - 0.5) * 0.1 + dot(v.zw, tiltD) * 0.08
+               + smoothstep(0.0, 0.05, de) * 0.06 + fibA * 0.18 + (fibB - 0.5) * 0.08 + (fine - 0.5) * 0.08;
+    face -= tear * 0.25;
+    float h = mix(0.04 + 0.05 * fibB, face, wl);
 
     // ---- colour (sRGB) ----
-    float mott = fbmA(q + 1.3, vec2(6.0, 8.0), 4);
-    float grey = smoothstep(0.42, 0.72, fbmA(q + 4.1, vec2(4.0, 5.0), 4) + (face - 0.74) * 1.5 + hash12(vec2(pid, 6.0)) * 0.25 - 0.1);
-    vec3 faceC = mix(vec3(0.38, 0.27, 0.21), vec3(0.47, 0.35, 0.28), hash12(vec2(pid, 3.7)) * 0.6 + fine * 0.4);
-    faceC = mix(faceC, vec3(0.47, 0.44, 0.41) * (0.9 + 0.2 * fine), grey * 0.65);
-    faceC = mix(faceC, vec3(0.28, 0.21, 0.17), smoothstep(0.5, 0.75, mott) * 0.5);
-    faceC *= 0.88 + 0.24 * fbm(q + 2.7, 24.0, 4);
-    faceC *= (0.9 + 0.2 * cork) * (0.84 + 0.32 * gnoise(q * vec2(140.0, 90.0), vec2(140.0, 90.0))) * (0.9 + 0.2 * fib);
-    faceC = mix(faceC, vec3(0.47, 0.30, 0.21), off * 0.45 * (0.5 + 0.5 * fine));
-    float band = step(0.5, fract(wl * 2.5 + hash12(vec2(pid, 0.7))));
-    vec3 wallC = mix(vec3(0.41, 0.30, 0.24), vec3(0.375, 0.28, 0.23), band) * (0.94 + 0.12 * fib);
-    vec3 c = mix(wallC * 0.88, wallC, smoothstep(0.0, 0.3, wl));
-    c = mix(c, faceC, smoothstep(0.28, 0.8, wl));
-    c *= 1.0 - crack * 0.12;
-    vec3 lw = worley(q + 0.77, 24.0, 1.0);
-    float lich = smoothstep(0.62, 0.78, fbmA(q + 9.3, vec2(5.0, 6.0), 4)) * (1.0 - smoothstep(0.22, 0.4, lw.x))
-               * step(0.45, lw.z) * smoothstep(0.85, 1.0, wl);
-    c = mix(c, vec3(0.52, 0.53, 0.45), lich * 0.5);
-    h += lich * 0.02;
-    float algae = smoothstep(0.55, 0.75, fbmA(q + 2.2, vec2(3.0, 4.0), 3)) * (1.0 - smoothstep(0.3, 0.9, wl));
-    c = mix(c, vec3(0.20, 0.21, 0.13), algae * 0.4);
+    vec3 rust = mix(vec3(0.42, 0.22, 0.14), vec3(0.56, 0.31, 0.20), hash12(vec2(pid, 3.7)) * 0.5 + fibB * 0.3 + fine * 0.2);
+    float ash = smoothstep(0.5, 0.75, fbmA(q + 4.1, vec2(5.0, 1.0), 4) + (face - 0.72) * 1.2 + hash12(vec2(pid, 6.0)) * 0.2 - 0.05);
+    vec3 faceC = mix(rust, vec3(0.44, 0.41, 0.39) * (0.9 + 0.2 * fine), ash * 0.75);
+    faceC *= (0.86 + 0.28 * fibB) * (0.9 + 0.2 * fibA);
+    faceC = mix(faceC, faceC * 0.7, smoothstep(0.55, 0.8, fbmA(q + 1.3, vec2(6.0, 2.0), 4)) * 0.6);   // darker streaks
+    // furrows are derived from the plate colour and never drop below ~75% of it: no dark outlines, by construction
+    vec3 wallC = faceC * vec3(0.88, 0.84, 0.82) * (0.95 + 0.1 * fibB);
+    vec3 c = mix(faceC * vec3(0.78, 0.74, 0.72), wallC, smoothstep(0.0, 0.35, wl));
+    c = mix(c, faceC, smoothstep(0.35, 0.85, wl));
+    c *= 1.0 - tear * 0.1;
+    // tiny yellow-green lichen specks
+    vec3 lw = worley(q + 0.77, 60.0, 1.0);
+    float lich = (1.0 - smoothstep(0.12, 0.25, lw.x)) * step(0.93, lw.z) * smoothstep(0.6, 1.0, wl);
+    c = mix(c, vec3(0.50, 0.58, 0.22), lich * 0.8);
 
     s.albedo = c; s.height = clamp(h, 0.0, 1.0);
-    s.ao = mix(0.65, 1.0, smoothstep(0.02, 0.6, h)) * (1.0 - crack * 0.15);
-    s.rough = 0.94 + 0.05 * (1.0 - wl) - off * 0.03; s.metal = 0.0;
-    s.alpha = clamp((1.0 - wl) * 0.8 + crack * 0.6 + algae * 0.3 + (1.0 - grey) * 0.15, 0.0, 1.0);
+    s.ao = mix(0.8, 1.0, smoothstep(0.02, 0.6, h));
+    s.rough = 0.95; s.metal = 0.0;
+    s.alpha = clamp((1.0 - wl) * 0.8 + tear * 0.4 + (1.0 - ash) * 0.1, 0.0, 1.0);
     return s;
   }`;
 
 export const BARK_RECIPES = {
-  // younger mature fir: plates ~11 cm across, furrows 1-3 cm
-  barkFir: { aspect: 2, phys: [1.0, 0.035], seed: 1, src: firSrc({ ax: '8.0', ay: '4.0', fwMin: '0.0025', fwMax: '0.007', wall: '0.036', split: '0.6' }) },
-  // old-growth fir: broader, longer plates, wider and deeper furrows
-  barkFirOld: { aspect: 2, phys: [1.0, 0.045], seed: 7, src: firSrc({ ax: '6.0', ay: '3.0', fwMin: '0.0033', fwMax: '0.009', wall: '0.045', split: '0.45' }) },
+  // mature fir: ridges ~12 cm across, furrows 0.6-3 cm
+  barkFir: { aspect: 2, phys: [1.0, 0.03], seed: 1, src: firSrc({ ax: '8.0', ay: '2.0', fwMin: '0.002', fwMax: '0.008', wall: '0.03', split: '0.55' }) },
+  // old-growth: broader ridges, wider, deeper furrows
+  barkFirOld: { aspect: 2, phys: [1.0, 0.035], seed: 7, src: firSrc({ ax: '6.0', ay: '2.0', fwMin: '0.0025', fwMax: '0.01', wall: '0.036', split: '0.4' }) },
 
   // Western red cedar: long fibrous strips ~4 cm wide that interweave in a shallow net (strips sit at different
   // depths), split lengthwise, and peel at their edges. Grey weathering over red-brown, red where freshly peeled.

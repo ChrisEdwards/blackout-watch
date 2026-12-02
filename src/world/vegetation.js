@@ -238,7 +238,7 @@ const barkVert = hero => vs => {
     #endif`);
   if (hero) vs = vs.replace('#include <begin_vertex>', `#include <begin_vertex>
       // sink the furrows into the dense mesh (ridge tops stay on the surface, POM digs the rest)
-      transformed -= objectNormal * (1.0 - textureLod(uBarkH, vBarkUv, 4.0).a) * uBarkDepth * 0.8 * smoothstep(-0.7, -0.2, position.y);`);
+      transformed -= objectNormal * (1.0 - textureLod(uBarkH, vBarkUv, 4.0).a) * uBarkDepth * 0.4 * smoothstep(-0.7, -0.2, position.y);`);
   return vs;
 };
 const BARK_FRAG = fs => fs
@@ -283,8 +283,8 @@ const BARK_FRAG = fs => fs
       bUv = mix(uvp, prv, wq);
       bHit = 1.0 - mix(cur, cur - layer, wq);
     }
-    vec4 bAlb = textureGrad(map, bUv, bdx * 1.6, bdy * 1.6);           // a touch softer: blended, not etched
-    bAlb.rgb = mix(vec3(dot(bAlb.rgb, vec3(0.3, 0.55, 0.15))), bAlb.rgb, 0.6);   // desaturate: dusk light is already warm
+    vec4 bAlb = textureGrad(map, bUv, bdx * 1.25, bdy * 1.25);           // a touch softer: blended, not etched
+    bAlb.rgb = mix(vec3(dot(bAlb.rgb, vec3(0.3, 0.55, 0.15))), bAlb.rgb, 0.85);   // desaturate: dusk light is already warm
     vec3 bc = bAlb.rgb * uBarkTone * mix(vec3(0.9, 0.93, 0.97), vec3(1.07, 1.0, 0.93), vBark.x) * (0.86 + 0.28 * vBark.y);
     float bMicroK = 1.0 - smoothstep(2.0, 9.0, bDist);
     vec2 bmUv = bUv * vec2(4.0, 8.0);
@@ -326,7 +326,7 @@ const BARK_FRAG = fs => fs
   .replace('#include <normal_fragment_maps>', `
     vec3 bGeoN = normal;
     {
-      vec3 mapN = textureGrad(normalMap, bUv, bdx * 2.0, bdy * 2.0).xyz * 2.0 - 1.0;
+      vec3 mapN = textureGrad(normalMap, bUv, bdx * 1.5, bdy * 1.5).xyz * 2.0 - 1.0;
       mapN.xy *= normalScale * (1.0 - bMoss * 0.65);
       if (bMicroK > 0.0) {
         vec3 dN = textureGrad(uMicroNormal, bmUv, bdx * 4.0, bdy * 8.0).xyz * 2.0 - 1.0;
@@ -349,7 +349,7 @@ const BARK_FRAG = fs => fs
           float hs = textureGrad(map, bUv + Ps * t * (1.0 - bHit), bdx, bdy).a;
           sh = max(sh, (hs - (bHit + t * (1.0 - bHit))) * (1.0 - t) * 10.0);
         }
-        directLight.color *= 1.0 - clamp(sh, 0.0, 1.0) * 0.55 * (1.0 - smoothstep(10.0, 20.0, bDist));
+        directLight.color *= 1.0 - clamp(sh, 0.0, 1.0) * 0.3 * (1.0 - smoothstep(10.0, 20.0, bDist));
       }
     }`).replace('#if defined( RE_IndirectDiffuse )', `
     // indirect (sky / ambient / env) light sees a softened normal: shaded trunks blend instead of going blotchy
@@ -476,8 +476,8 @@ export class Forest {
       });
     };
     const barkDefs = {
-      firA: ['barkFir', [1, 1, 1], 0.0, 0.035, 1],
-      firB: ['barkFirOld', [0.96, 0.95, 0.96], -0.1, 0.045, 1],
+      firA: ['barkFir', [1, 1, 1], 0.0, 0.03, 1],
+      firB: ['barkFirOld', [0.96, 0.95, 0.96], -0.1, 0.035, 1],
       cedar: ['barkCedar', [1, 1, 1], 0.15, 0.025, 0.3],
       snag: ['barkSnag', [1, 1, 1], -0.3, 0.04, 0.6],
     };
