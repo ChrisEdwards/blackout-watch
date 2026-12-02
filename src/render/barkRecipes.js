@@ -4,79 +4,66 @@
 // `phys: [tileWidth m, depth m]` makes texgen derive normals from the same metric height the parallax shader uses.
 // Channels: albedo.a = height (1 = ridge top, 0 = furrow floor), ORM.a = where moss and algae take hold.
 
-// Old-growth fibrous bark (Douglas-fir / sequoia-style), matched to the user's reference photo:
-// - long fibrous ridges, 10-15 cm wide, running metres up the trunk and braiding: very tall anisotropic Voronoi
-//   cells (true border distance in metres) under a strong sideways drift, some ridges forking in two;
-// - furrows that open and close along their length, dark brown, never black;
-// - torn, stringy ridge edges: edge noise stretched along the trunk, not nibbled isotropically;
-// - stringy fibre relief and vertical streaking across every ridge face, the odd diagonal tear;
-// - rust red-brown with ash-grey weathering running in vertical streaks, tiny yellow-green lichen specks.
-const firSrc = ({ ax, ay, fwMin, fwMax, wall, split }) => /* glsl */`
+// Fibrous old-growth bark, built the standard Substance Designer way (see the cypress breakdown by Peter Sekula on
+// 80.lv and Nikola Damjanov's Substance Academy bark series):
+// - height from directional "linear grain" noise (stretched along the trunk) at several scales, warped sideways by
+//   a large and a small Perlin noise so strands wander, braid and merge; no cells, so no drawn border lines;
+// - a slope blur (max-mode smear along a noise-driven, mostly vertical direction) that shreds ridge edges into fibres;
+// - colour from one gradient map over height (red-brown lows, cinnamon mids, tan-grey tops) plus a "tops" mask for
+//   weathering, so furrows and ridges always blend continuously.
+const firSrc = ({ ax, depth0 }) => /* glsl */`
+  vec2 barkWarp(vec2 uv){
+    float wl = fbmA(uv, vec2(2.0, 1.0), 4) - 0.5;
+    float ws = gnoise(uv * vec2(10.0, 6.0), vec2(10.0, 6.0)) - 0.5;
+    return uv + vec2(wl * 0.18 + ws * 0.04, 0.0);
+  }
+  // broad ridges: plateau-shaped bands of linear grain, braided by a second, finer band
+  float barkBase(vec2 q){
+    float g1 = gnoise(q * vec2(${ax}, 1.0), vec2(${ax}, 1.0));
+    float g2 = gnoise(q * vec2(${ax} * 3.0, 3.0), vec2(${ax} * 3.0, 3.0));
+    float g3 = gnoise(q * vec2(${ax} * 7.0, 5.0), vec2(${ax} * 7.0, 5.0));
+    return smoothstep(0.36, 0.56, g1 * 0.55 + g2 * 0.3 + g3 * 0.15);
+  }
   Surf surf(vec2 uv){
     Surf s;
-    float wx = (fbmA(uv, vec2(3.0, 2.0), 4) - 0.5) * 0.16 + (gnoise(uv * vec2(6.0, 5.0), vec2(6.0, 5.0)) - 0.5) * 0.06
-             + (gnoise(uv * vec2(14.0, 12.0), vec2(14.0, 12.0)) - 0.5) * 0.02;
-    vec2 q = uv + vec2(wx, 0.0);
-    vec2 cellM = vec2(1.0 / ${ax}, 2.0 / ${ay});
-    vec4 v = voronoiB(q, vec2(${ax}, ${ay}), 1.0, cellM);
-    float across = smoothstep(0.35, 0.8, vbNx);
-    vec4 v2 = voronoiB(q + vec2(0.29, 0.13), vec2(${ax} * 2.0, ${ay} + 1.0), 1.0, vec2(0.5 / ${ax}, 2.0 / (${ay} + 1.0)));
-    float splitOn = step(${split}, hash12(vec2(v.y * 91.7, 3.3)));
-    float pid = splitOn > 0.5 ? fract(v.y + v2.y * 7.13) : v.y;
-    float dm = splitOn > 0.5 ? min(v.x, v2.x + 0.003) : v.x;
-
-    // torn fibrous edges, and furrows that open and close along their length
-    float jag = (gnoise(q * vec2(40.0, 3.0), vec2(40.0, 3.0)) - 0.5) * 0.014 + (gnoise(q * vec2(90.0, 6.0), vec2(90.0, 6.0)) - 0.5) * 0.01
-              + (gnoise(q * vec2(260.0, 22.0), vec2(260.0, 22.0)) - 0.5) * 0.005;
-    float open = gnoise(q * vec2(5.0, 6.0) + vec2(pid * 7.0, 0.0), vec2(5.0, 6.0));
-    float fw = mix(${fwMin}, ${fwMax}, smoothstep(0.25, 0.8, open)) * mix(0.35, 1.0, across);
-    float de = dm - fw * across + jag + (1.0 - across) * 0.03;    // ridges meeting end to end merge: no notch
-    float wl = smoothstep(0.0, ${wall}, de);
-
-    // fibre relief: long stringy ridges across each face, plus finer strands
-    float fibA = 1.0 - abs(gnoise(q * vec2(110.0, 4.0), vec2(110.0, 4.0)) * 2.0 - 1.0);
-    float fibB = gnoise(q * vec2(320.0, 12.0), vec2(320.0, 12.0));
+    vec2 q = barkWarp(uv);
+    // slope blur (max mode): smear the ridges along a wandering, mostly vertical direction -> torn fibrous edges
+    float ang = (gnoise(q * vec2(30.0, 10.0), vec2(30.0, 10.0)) - 0.5) * 0.9;
+    vec2 dir = vec2(sin(ang) * 0.012, cos(ang) * 0.022);
+    float hb = barkBase(q);
+    for (int k = 1; k <= 5; k++) hb = max(hb, barkBase(q + dir * float(k)) * (1.0 - float(k) * 0.07));
+    float f1 = gnoise(q * vec2(90.0, 8.0), vec2(90.0, 8.0));
+    float f2 = gnoise(q * vec2(260.0, 16.0), vec2(260.0, 16.0));
     float fine = fbm(q, 32.0, 4);
-    // rare diagonal tears where strips have pulled away
-    float tc = (q.y * 2.0 + q.x * 0.8 + (gnoise(q * vec2(20.0, 8.0), vec2(20.0, 8.0)) - 0.5) * 0.1) * 3.0;
-    float tear = step(0.8, hash12(vec2(mod(floor(tc + 0.5), 6.0), pid * 13.0)))
-               * (1.0 - smoothstep(0.0, 0.006, (0.5 - abs(fract(tc) - 0.5)) / 3.0)) * smoothstep(0.0, 0.01, de);
-    vec2 tiltD = hash22(vec2(pid * 31.0, 1.0)) - 0.5;
-    float face = 0.72 + (hash12(vec2(pid, 9.1)) - 0.5) * 0.1 + dot(v.zw, tiltD) * 0.08
-               + smoothstep(0.0, 0.05, de) * 0.06 + fibA * 0.18 + (fibB - 0.5) * 0.08 + (fine - 0.5) * 0.08;
-    face -= tear * 0.25;
-    float h = mix(0.04 + 0.05 * fibB, face, wl);
+    float fm = 1.0 - abs(gnoise(q * vec2(40.0, 4.0), vec2(40.0, 4.0)) * 2.0 - 1.0);   // stringy strands
+    float h = 0.06 + hb * 0.55 + fm * 0.2 * (0.3 + hb) + (f1 - 0.5) * 0.28 * (0.4 + hb) + (f2 - 0.5) * 0.12 + (fine - 0.5) * 0.08;
+    h = clamp(h, 0.0, 1.0);
 
-    // ---- colour (sRGB) ----
-    // the original cork-brown palette, with cinnamon strands and light grey weathering
-    vec3 rust = mix(vec3(0.25, 0.18, 0.13), vec3(0.38, 0.31, 0.26), hash12(vec2(pid, 3.7)) * 0.5 + fibB * 0.3 + fine * 0.2);
-    rust = mix(rust, vec3(0.34, 0.17, 0.09), smoothstep(0.45, 0.8, fbmA(q + 5.5, vec2(7.0, 2.0), 3)) * 0.45);
-    float ash = smoothstep(0.5, 0.75, fbmA(q + 4.1, vec2(5.0, 1.0), 4) + (face - 0.72) * 1.2 + hash12(vec2(pid, 6.0)) * 0.2 - 0.05);
-    vec3 faceC = mix(rust, vec3(0.40, 0.36, 0.33) * (0.9 + 0.2 * fine), ash * 0.3);
-    faceC *= (0.86 + 0.28 * fibB) * (0.9 + 0.2 * fibA);
-    faceC = mix(faceC, faceC * 0.7, smoothstep(0.55, 0.8, fbmA(q + 1.3, vec2(6.0, 2.0), 4)) * 0.6);   // darker streaks
-    // furrows are derived from the plate colour and never drop below ~75% of it: no dark outlines, by construction
-    vec3 wallC = faceC * vec3(0.88, 0.84, 0.82) * (0.95 + 0.1 * fibB);
-    vec3 c = mix(faceC * vec3(0.78, 0.74, 0.72), wallC, smoothstep(0.0, 0.35, wl));
-    c = mix(c, faceC, smoothstep(0.35, 0.85, wl));
-    c *= 1.0 - tear * 0.1;
+    // gradient map over height: red-brown lows, cinnamon mids, tan-grey tops (none of it near black)
+    vec3 c0 = vec3(0.26, 0.16, 0.11), c1 = vec3(0.33, 0.20, 0.13), c2 = vec3(0.37, 0.27, 0.20), c3 = vec3(0.41, 0.35, 0.30);
+    vec3 c = h < 0.4 ? mix(c0, c1, h / 0.4) : h < 0.75 ? mix(c1, c2, (h - 0.4) / 0.35) : mix(c2, c3, (h - 0.75) / 0.25);
+    // cinnamon strands, grey weathering on the tops (height selector), broad tonal variation
+    float strand = smoothstep(0.45, 0.8, fbmA(q + 5.5, vec2(${ax} * 1.0, 2.0), 3));
+    c = mix(c, vec3(0.36, 0.19, 0.11), strand * 0.35 * smoothstep(0.3, 0.7, h));
+    float tops = smoothstep(0.7, 0.9, h) * smoothstep(0.45, 0.7, fbmA(q + 4.1, vec2(5.0, 1.0), 4));
+    c = mix(c, vec3(0.42, 0.39, 0.36), tops * 0.4);
+    c *= (0.9 + 0.2 * f2) * (0.9 + 0.2 * fbmA(q + 1.3, vec2(3.0, 2.0), 3));
     // tiny yellow-green lichen specks
     vec3 lw = worley(q + 0.77, 60.0, 1.0);
-    float lich = (1.0 - smoothstep(0.12, 0.25, lw.x)) * step(0.93, lw.z) * smoothstep(0.6, 1.0, wl);
-    c = mix(c, vec3(0.50, 0.58, 0.22), lich * 0.8);
+    c = mix(c, vec3(0.45, 0.52, 0.22), (1.0 - smoothstep(0.12, 0.25, lw.x)) * step(0.94, lw.z) * smoothstep(0.5, 0.8, h) * 0.8);
 
-    s.albedo = c; s.height = clamp(h, 0.0, 1.0);
-    s.ao = mix(0.8, 1.0, smoothstep(0.02, 0.6, h));
+    s.albedo = c; s.height = h;
+    s.ao = mix(0.8, 1.0, smoothstep(0.05, 0.6, h));
     s.rough = 0.95; s.metal = 0.0;
-    s.alpha = clamp((1.0 - wl) * 0.8 + tear * 0.4 + (1.0 - ash) * 0.1, 0.0, 1.0);
+    s.alpha = clamp((1.0 - hb) * 0.8 + (1.0 - tops) * 0.1, 0.0, 1.0);
     return s;
   }`;
 
 export const BARK_RECIPES = {
-  // mature fir: ridges ~12 cm across, furrows 0.6-3 cm
-  barkFir: { aspect: 2, phys: [1.0, 0.03], seed: 1, src: firSrc({ ax: '8.0', ay: '2.0', fwMin: '0.002', fwMax: '0.008', wall: '0.03', split: '0.55' }) },
-  // old-growth: broader ridges, wider, deeper furrows
-  barkFirOld: { aspect: 2, phys: [1.0, 0.035], seed: 7, src: firSrc({ ax: '6.0', ay: '2.0', fwMin: '0.0025', fwMax: '0.01', wall: '0.036', split: '0.4' }) },
+  // mature fir: ridges ~12 cm across
+  barkFir: { aspect: 2, phys: [1.0, 0.03], seed: 1, src: firSrc({ ax: '8.0' }) },
+  // old-growth: broader ridges
+  barkFirOld: { aspect: 2, phys: [1.0, 0.035], seed: 7, src: firSrc({ ax: '6.0' }) },
 
   // Western red cedar: long fibrous strips ~4 cm wide that interweave in a shallow net (strips sit at different
   // depths), split lengthwise, and peel at their edges. Grey weathering over red-brown, red where freshly peeled.
