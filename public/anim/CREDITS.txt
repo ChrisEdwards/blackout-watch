@@ -1,0 +1,4 @@
+loco.bin: movement capture from "The 100STYLE Dataset" by Ian Mason et al. (style "Swat"), CC BY 4.0,
+https://www.ianxmason.com/100style/ - retargeted to another skeleton, trimmed and resampled; arms removed.
+License: https://creativecommons.org/licenses/by/4.0/
+soldier.bin and the jog in loco.bin: Quaternius, Universal Animation Library 1 and 2, CC0, https://quaternius.com

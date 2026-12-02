@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { patchMaterial } from '../render/shared.js';
 import { damp } from '../core/noise.js';
 import { SKEL, BIND, BONE_INDEX, HIP_Y, LIMB } from './skeleton.js';
+import { Locomotion, locomotionReady, ANKLE_Y } from './locomotion.js';
+import { Ragdoll } from './ragdoll.js';
 import { LAYERS, LAYER_TILE, RIFLE, HAND_HOLE, pickLoadout, allLoadouts, buildSoldierGeometry } from './soldierKit.js';
 
 let ARR = null;
@@ -142,6 +144,7 @@ const rand = () => { SEED = (SEED * 16807) % 2147483647; return SEED / 214748364
 export class SoldierModel {
   constructor(tex, opts = {}) {
     if (!ARR) ARR = tex.getArray(LAYERS, 512);
+    this.old = opts.motion === 'old'; // the previous procedural motion, kept for side-by-side review in the soldier lab
     const lo = this.loadout = opts.loadout || pickLoadout(opts.role, !!opts.heavy, rand);
     this.fireU = {
       uFire: { value: 0 },
@@ -174,7 +177,10 @@ export class SoldierModel {
     this.moveAmt = 0; this.run = 0; this.kneel = 0; this.recoil = 0;
     this.vl = new THREE.Vector2(); this.prevYaw = null; this.yawRate = 0;
     this.feet = [{ side: 'R', off: 0, pos: new THREE.Vector3(), pitch: 0, toe: 0, gy: 0 }, { side: 'L', off: 0.5, pos: new THREE.Vector3(), pitch: 0, toe: 0, gy: 0 }];
+    this.loco = !this.old && locomotionReady() ? new Locomotion() : null; // captured motion; without it the procedural gait
+    this.leg = { R: { knee: new THREE.Vector3(), ankle: new THREE.Vector3(), q: new THREE.Quaternion(), target: new THREE.Vector3() }, L: { knee: new THREE.Vector3(), ankle: new THREE.Vector3(), q: new THREE.Quaternion(), target: new THREE.Vector3() } };
     this.hipDrop = 0;
+    this.jolt = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }; // sprung torso reaction to hits (pitch, twist, roll)
     this.ant = { x: 0, z: 0, vx: 0, vz: 0, prev: null, vel: new THREE.Vector3() };
     this.dead = false; this.fall = 0; this.fallVel = 0; this.fallDir = 1; this.deathT = 0;
     this.groundAt = null;           // optional (x, z, yHint) => world ground height, for foot IK on slopes
@@ -199,7 +205,7 @@ export class SoldierModel {
   }
 
   // speed m/s, crouch 0..1, aim 0..1, aimPitch radians; vx/vz world velocity and yaw improve the gait
-  animate(dt, { speed = 0, crouch = 0, aim = 0, aimPitch = 0, firing = false, vx, vz, yaw } = {}) {
+  animate(dt, { speed = 0, crouch = 0, aim = 0, aimPitch = 0, firing = false, vx, vz, yaw, wantX, wantZ } = {}) {
     dt = Math.min(dt, 0.05);
     const B = this.b;
     if (this.fire > this._lastFire + 0.5) this.recoil = 1;
@@ -214,7 +220,10 @@ export class SoldierModel {
     let dyaw = yaw - this.prevYaw; while (dyaw > Math.PI) dyaw -= 2 * Math.PI; while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
     this.prevYaw = yaw;
     this.yawRate = damp(this.yawRate, dyaw / Math.max(dt, 1e-4), 10, dt);
+    let wx, wz; // wanted velocity (root space), so starts and stops are seen coming
+    if (wantX !== undefined) { const c = Math.cos(yaw), s = Math.sin(yaw); wx = c * wantX - s * wantZ; wz = s * wantX + c * wantZ; }
     if (vx === undefined) { vx = 0; vz = -speed; } else { const c = Math.cos(yaw), s = Math.sin(yaw); const lx = c * vx - s * vz, lz = s * vx + c * vz; vx = lx; vz = lz; }
+    wx ??= vx; wz ??= vz;
     this.vl.x = damp(this.vl.x, vx, 10, dt); this.vl.y = damp(this.vl.y, vz, 10, dt);
     this.speed = damp(this.speed, speed, 8, dt);
     this.crouch = damp(this.crouch, crouch, 6, dt);
@@ -222,9 +231,11 @@ export class SoldierModel {
     this.aimPitch = damp(this.aimPitch, aimPitch, 10, dt);
     this.flinch = damp(this.flinch, 0, 6, dt);
     this.recoil = damp(this.recoil, 0, 14, dt);
+    const J = this.jolt;
+    for (let k = 0, n = Math.ceil(dt * 120); k < n; k++) for (const a of ['x', 'y', 'z']) { J['v' + a] += (-170 * J[a] - 17 * J['v' + a]) * dt / n; J[a] += J['v' + a] * dt / n; }
     const sp = Math.hypot(this.vl.x, this.vl.y), w = this.yawRate;
     this.moveAmt = damp(this.moveAmt, smoothstep(0.12, 0.7, sp + Math.abs(w) * 0.35), 8, dt);
-    this.run = damp(this.run, smoothstep(2.6, 4.0, sp), 5, dt);
+    this.run = damp(this.run, (this.loco ? smoothstep(2.3, 3.0, sp) : smoothstep(2.6, 4.0, sp)), 5, dt);
     const mv = this.moveAmt, run = this.run, a = this.aim, c = this.crouch;
     this.kneel = damp(this.kneel, smoothstep(0.55, 0.95, c) * (1 - smoothstep(0.05, 0.4, mv)), 5, dt);
     const kn = this.kneel, low = c * (1 - kn);
@@ -238,10 +249,12 @@ export class SoldierModel {
     // ---- reset skeleton to bind
     for (let i = 0; i < this.bones.length; i++) { this.bones[i].position.copy(this.rest[i]); this.bones[i].quaternion.identity(); }
 
+    const breathe = Math.sin(this.t * 1.7), ap = this.aimPitch * (0.35 + 0.65 * a);
+    if (this.loco) this._locoBody(dt, vx, vz, wx, wz, w, low, kn, ap, breathe);
+    else {
     // ---- pelvis
     const ph2 = this.phase * Math.PI * 4;
     const bob = mv * (lerp(0.018, 0.045, run) * (run > 0.5 ? -Math.cos(ph2) : Math.cos(ph2)) * 0.5 - lerp(0.01, 0.05, run));
-    const breathe = Math.sin(this.t * 1.7);
     B.hips.position.y = HIP_Y + bob - low * 0.24 - kn * 0.458 + this.hipDrop;
     B.hips.position.x = mv * Math.sin(this.phase * Math.PI * 2) * 0.022 * (1 - run * 0.5) + (1 - mv) * Math.sin(this.t * 0.35) * 0.012;
     B.hips.position.z = kn * 0.06 + low * 0.05;
@@ -249,9 +262,13 @@ export class SoldierModel {
 
     // ---- spine / chest: running lean, bladed aim stance, aim pitch, breathing, flinch, recoil
     const lean = run * 0.26 * (1 - a * 0.5) + low * 0.12 + kn * 0.02;
-    const ap = this.aimPitch * (0.35 + 0.65 * a);
     B.spine.quaternion.copy(qe(-lean * 0.45 + ap * 0.25 + this.flinch * 0.15, -a * 0.12 - Math.sin(this.phase * Math.PI * 2) * 0.07 * mv * (1 - a), 0));
     B.chest.quaternion.copy(qe(-lean * 0.55 + ap * 0.35 + this.flinch * 0.3 + this.recoil * 0.05 + breathe * 0.012, -a * 0.18 - Math.sin(this.phase * Math.PI * 2) * 0.05 * mv * (1 - a), this.flinch * 0.22 * this.flinchSide));
+    }
+    if (!this.old) {
+      for (const [bone, w] of [[B.hips, 0.25], [B.spine, 0.35], [B.chest, 0.55]]) bone.quaternion.premultiply(qe(J.x * w, J.y * w, J.z * w, _q));
+      B.hips.position.x -= J.z * 0.12; B.hips.position.z += J.x * 0.12;
+    }
     // clavicles: protract the support shoulder, lift the firing shoulder when shouldering the rifle
     B.clavL.quaternion.copy(qe(0, -0.28 * a - 0.12, -0.05 * a + breathe * 0.01));
     B.clavR.quaternion.copy(qe(0, 0.1 * a + 0.05, 0.06 * a + breathe * 0.01));
@@ -286,6 +303,7 @@ export class SoldierModel {
     B.head.updateMatrixWorld(true);
 
     // ---- arms: two-bone IK onto the grip and handguard
+    if (!this.old) this._reachRifle();
     const rifleQ = _qw.setFromRotationMatrix(_m2.extractRotation(B.rifle.matrixWorld)).clone();
     for (const s of ['R', 'L']) {
       const hp = (s === 'R' ? HAND.posR : HAND.posL).clone().applyMatrix4(B.rifle.matrixWorld);
@@ -294,6 +312,7 @@ export class SoldierModel {
       setWorldQuat(B['hand' + s], rifleQ.clone().multiply(s === 'R' ? HAND.qR : HAND.qL));
     }
 
+    if (this.loco) this._locoLegs(dt, kn, rootQ, yaw); else {
     // ---- legs: foot placement, terrain, kneel
     let minDy = 0;
     const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
@@ -349,8 +368,95 @@ export class SoldierModel {
       B['toe' + s].quaternion.copy(qe(f.toe, 0, 0, _qp));
     }
 
+    }
+
     // ---- sprung radio antenna
     this._antenna(dt);
+  }
+
+  // captured hips, spine and legs, with the crouch, kneel, aim and breathing layered on top
+  _locoBody(dt, vx, vz, wx, wz, w, low, kn, ap, breathe) {
+    const B = this.b, L = this.loco;
+    L.update(dt, vx, vz, wx, wz, w, this.detail === 1);
+    L.pose(dt, this.bones);
+    // where the capture puts knees and ankles (root space), before the hips are lowered
+    for (const s of ['R', 'L']) {
+      const g = this.leg[s], p = _p.copy(B.hips.position), q = _q.copy(B.hips.quaternion);
+      p.add(_d.copy(this.rest[BONE_INDEX['thigh' + s]]).applyQuaternion(q)); q.multiply(B['thigh' + s].quaternion);
+      p.add(_d.copy(this.rest[BONE_INDEX['shin' + s]]).applyQuaternion(q)); g.knee.copy(p); q.multiply(B['shin' + s].quaternion);
+      p.add(_d.copy(this.rest[BONE_INDEX['foot' + s]]).applyQuaternion(q)); g.ankle.copy(p); g.ankle.y = ANKLE_Y + (p.y - L.drop - ANKLE_Y) * L.lift; g.ankle.x = lerp(B.hips.position.x, p.x, L.stride); g.ankle.z = lerp(B.hips.position.z, p.z, L.stride); g.q.copy(q).multiply(B['foot' + s].quaternion);
+      if (L.lift < 0.999) g.q.slerp(qe(0, 0, 0, _q2), (1 - L.lift) * 0.6); // a lower kick also points the toe down less
+    }
+    const h = B.hips.position;
+    h.y = lerp(h.y - low * 0.2, HIP_Y - 0.458, kn) + this.hipDrop;
+    h.x *= 1 - kn; h.z = lerp(h.z + low * 0.04, 0.06, kn);
+    B.hips.quaternion.slerp(qe(-0.1, -this.aim * 0.1, 0, _q2), kn).premultiply(qe(-low * 0.14, 0, 0, _q2));
+    B.spine.quaternion.slerp(_q2.identity(), kn * 0.7).premultiply(qe(ap * 0.25 - low * 0.05, 0, 0, _q2));
+    B.spine2.quaternion.slerp(_q2.identity(), kn * 0.7);
+    B.chest.quaternion.slerp(_q2.identity(), kn * 0.7).premultiply(qe(ap * 0.35 + this.recoil * 0.05 + breathe * 0.012, 0, 0, _q2));
+  }
+
+  _locoLegs(dt, kn, rootQ, yaw) {
+    const R = this.root.position, cy = Math.cos(yaw), sy = Math.sin(yaw);
+    // a teleport carries the footprints along
+    const P = this.prevRoot ||= R.clone(), jx = R.x - P.x, jz = R.z - P.z; P.copy(R);
+    if (Math.hypot(jx, jz) > 0.8) for (const s of ['R', 'L']) { this.loco.lock[s].p.x += jx; this.loco.lock[s].p.z += jz; }
+    let minDy = 0;
+    for (const f of this.feet) {
+      const s = f.side, g = this.leg[s], sx = s === 'R' ? 1 : -1, T = g.target;
+      // kneeling: right knee down, left foot planted forward
+      const kp = s === 'R' ? -1.25 : 0, ball = _d.set(sx * 0.13, (s === 'R' ? 0.04 : 0) + 0.025, (s === 'R' ? 0.395 : -0.3) - 0.115);
+      const kneel = ball.add(_t.set(0, 0.055, 0.13).applyAxisAngle(_s.set(1, 0, 0), kp));
+      T.copy(g.ankle).lerp(kneel, kn);
+      // world xz, with planted feet held still
+      const wx = R.x + T.x * cy + T.z * sy, wz = R.z - T.x * sy + T.z * cy;
+      T.set(wx, T.y, wz);
+      // the ball of the foot is what stays put: the heel may roll up around it
+      const b = _d.copy(this.rest[BONE_INDEX['toe' + s]]).applyQuaternion(_q.copy(g.q).premultiply(rootQ)), bx = b.x, bz = b.z;
+      T.y = Math.max(T.y, 0.022 - b.y); // toes never dip into the ground
+      T.x += bx; T.z += bz;
+      this.loco.lockFoot(dt, s, T, kn > 0.2 ? 0 : 0.2 + Math.hypot(this.vl.x, this.vl.y) * 0.04);
+      T.x -= bx; T.z -= bz;
+      let gy = 0, slope = 0;
+      if (this.groundAt) {
+        gy = Math.max(-0.35, Math.min(0.35, this.groundAt(T.x, T.z, R.y) - R.y));
+        const fx = -sy * 0.12, fz = -cy * 0.12;
+        slope = Math.atan2(this.groundAt(T.x + fx, T.z + fz, R.y + gy) - this.groundAt(T.x - fx, T.z - fz, R.y + gy), 0.24);
+      }
+      f.slope = damp(f.slope || 0, Math.max(-0.5, Math.min(0.5, slope)), 10, dt);
+      f.gy = damp(f.gy, gy, 14, dt);
+      minDy = Math.min(minDy, f.gy);
+      T.y += R.y + f.gy;
+    }
+    this.hipDrop = damp(this.hipDrop, minDy, 10, dt);
+    for (const f of this.feet) {
+      const s = f.side, B = this.b, g = this.leg[s];
+      const pole = _t.copy(g.knee).sub(_j.copy(g.ankle).add(_s.copy(this.rest[BONE_INDEX['thigh' + s]]).applyQuaternion(B.hips.quaternion).add(B.hips.position)).multiplyScalar(0.5));
+      pole.z -= 0.08; // a nearly straight leg still bends forward
+      pole.normalize().lerp(_j.set(s === 'R' ? 0.08 : -0.08, s === 'R' ? -0.6 : 0.25, -1).normalize(), kn).applyQuaternion(rootQ);
+      const q = new THREE.Quaternion().copy(rootQ).multiply(qe(f.slope * (1 - kn), 0, 0, _qp)).multiply(_q.copy(g.q).slerp(qe(s === 'R' ? -1.25 : 0, 0, 0, _qp), kn));
+      ik2(B['thigh' + s], B['shin' + s], g.target, pole.clone(), LIMB.thigh, LIMB.shin, AX.thigh, AX.shin, KNEE);
+      setWorldQuat(B['foot' + s], q);
+      B['toe' + s].quaternion.slerp(qe(s === 'R' ? 1.1 : 0, 0, 0, _qp), kn);
+    }
+  }
+
+  // keep the handguard inside the support arm's reach: roll that shoulder toward it, then tuck the rifle in
+  _reachRifle() {
+    const B = this.b, reach = LIMB.upper + LIMB.fore - 0.006;
+    const hand = HAND.posL.clone().applyMatrix4(B.rifle.matrixWorld);
+    const sh = _s.setFromMatrixPosition(B.uArmL.matrixWorld), cl = _p.setFromMatrixPosition(B.clavL.matrixWorld);
+    const over = hand.distanceTo(sh) - reach;
+    if (over <= 0) return;
+    const arm = _d.subVectors(sh, cl), axis = _t.crossVectors(arm, _j.subVectors(hand, cl)).normalize();
+    const turn = _q.setFromAxisAngle(axis, Math.min(0.42, over / arm.length() * 1.3));
+    setWorldQuat(B.clavL, turn.multiply(B.clavL.getWorldQuaternion(new THREE.Quaternion())));
+    B.clavL.updateMatrixWorld(true);
+    const toSh = sh.setFromMatrixPosition(B.uArmL.matrixWorld).sub(hand), left = toSh.length() - reach;
+    if (left <= 0) return;
+    toSh.setLength(left).applyQuaternion(_q.setFromRotationMatrix(_m.extractRotation(this.root.matrixWorld)).invert());
+    B.rifle.position.add(toSh);
+    B.rifle.updateMatrixWorld(true);
   }
 
   _antenna(dt) {
@@ -366,7 +472,17 @@ export class SoldierModel {
     B.ant.quaternion.copy(qe(A.x - this.run * 0.15, 0, A.z, _q));
   }
 
-  die(dirX = 0, dirZ = 1, fromFront = true) {
+  // a wound that doesn't kill: the torso is knocked the way the shot travelled and springs back
+  hit(dirX, dirZ, zone = 'torso', amount = 30) {
+    if (this.old) { this.flinch = 1; this.flinchSide = Math.random() < 0.5 ? -1 : 1; return; }
+    const c = Math.cos(this.root.rotation.y), s = Math.sin(this.root.rotation.y), l = Math.hypot(dirX, dirZ) || 1;
+    const x = (c * dirX - s * dirZ) / l, z = (s * dirX + c * dirZ) / l;
+    const k = (zone === 'limb' ? 2.4 : 4.2) * (0.6 + Math.min(1, amount / 60) * 0.6);
+    this.jolt.vx += z * k; this.jolt.vz -= x * k; this.jolt.vy += (Math.random() - 0.5) * k * 1.4;
+  }
+
+  // dirX, dirZ: world direction the hit travelled; hit: { zone, power (m/s), vx, vz (world velocity) }
+  die(dirX = 0, dirZ = 1, fromFront = true, hit = {}) {
     this.dead = true;
     this.fallDir = fromFront ? 1 : -1;
     this.fallVel = 0.8 + Math.random() * 0.8;
@@ -383,6 +499,13 @@ export class SoldierModel {
       vel: new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.6 + Math.random() * 0.6, -this.fallDir * (0.4 + Math.random() * 0.5)),
       flat: qe(0, Math.random() * 6.28, (Math.random() < 0.5 ? 1 : -1) * Math.PI / 2), rest: false,
     };
+    if (!this.old) {
+      const c = Math.cos(this.root.rotation.y), s = Math.sin(this.root.rotation.y), rot = (x, z) => new THREE.Vector3(c * x - s * z, 0, s * x + c * z);
+      const push = rot(dirX, dirZ).normalize().multiplyScalar((hit.power ?? 2.2) * (0.85 + Math.random() * 0.3)); push.y = 0.25;
+      this.ragdoll = new Ragdoll(this, rot(hit.vx || 0, hit.vz || 0), push, hit.zone || 'torso');
+      const v = rot(hit.vx || 0, hit.vz || 0); this.gun.vel.x += v.x * 0.7 + push.x * 0.2; this.gun.vel.z = v.z * 0.7 + push.z * 0.2 + (Math.random() - 0.5) * 0.6;
+      for (const m of this.lod) if (m) m.boundingSphere.radius = 4;
+    }
     // remember the pose we died in, so the collapse blends from it
     this.deathPose = this.bones.map(b => b.quaternion.clone());
   }
@@ -390,6 +513,12 @@ export class SoldierModel {
   _animateDeath(dt) {
     const B = this.b;
     this.deathT += dt;
+    if (this.ragdoll) {
+      if (!this.ragdoll.asleep) { this.ragdoll.step(dt); this.ragdoll.apply(dt); }
+      this._dropGun(dt);
+      this.fire = 0;
+      return;
+    }
     if (this.fall < 1.52) {
       this.fallVel += Math.sin(this.fall + 0.15) * 9.0 * dt;
       this.fall = Math.min(1.52, this.fall + this.fallVel * dt);
@@ -416,18 +545,24 @@ export class SoldierModel {
     to(B.fArmL, 0.5, 0, 0, 3); to(B.fArmR, 0.7, 0, 0, 3);
     to(B.handL, 0.2, 0, 0.3, 3); to(B.handR, 0.3, 0, -0.3, 3);
     to(B.ant, fd * 0.6 * f, 0, 0, 2);
-    // dropped rifle
-    const g = this.gun, R = B.rifle;
+    this._dropGun(dt);
+    this.fire = 0;
+  }
+
+  _dropGun(dt) {
+    const k = r => 1 - Math.exp(-r * dt);
+    const g = this.gun, R = this.b.rifle;
+    let floor = 0.035;
+    if (this.groundAt && !this.old && !g.rest) { const p = R.getWorldPosition(_s); floor += Math.max(-1.2, Math.min(1, this.groundAt(p.x, p.z, p.y) - this.root.position.y)); }
     if (!g.rest) {
       g.vel.y -= 9.8 * dt;
       R.position.addScaledVector(g.vel, dt);
       R.quaternion.slerp(g.flat, k(3));
-      if (R.position.y < 0.035) {
-        R.position.y = 0.035;
+      if (R.position.y < floor) {
+        R.position.y = floor;
         if (Math.abs(g.vel.y) < 0.8) { g.rest = true; } else { g.vel.y *= -0.25; g.vel.x *= 0.4; g.vel.z *= 0.4; }
       }
     } else R.quaternion.slerp(g.flat, k(6));
-    this.fire = 0;
   }
 
   // world-space hitboxes (sphere head, capsules torso + limbs)

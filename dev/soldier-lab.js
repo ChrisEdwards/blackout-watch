@@ -1,12 +1,13 @@
 // Soldier Lab (dev only): a lineup of every enemy loadout under game-like lighting, with pose / camera / LOD
 // controls for reviewing the skinned soldier, its kit and its procedural animation.
-// Open http://localhost:5173/dev/soldier-lab.html (npm run dev). URL params: pose, cam, lod, i (focus), pitch, slope, bones, clip.
+// Open http://localhost:5173/dev/soldier-lab.html (npm run dev). URL params: pose, cam, lod, i (focus), pitch, slope, bones, clip, compare.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { TexGen } from '../src/render/texgen.js';
 import { U } from '../src/render/shared.js';
 import { SoldierModel } from '../src/ai/soldier.js';
+import { loadLocomotion } from '../src/ai/locomotion.js';
 import { parseClips, sampleClip } from '../src/ai/clips.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -34,11 +35,13 @@ for (const t of [floorTex.map, floorTex.normalMap]) t.repeat.set(12, 12);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40, 80, 80), new THREE.MeshStandardMaterial({ map: floorTex.map, normalMap: floorTex.normalMap, roughness: 0.95 }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
+await loadLocomotion('/');
 const params = new URLSearchParams(location.search);
 const $ = id => document.getElementById(id);
 for (const k of ['pose', 'cam', 'lod', 'pitch']) if (params.has(k)) $(k).value = params.get(k);
 if (params.has('slope')) $('slope').checked = params.get('slope') === '1';
 const SLOPE = () => ($('slope').checked ? 0.25 : 0);
+if (params.get('compare') === '1') $('compare').checked = true;
 if (params.get('bones') === '1') $('bones').checked = true;
 // baked clips, played raw (no IK, rifle hidden)
 const clips = await fetch('/anim/soldier.bin').then(r => (r.ok ? r.arrayBuffer() : null)).then(b => (b ? parseClips(b) : {})).catch(() => ({}));
@@ -54,9 +57,11 @@ const LOADOUTS = [
   { head: 'beanie', eyes: 'glasses', neck: true, back: 'radio', knee: false, holster: true, mat: false, heavy: false, face: 'olive' },
   { head: 'heavy', eyes: 'none', neck: false, back: 'ruck', knee: true, holster: true, mat: true, heavy: true, face: 'black' },
 ];
+// compare: pairs wear the same kit; even places use the old motion, odd places the new
+const spec = i => ($('compare').checked ? { loadout: LOADOUTS[i - (i % 2)], motion: i % 2 ? 'new' : 'old' } : { loadout: LOADOUTS[i] });
 const t0 = performance.now();
 const soldiers = LOADOUTS.map((lo, i) => {
-  const s = new SoldierModel(tex, { loadout: lo, detail: 0 });
+  const s = new SoldierModel(tex, { ...spec(i), detail: 0 });
   s.home = new THREE.Vector3((i - (LOADOUTS.length - 1) / 2) * 1.5, 0, 0);
   s.root.position.copy(s.home); s.yaw = 0;
   s.groundAt = (x, z) => groundY(x, z);
@@ -85,10 +90,11 @@ setCam();
 for (const id of ['cam', 'lod', 'pose', 'clip']) $(id).addEventListener('change', () => { if (id === 'lod') soldiers.forEach(s => s.setDetail(+$('lod').value)); if (id === 'cam') setCam(); if (id === 'pose' || id === 'clip') reset(); });
 $('slope').addEventListener('change', () => { ground.rotation.x = -Math.PI / 2 + Math.atan(SLOPE()); });
 ground.rotation.x = -Math.PI / 2 + Math.atan(SLOPE());
+$('compare').addEventListener('change', () => reset());
 $('reset').onclick = () => reset();
 function reset() {
   soldiers.forEach((s, i) => {
-    const fresh = new SoldierModel(tex, { loadout: LOADOUTS[i], detail: +$('lod').value });
+    const fresh = new SoldierModel(tex, { ...spec(i), detail: +$('lod').value });
     fresh.home = s.home; fresh.groundAt = s.groundAt; fresh.yaw = 0;
     scene.remove(s.root); scene.add(fresh.root); fresh.root.position.copy(s.home);
     soldiers[i] = fresh;
@@ -113,13 +119,14 @@ function poseOf(name, t) {
     case 'aim': return { aim: 1, aimPitch: pitch };
     case 'walk': return { speed: 1.45, vz: -1.45, aim: 0 };
     case 'patrol': return { speed: 2.2, vz: -2.2, aim: 0.8, aimPitch: pitch };
-    case 'run': return { speed: 4.4, vz: -4.4 };
+    case 'run': return { speed: 3.2, vz: -3.2 };
     case 'strafe': return { speed: 2.2, vx: 2.2, aim: 1, aimPitch: pitch };
     case 'back': return { speed: 1.6, vz: 1.6, aim: 1, aimPitch: pitch };
     case 'kneel': return { crouch: 1, aim: 1, aimPitch: pitch };
     case 'crouchwalk': return { speed: 1.2, vz: -1.2, crouch: 0.75, aim: 0.6 };
     case 'turn': return { yawRate: 1.4, aim: 0.5 };
     case 'fire': return { aim: 1, aimPitch: pitch, fire: (t % 0.22) < 0.02 };
+    case 'hit': return { aim: 1, hit: t % 1.2 < 0.02 };
     case 'die': return { aim: 1, die: t > 0.6 };
     default: return { aim: 0, aimPitch: pitch * 0.5 };
   }
@@ -153,7 +160,10 @@ function frame() {
       s.root.position.y = groundY(s.root.position.x, s.root.position.z);
       s.root.rotation.y = s.yaw;
       if (P.fire) s.fire = 1;
-      if (P.die && !s.dead) s.die(0, 1, s === soldiers[0] || s === soldiers[2] || s === soldiers[4]);
+      // hits come from a different side every time
+      const dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]], [hx, hz] = dirs[($('pose').value === 'hit' ? Math.floor(T / 1.2) : soldiers.indexOf(s) >> ($('compare').checked ? 1 : 0)) % 4];
+      if (P.hit && T - (s.hitT ?? -1) > 0.5) { s.hitT = T; s.hit(hx, hz); }
+      if (P.die && !s.dead) s.die(hx, hz, hz > 0);
       s.animate(dt, { speed: P.speed || 0, crouch: P.crouch || 0, aim: P.aim || 0, aimPitch: P.aimPitch || 0, vx: wx, vz: wz, yaw: s.yaw });
     }
   }

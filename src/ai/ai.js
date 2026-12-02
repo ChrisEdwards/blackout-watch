@@ -60,23 +60,23 @@ export class Enemy {
   damage(amount, zone, shooter, dir, point) {
     if (this.dead) return;
     this.hp -= amount;
-    this.model.flinch = 1; this.model.flinchSide = Math.random() < 0.5 ? -1 : 1;
+    this.model.hit(dir?.x ?? 0, dir?.z ?? 1, zone, amount);
     this.suppression = Math.min(1, this.suppression + 0.5);
     if (shooter === 'player') {
       this.ctx.events.emit('playerHitEnemy', { enemy: this, zone, amount, kill: this.hp <= 0 });
       this._learn(this.ctx.player.pos, true);
       this.mgr.alertSquad(this, this.ctx.player.pos);
     }
-    if (this.hp <= 0) this.kill(dir, zone, shooter);
+    if (this.hp <= 0) this.kill(dir, zone, shooter, amount);
     else this.mgr.barks.say(this, 'hit', { chance: 0.55, force: true, cd: 1.5 });
   }
 
-  kill(dir, zone, shooter) {
+  kill(dir, zone, shooter, amount = 40) {
     this.dead = true; this.state = 'dead';
     if (this.cover) { this.cover.taken = null; this.cover = null; }
     const fwdX = Math.sin(this.yaw) * -1, fwdZ = Math.cos(this.yaw) * -1;
     const fromFront = dir ? (dir.x * fwdX + dir.z * fwdZ) < 0 : true;
-    this.model.die(dir?.x ?? 0, dir?.z ?? 1, fromFront);
+    this.model.die(dir?.x ?? 0, dir?.z ?? 1, fromFront, { zone, power: 1.4 + Math.min(1, amount / 100) * 1.6, vx: this.vel.x, vz: this.vel.z });
     this.ctx.audio.play3D('bodyfall', this.pos, { volume: 0.7, delay: 0.5, maxDist: 60 });
     const B = this.mgr.barks;
     if (zone !== 'head') B.say(this, 'death', { chance: 0.8, force: true });
@@ -452,7 +452,7 @@ export class AIManager {
       const d2 = e.pos.distanceToSquared(P.pos);
       e.model.setDetail(d2 < 28 * 28 ? 0 : 1);
       const gnd = e.model.groundAt; if (d2 > 35 * 35) e.model.groundAt = null;
-      e.model.animate(dt, { speed: Math.hypot(e.vel.x, e.vel.z), crouch: e.crouch, aim: e.aim, aimPitch, firing: e.firingT > 0, vx: e.vel.x, vz: e.vel.z, yaw: e.yaw });
+      e.model.animate(dt, { speed: Math.hypot(e.vel.x, e.vel.z), crouch: e.crouch, aim: e.aim, aimPitch, firing: e.firingT > 0, vx: e.vel.x, vz: e.vel.z, yaw: e.yaw, wantX: e.wantX, wantZ: e.wantZ });
       e.model.groundAt = gnd;
       e._updateTransform();
       // shadows only for nearby soldiers
@@ -544,7 +544,7 @@ export class AIManager {
       if (e.suspect) {
         const d = Math.hypot(e.suspect.x - e.pos.x, e.suspect.z - e.pos.z);
         e.moveTarget = d > 3 && e.suspT < 5 ? e.suspect : null;
-        e.yaw = turnTo(e.yaw, Math.atan2(-(e.suspect.x - e.pos.x), -(e.suspect.z - e.pos.z)), 3, dt);
+        e.yaw = turnTo(e.yaw, Math.atan2(-(e.suspect.x - e.pos.x), -(e.suspect.z - e.pos.z)), 3, dt, e);
       }
       if (e.suspT <= 0) { e.state = 'patrol'; e.moveTarget = null; e.alert = 0.3; this.barks.say(e, 'clear', { chance: 0.5, cd: 12 }); }
     } else if (e.state === 'combat') {
@@ -599,7 +599,9 @@ export class AIManager {
       } else e.crouch = e.run ? 0 : 0.3;
       // face the threat when not running
       const ty = Math.atan2(-(threat.x - e.pos.x), -(threat.z - e.pos.z));
-      if (!e.run || dist < 25) e.yaw = turnTo(e.yaw, ty, e.run ? 4 : 7, dt);
+      e.faceYaw = null;
+      if (!e.run) e.yaw = turnTo(e.yaw, ty, 7, dt, e);
+      else if (dist < 25) e.faceYaw = ty; // running close by: _move leans the heading toward the threat
     } else if (e.state === 'search') {
       e.searchT -= dt; e.aim = 0.8; e.crouch = 0.2;
       if (e.moveTarget && e.pos.distanceTo(e.moveTarget) < 2) e.moveTarget = e.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 20, 0, (Math.random() - 0.5) * 20));
@@ -620,14 +622,15 @@ export class AIManager {
 
   _move(e, dt) {
     const ctx = this.ctx;
-    let tx = 0, tz = 0, speed = 0;
+    let tx = 0, tz = 0, speed = 0, face = null;
     e.moving = false;
     if (e.moveTarget && e.reactT <= 0) {
       const dx = e.moveTarget.x - e.pos.x, dz = e.moveTarget.z - e.pos.z, d = Math.hypot(dx, dz);
       if (d > 0.6) {
         tx = dx / d; tz = dz / d;
-        speed = e.run ? (e.suppression > 0.5 ? 3.6 : 4.4) : (e.state === 'combat' ? 2.2 : 1.45);
+        speed = e.run ? (e.suppression > 0.5 ? 2.8 : 3.2) : (e.state === 'combat' ? 2.2 : 1.45);
         if (e.crouch > 0.6) speed *= 0.55;
+        if (e.state === 'combat') speed = Math.min(speed, 0.5 + Math.sqrt(2 * 3.5 * (d - 0.6))); // brake into cover
         e.moving = true;
         // obstacle avoidance + separation
         let ax = 0, az = 0;
@@ -644,14 +647,23 @@ export class AIManager {
         }
         tx += ax * 1.2; tz += az * 1.2;
         const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
-        if (e.state !== 'combat' || e.run) e.yaw = turnTo(e.yaw, Math.atan2(-tx, -tz), 6, dt);
+        if (e.state !== 'combat' || e.run) face = Math.atan2(-tx, -tz);
       } else {
         if (e.state === 'combat') { if (e.cover) e.inCover = true; e.run = false; } // arrived: stop sprinting so it can return fire
         e.moveTarget = e.state === 'combat' ? null : e.moveTarget;
       }
     }
-    e.vel.x = damp(e.vel.x, tx * speed, 8, dt);
-    e.vel.z = damp(e.vel.z, tz * speed, 8, dt);
+    if (e.state === 'combat' && e.run && e.faceYaw != null) { // the heading splits between travel and threat
+      let d = face === null ? 0 : e.faceYaw - face; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      face = face === null ? e.faceYaw : face + d * 0.4;
+    }
+    if (face !== null) e.yaw = turnTo(e.yaw, face, 6, dt, e);
+    // a body has mass: limited acceleration, so starts, stops and direction changes take a step or two
+    e.wantX = tx * speed; e.wantZ = tz * speed;
+    const dvx = tx * speed - e.vel.x, dvz = tz * speed - e.vel.z, dv = Math.hypot(dvx, dvz);
+    const cur = Math.hypot(e.vel.x, e.vel.z), acc = speed < cur ? 7 : e.run ? 5.5 : 4;
+    const k = dv > 0 ? Math.min(1, (acc * dt) / dv) : 0;
+    e.vel.x += dvx * k; e.vel.z += dvz * k;
     e.pos.x += e.vel.x * dt; e.pos.z += e.vel.z * dt;
     ctx.physics.resolve(e.pos, 0.32, 1.7, 0.55);
     const g = ctx.physics.groundAt(e.pos.x, e.pos.z, e.pos.y + 0.6, 0.65, 0.3);
@@ -738,7 +750,10 @@ export class AIManager {
   }
 }
 
-function turnTo(a, b, k, dt) {
+// critically damped turn (rate kept on e.yawVel) with a top speed, so bodies wind up and settle instead of snapping
+function turnTo(a, b, k, dt, e) {
   let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-  return a + d * (1 - Math.exp(-k * dt));
+  const w = k * 1.6, v = e.yawVel || 0;
+  e.yawVel = clamp((v + w * w * d * dt) / (1 + 2 * w * dt + w * w * dt * dt), -4.5, 4.5);
+  return a + e.yawVel * dt;
 }

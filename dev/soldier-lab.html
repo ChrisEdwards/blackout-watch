@@ -16,12 +16,13 @@
   <div id="ui">
     <select id="pose">
       <option>idle</option><option>aim</option><option>walk</option><option>patrol</option><option>run</option><option>strafe</option><option>back</option>
-      <option>kneel</option><option>crouchwalk</option><option>turn</option><option>fire</option><option>die</option>
+      <option>kneel</option><option>crouchwalk</option><option>turn</option><option>fire</option><option>hit</option><option>die</option>
     </select>
     <select id="clip"><option value="">procedural</option></select>
     <select id="cam"><option>orbit</option><option>front</option><option>side</option><option>back</option><option>three4</option><option>head</option><option>hands</option><option>feet</option><option>far</option></select>
     <select id="lod"><option value="0">LOD0</option><option value="1">LOD1</option></select>
     <label>pitch <input type="range" id="pitch" min="-0.6" max="0.6" step="0.01" value="0" /></label>
+    <label><input type="checkbox" id="compare" /> old / new pairs</label>
     <label><input type="checkbox" id="slope" /> slope</label>
     <label><input type="checkbox" id="bones" /> bones</label>
     <label><input type="checkbox" id="pause" /> pause</label>

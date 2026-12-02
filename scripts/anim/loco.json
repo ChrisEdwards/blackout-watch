@@ -1,0 +1,257 @@
+{
+ "out": "../../public/anim/loco.bin",
+ "fps": 30,
+ "sources": [
+  {
+   "file": "../../anim-raw/100style/Swat_ID.bvh",
+   "sides": {
+    "R": "Right",
+    "L": "Left"
+   },
+   "map": {
+    "hips": "Hips",
+    "spine": "Chest",
+    "spine2": "Chest3",
+    "chest": "Chest4",
+    "neck": "Neck",
+    "head": "Head",
+    "clav*": "*Collar",
+    "thigh*": "*Hip",
+    "shin*": "*Knee",
+    "foot*": "*Ankle",
+    "toe*": "*Toe"
+   },
+   "clips": {
+    "swatID": {
+     "start": 10.6,
+     "end": 23.25
+    }
+   },
+   "groundFromClip": true,
+   "facing": "head"
+  },
+  {
+   "file": "../../anim-raw/100style/Swat_FW.bvh",
+   "sides": {
+    "R": "Right",
+    "L": "Left"
+   },
+   "map": {
+    "hips": "Hips",
+    "spine": "Chest",
+    "spine2": "Chest3",
+    "chest": "Chest4",
+    "neck": "Neck",
+    "head": "Head",
+    "clav*": "*Collar",
+    "thigh*": "*Hip",
+    "shin*": "*Knee",
+    "foot*": "*Ankle",
+    "toe*": "*Toe"
+   },
+   "clips": {
+    "swatFW": {
+     "start": 9.233,
+     "end": 91.25
+    }
+   },
+   "groundFromClip": true,
+   "facing": "head"
+  },
+  {
+   "file": "../../anim-raw/100style/Swat_BW.bvh",
+   "sides": {
+    "R": "Right",
+    "L": "Left"
+   },
+   "map": {
+    "hips": "Hips",
+    "spine": "Chest",
+    "spine2": "Chest3",
+    "chest": "Chest4",
+    "neck": "Neck",
+    "head": "Head",
+    "clav*": "*Collar",
+    "thigh*": "*Hip",
+    "shin*": "*Knee",
+    "foot*": "*Ankle",
+    "toe*": "*Toe"
+   },
+   "clips": {
+    "swatBW": {
+     "start": 8.433,
+     "end": 93.9
+    }
+   },
+   "groundFromClip": true,
+   "facing": "head"
+  },
+  {
+   "file": "../../anim-raw/100style/Swat_SW.bvh",
+   "sides": {
+    "R": "Right",
+    "L": "Left"
+   },
+   "map": {
+    "hips": "Hips",
+    "spine": "Chest",
+    "spine2": "Chest3",
+    "chest": "Chest4",
+    "neck": "Neck",
+    "head": "Head",
+    "clav*": "*Collar",
+    "thigh*": "*Hip",
+    "shin*": "*Knee",
+    "foot*": "*Ankle",
+    "toe*": "*Toe"
+   },
+   "clips": {
+    "swatSW": {
+     "start": 9.283,
+     "end": 65.133
+    }
+   },
+   "groundFromClip": true,
+   "facing": "head"
+  },
+  {
+   "file": "../../anim-raw/100style/Swat_FR.bvh",
+   "sides": {
+    "R": "Right",
+    "L": "Left"
+   },
+   "map": {
+    "hips": "Hips",
+    "spine": "Chest",
+    "spine2": "Chest3",
+    "chest": "Chest4",
+    "neck": "Neck",
+    "head": "Head",
+    "clav*": "*Collar",
+    "thigh*": "*Hip",
+    "shin*": "*Knee",
+    "foot*": "*Ankle",
+    "toe*": "*Toe"
+   },
+   "clips": {
+    "swatFR": {
+     "start": 9.083,
+     "end": 71.033
+    }
+   },
+   "groundFromClip": true,
+   "facing": "head"
+  },
+  {
+   "file": "../../anim-raw/100style/Swat_BR.bvh",
+   "sides": {
+    "R": "Right",
+    "L": "Left"
+   },
+   "map": {
+    "hips": "Hips",
+    "spine": "Chest",
+    "spine2": "Chest3",
+    "chest": "Chest4",
+    "neck": "Neck",
+    "head": "Head",
+    "clav*": "*Collar",
+    "thigh*": "*Hip",
+    "shin*": "*Knee",
+    "foot*": "*Ankle",
+    "toe*": "*Toe"
+   },
+   "clips": {
+    "swatBR": {
+     "start": 9.333,
+     "end": 65.1
+    }
+   },
+   "groundFromClip": true,
+   "facing": "head"
+  },
+  {
+   "file": "../../anim-raw/100style/Swat_SR.bvh",
+   "sides": {
+    "R": "Right",
+    "L": "Left"
+   },
+   "map": {
+    "hips": "Hips",
+    "spine": "Chest",
+    "spine2": "Chest3",
+    "chest": "Chest4",
+    "neck": "Neck",
+    "head": "Head",
+    "clav*": "*Collar",
+    "thigh*": "*Hip",
+    "shin*": "*Knee",
+    "foot*": "*Ankle",
+    "toe*": "*Toe"
+   },
+   "clips": {
+    "swatSR": {
+     "start": 10.217,
+     "end": 43.917
+    }
+   },
+   "groundFromClip": true,
+   "facing": "head"
+  },
+  {
+   "file": "../../anim-raw/100style/Swat_TR1.bvh",
+   "sides": {
+    "R": "Right",
+    "L": "Left"
+   },
+   "map": {
+    "hips": "Hips",
+    "spine": "Chest",
+    "spine2": "Chest3",
+    "chest": "Chest4",
+    "neck": "Neck",
+    "head": "Head",
+    "clav*": "*Collar",
+    "thigh*": "*Hip",
+    "shin*": "*Knee",
+    "foot*": "*Ankle",
+    "toe*": "*Toe"
+   },
+   "clips": {
+    "swatTR1": {
+     "start": 8.75,
+     "end": 112.2
+    }
+   },
+   "groundFromClip": true,
+   "facing": "head"
+  },
+  {
+   "file": "../../anim-raw/UAL1_Standard_RM.glb",
+   "sides": {
+    "R": "_r",
+    "L": "_l"
+   },
+   "map": {
+    "hips": "pelvis",
+    "spine": "spine_01",
+    "spine2": "spine_02",
+    "chest": "spine_03",
+    "neck": "neck_01",
+    "head": "Head",
+    "clav*": "clavicle*",
+    "thigh*": "thigh*",
+    "shin*": "calf*",
+    "foot*": "foot*",
+    "toe*": "ball*"
+   },
+   "clips": {
+    "jog": {
+     "from": "Jog_Fwd_Loop",
+     "repeat": 6,
+     "even": 0.6
+    }
+   }
+  }
+ ]
+}

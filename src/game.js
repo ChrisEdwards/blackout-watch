@@ -25,6 +25,7 @@ import { WeaponSystem, Throwables } from './weapons/weapons.js';
 import { Ballistics } from './weapons/ballistics.js';
 import { AIManager } from './ai/ai.js';
 import { prewarmSoldiers } from './ai/soldier.js';
+import { loadLocomotion } from './ai/locomotion.js';
 import { Mission01 } from './mission/mission01.js';
 import { Briefing } from './mission/briefing.js';
 import { HUD, buildMapCanvas } from './ui/hud.js';
@@ -130,6 +131,7 @@ export class Game {
     this.sky.updateEnvironment(scene, true, 0);
     this.cineCam.position.set(0, 30, 120); this.cineCam.lookAt(0, 10, 0);
     // soldiers: build the kit pool + texture array now and compile their shader with everything else
+    await loadLocomotion();
     const warm = prewarmSoldiers(tex);
     warm.root.position.set(this.cineCam.position.x, this.cineCam.position.y - 1, this.cineCam.position.z - 5);
     scene.add(warm.root);
