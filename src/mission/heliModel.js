@@ -14,21 +14,23 @@ import { patchMaterial } from '../render/shared.js';
 
 // ---------------------------------------------------------------- fuselage shape
 // z: station, y: centre height, w / h: half width / half height, n: superellipse exponent (2 = round, 5 = boxy)
+// Proportions follow the UH-60 general-arrangement drawing (fuselage 15.4 m nose to pylon, mast 4.7 m
+// behind the nose, 8.8 m wheelbase, cabin 2.36 m wide): a short blunt nose, a boxy cabin, and a slim tail
+// cone that hangs low off the cabin and rises only at the tall swept pylon.
 const SECTIONS = [
-  { z: -7.5, y: 1.22, w: 0.06, h: 0.06, n: 2 },
-  { z: -7.32, y: 1.24, w: 0.4, h: 0.42, n: 2.2 },
-  { z: -6.9, y: 1.32, w: 0.74, h: 0.68, n: 2.5 },
-  { z: -6.2, y: 1.42, w: 0.99, h: 0.86, n: 3.0 },
-  { z: -5.2, y: 1.49, w: 1.12, h: 0.95, n: 3.6 },
-  { z: -4.0, y: 1.48, w: 1.18, h: 0.95, n: 4.2 },
-  { z: -2.6, y: 1.45, w: 1.19, h: 0.93, n: 4.6 },
-  { z: 1.25, y: 1.45, w: 1.19, h: 0.93, n: 4.6 },
-  { z: 2.2, y: 1.56, w: 1.06, h: 0.8, n: 4 },
-  { z: 3.0, y: 1.84, w: 0.72, h: 0.56, n: 3 },
-  { z: 3.8, y: 2.04, w: 0.46, h: 0.42, n: 2.6 },
-  { z: 6.0, y: 2.2, w: 0.33, h: 0.34, n: 2.4 },
-  { z: 8.5, y: 2.3, w: 0.24, h: 0.27, n: 2.3 },
-  { z: 9.25, y: 2.33, w: 0.08, h: 0.1, n: 2 },
+  { z: -5.62, y: 1.12, w: 0.08, h: 0.08, n: 2 },
+  { z: -5.5, y: 1.16, w: 0.46, h: 0.44, n: 2.2 },
+  { z: -5.05, y: 1.28, w: 0.82, h: 0.72, n: 2.6 },
+  { z: -4.45, y: 1.4, w: 1.04, h: 0.88, n: 3.2 },
+  { z: -3.6, y: 1.46, w: 1.16, h: 0.94, n: 4.0 },
+  { z: -2.6, y: 1.47, w: 1.19, h: 0.93, n: 4.6 },
+  { z: 1.2, y: 1.47, w: 1.19, h: 0.93, n: 4.6 },
+  { z: 2.2, y: 1.45, w: 1.0, h: 0.84, n: 3.8 },
+  { z: 3.4, y: 1.42, w: 0.62, h: 0.6, n: 3 },
+  { z: 5.0, y: 1.36, w: 0.42, h: 0.45, n: 2.6 },
+  { z: 6.9, y: 1.32, w: 0.32, h: 0.36, n: 2.4 },
+  { z: 7.8, y: 1.33, w: 0.26, h: 0.3, n: 2.3 },
+  { z: 8.3, y: 1.34, w: 0.1, h: 0.12, n: 2 },
 ];
 const Z0 = SECTIONS[0].z, Z1 = SECTIONS[SECTIONS.length - 1].z;
 
@@ -82,9 +84,9 @@ function loft({ secs = SECTIONS, z0 = secs[0].z, z1 = secs[secs.length - 1].z, d
 // ---------------------------------------------------------------- openings
 const ax = x => Math.abs(x);
 const OPEN = {
-  windshield: (x, y, z) => z > -6.78 && z < -4.72 && y > 1.86 && !(ax(x) < 0.05) && !(z > -5.95 && z < -5.8),
-  chin: (x, y, z) => z > -6.72 && z < -5.55 && y > 0.78 && y < 1.32 && ax(x) > 0.2 && ax(x) < 0.95,
-  cockpitDoor: (x, y, z) => z > -4.5 && z < -3.05 && y > 1.5 && y < 2.28 && ax(x) > 0.85,
+  windshield: (x, y, z) => z > -5.18 && z < -3.78 && y > 1.72 && !(ax(x) < 0.05),
+  chin: (x, y, z) => z > -5.3 && z < -4.45 && y > 0.78 && y < 1.3 && ax(x) > 0.2 && ax(x) < 0.95,
+  cockpitDoor: (x, y, z) => z > -4.3 && z < -3.0 && y > 1.5 && y < 2.28 && ax(x) > 0.85,
   gunner: (x, y, z) => z > -2.78 && z < -2.12 && y > 1.42 && y < 2.12 && ax(x) > 0.85,
   cabinDoor: (x, y, z) => z > -1.95 && z < 0.05 && y > 0.6 && y < 2.18 && ax(x) > 0.8,
 };
@@ -164,8 +166,8 @@ function buildLivery() {
   const rivetsV = (z, va, vb) => { const x = zx(z); for (let v = va; v < vb; v += 7) { h.fillStyle = '#b0b0b0'; h.fillRect(x - 5, v, 2, 2); h.fillRect(x + 5, v, 2, 2); c.fillStyle = 'rgba(90,94,72,0.5)'; c.fillRect(x - 5, v, 2, 2); } };
   const rivetsH = (v, za, zb) => { for (let x = zx(za); x < zx(zb); x += 7) { h.fillStyle = '#b0b0b0'; h.fillRect(x, v - 4, 2, 2); c.fillStyle = 'rgba(90,94,72,0.5)'; c.fillRect(x, v - 4, 2, 2); } };
   // frame stations and stringers
-  for (const z of [-6.9, -6.2, -5.2, -4.5, -3.05, -2.78, -2.0, 0.08, 1.25, 2.2, 3.0, 3.8, 4.9, 6.0, 7.2, 8.5]) { seamV(z); rivetsV(z, 0, TH); }
-  for (const v of [TH * 0.06, TH * 0.18, TH * 0.32, TH * 0.4, TH * 0.6, TH * 0.68, TH * 0.82, TH * 0.94]) { seamH(v, -6.9, 9.2); rivetsH(v, -6.9, 9.2); }
+  for (const z of [-5.05, -4.45, -4.32, -3.0, -2.78, -2.0, 0.08, 1.2, 2.2, 3.0, 3.8, 4.9, 6.0, 7.0, 7.8]) { seamV(z); rivetsV(z, 0, TH); }
+  for (const v of [TH * 0.06, TH * 0.18, TH * 0.32, TH * 0.4, TH * 0.6, TH * 0.68, TH * 0.82, TH * 0.94]) { seamH(v, -5.05, 8.2); rivetsH(v, -5.05, 8.2); }
   // access panels with screw rows, on both flanks
   const panel = (side, za, zb, ya, yb) => {
     const zm = (za + zb) / 2, v0 = vOf(side, yb, zm), v1 = vOf(side, ya, zm), x0 = zx(za), x1 = zx(zb);
@@ -176,20 +178,20 @@ function buildLivery() {
     c.fillStyle = `rgba(${rnd() < 0.5 ? '70,74,56' : '34,36,26'},0.25)`; c.fillRect(x0 + 2, top + 2, x1 - x0 - 4, bot - top - 4);
   };
   for (const s of [-1, 1]) {
-    panel(s, -6.4, -5.8, 1.4, 1.75); panel(s, 0.35, 1.15, 0.75, 1.25); panel(s, 1.4, 2.1, 1.0, 1.9);
-    panel(s, 3.9, 4.8, 1.95, 2.3); panel(s, 6.3, 7.0, 2.1, 2.4); panel(s, -2.7, -2.1, 0.7, 1.3);
+    panel(s, -5.0, -4.6, 1.3, 1.6); panel(s, 0.35, 1.15, 0.75, 1.25); panel(s, 1.4, 2.1, 1.0, 1.8);
+    panel(s, 3.9, 4.8, 1.2, 1.6); panel(s, 6.0, 6.7, 1.2, 1.45); panel(s, -2.7, -2.1, 0.7, 1.3);
     // cabin door outline (the door itself is slid back), cockpit door seams
     for (const z of [-1.97, 0.07]) seamV(z, vOf(s, 2.2, z), vOf(s, 0.6, z), 3);
-    seamV(-4.55, Math.min(vOf(s, 2.3, -4.5), vOf(s, 0.8, -4.5)), Math.max(vOf(s, 2.3, -4.5), vOf(s, 0.8, -4.5)), 3);
+    seamV(-4.33, Math.min(vOf(s, 2.3, -4.3), vOf(s, 0.8, -4.3)), Math.max(vOf(s, 2.3, -4.3), vOf(s, 0.8, -4.3)), 3);
   }
   // walkway (non-slip) strip on the roof, exhaust soot streaming back along the boom
   c.fillStyle = 'rgba(22,22,18,0.6)'; c.fillRect(zx(-2.9), TH * 0.46, zx(2.0) - zx(-2.9), TH * 0.08);
   for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(10,10,8,${rnd() * 0.5})`; c.fillRect(zx(-2.9) + rnd() * (zx(2) - zx(-2.9)), TH * 0.46 + rnd() * TH * 0.08, 2, 2); }
   for (const vc of [0.36, 0.64]) {
-    const g2 = c.createLinearGradient(zx(1.8), 0, zx(7.5), 0);
+    const g2 = c.createLinearGradient(zx(1.6), 0, zx(6.5), 0);
     g2.addColorStop(0, 'rgba(8,7,5,0.85)'); g2.addColorStop(0.35, 'rgba(8,7,5,0.45)'); g2.addColorStop(1, 'rgba(8,7,5,0)');
     c.fillStyle = g2;
-    for (let i = 0; i < 40; i++) { const v = TH * (vc + (rnd() - 0.5) * 0.12); c.fillRect(zx(1.8), v, (zx(7.5) - zx(1.8)) * (0.5 + rnd() * 0.5), 3 + rnd() * 6); }
+    for (let i = 0; i < 40; i++) { const v = TH * (vc + (rnd() - 0.5) * 0.12); c.fillRect(zx(1.6), v, (zx(6.5) - zx(1.6)) * (0.5 + rnd() * 0.5), 3 + rnd() * 6); }
     r.fillStyle = 'rgba(255,255,255,0.35)'; r.fillRect(zx(1.8) / 2, TH * (vc - 0.08) / 2, (zx(6.5) - zx(1.8)) / 2, TH * 0.16 / 2);
   }
   // rain and oil streaks running down the flanks
@@ -203,17 +205,12 @@ function buildLivery() {
   }
   // chipped paint on edges and around the doors
   for (let i = 0; i < 1400; i++) {
-    const zs = [-1.97, 0.07, -4.55, -3.05, -6.9][Math.floor(rnd() * 5)];
+    const zs = [-1.97, 0.07, -4.33, -3.0, -5.05][Math.floor(rnd() * 5)];
     const x = zx(zs) + (rnd() - 0.5) * 30, y = rnd() * TH;
     c.fillStyle = `rgba(110,108,92,${0.15 + rnd() * 0.3})`; c.fillRect(x, y, 1 + rnd() * 3, 1 + rnd() * 2);
   }
-  // low-visibility markings: dark grey on near-black, readable only up close
-  for (const s of [-1, 1]) {
-    stamp(c, textImg('ARMY', { size: 150, color: '#3a3e3b', spacing: 6 }), s, 4.0, 6.4, 1.98, 2.38);
-    stamp(c, textImg('20-20784', { size: 70, color: '#3c403d' }), s, 6.6, 8.2, 2.18, 2.34);
-    stamp(c, textImg('NO STEP', { size: 40, color: '#4a4d48' }), s, 2.4, 3.0, 1.6, 1.72);
-    stamp(c, textImg('DANGER  ROTOR', { size: 40, color: '#5a4a2a' }), s, -2.72, -2.08, 0.78, 0.9);
-  }
+  // no unit or national markings on a Night Stalker airframe: only a faint maintenance stencil
+  for (const s of [-1, 1]) stamp(c, textImg('NO STEP', { size: 40, color: '#3e413d' }), s, 2.3, 2.9, 1.55, 1.67);
 
   // height -> tangent-space normal map
   const W = TW, H = TH, hd = h.getImageData(0, 0, W, H).data;
@@ -384,7 +381,7 @@ export function buildHeliModel(ctx) {
   // ---- shell, glazing, lining
   add(loft({ keep: (x, y, z) => !isOpen(x, y, z) }), M.skin);
   add(loft({ keep: isGlass, scale: 0.995 }), M.glass);
-  add(loft({ z0: -6.4, z1: 1.9, scale: 0.955, inward: true, keep: (x, y, z) => !isOpen(x, y, z) && y > 0.84 }), M.lining);
+  add(loft({ z0: -5.0, z1: 1.9, scale: 0.955, inward: true, keep: (x, y, z) => !isOpen(x, y, z) && y > 0.84 }), M.lining);
   // door frames: posts and sills join the skin to the lining so no opening shows a paper-thin edge
   const frame = (side, za, zb, ya, yb, t = 0.06) => {
     const zm = (za + zb) / 2;
@@ -395,15 +392,20 @@ export function buildHeliModel(ctx) {
     add(new THREE.BoxGeometry(0.07, t, zb - za), M.dark, xAt(yb, zm) - side * 0.03, yb, zm);
     add(new THREE.BoxGeometry(0.07, t, zb - za), M.dark, xAt(ya, zm) - side * 0.03, ya, zm);
   };
-  both(s => { frame(s, -1.95, 0.05, 0.62, 2.17, 0.08); frame(s, -2.78, -2.12, 1.43, 2.11); frame(s, -4.5, -3.05, 1.5, 2.27, 0.05); });
+  both(s => { frame(s, -1.95, 0.05, 0.62, 2.17, 0.08); frame(s, -2.78, -2.12, 1.43, 2.11); frame(s, -4.3, -3.0, 1.5, 2.27, 0.05); });
   // windshield frame: centre post, side posts, the brow
-  add(new THREE.BoxGeometry(0.06, 0.06, 2.2), M.dark, 0, 2.3, -5.75, -0.42, 0, 0);
-  both(s => add(new THREE.BoxGeometry(0.05, 0.9, 0.06), M.dark, s * 0.92, 2.12, -5.88, -0.5, 0, s * 0.28));
+  add(new THREE.BoxGeometry(0.06, 0.06, 1.55), M.dark, 0, 2.05, -4.47, -0.42, 0, 0); // centre post
+  add(new THREE.BoxGeometry(1.7, 0.07, 0.07), M.dark, 0, 2.36, -3.8); // brow
+  both(s => {
+    add(new THREE.BoxGeometry(0.05, 0.85, 0.06), M.dark, s * 0.9, 1.98, -4.5, -0.5, 0, s * 0.3); // side posts
+    // windshield wipers, parked
+    add(new THREE.BoxGeometry(0.02, 0.015, 0.62), M.dark, s * 0.42, 1.88, -4.86, -0.75, s * 0.35, 0);
+  });
   // sliding cabin doors, slid back along their rails, each with a window
   both(s => {
     const door = new THREE.Group(); door.position.set(s * 1.235, 1.4, 1.08); g.add(door);
     add(new THREE.BoxGeometry(0.05, 1.55, 2.0), M.paint, 0, 0, 0, 0, 0, 0, door);
-    add(new THREE.BoxGeometry(0.06, 0.44, 0.62), M.glass, 0, 0.36, -0.35, 0, 0, 0, door);
+    for (const wz of [-0.55, 0.2]) add(new THREE.BoxGeometry(0.06, 0.5, 0.56), M.glass, 0, 0.32, wz, 0, 0, 0, door); // the door's two windows
     add(new THREE.BoxGeometry(0.07, 0.05, 2.1), M.dark, 0, 0.8, 0, 0, 0, 0, door); // upper rail
     add(new THREE.BoxGeometry(0.07, 0.05, 2.1), M.dark, 0, -0.8, 0, 0, 0, 0, door); // lower rail
     add(new THREE.BoxGeometry(0.04, 0.08, 0.2), M.steel, s * 0.04, 0, -0.85, 0, 0, 0, door); // handle
@@ -414,72 +416,84 @@ export function buildHeliModel(ctx) {
 
   // ---- upper deck: transmission fairing, engines, exhaust suppressors, mast
   add(loft({ secs: [
-    { z: -3.5, y: 2.35, w: 0.2, h: 0.05, n: 2.5 }, { z: -3.1, y: 2.4, w: 0.72, h: 0.22, n: 3 }, { z: -1.8, y: 2.5, w: 0.82, h: 0.36, n: 3.5 },
-    { z: 1.0, y: 2.5, w: 0.82, h: 0.36, n: 3.5 }, { z: 2.6, y: 2.38, w: 0.55, h: 0.22, n: 3 }, { z: 3.4, y: 2.3, w: 0.2, h: 0.08, n: 2.5 },
-  ], seg: 40, dz: 0.12, uvZ: [-3.5, 3.4] }), M.paint);
+    { z: -3.05, y: 2.36, w: 0.2, h: 0.05, n: 2.5 }, { z: -2.7, y: 2.42, w: 0.72, h: 0.22, n: 3 }, { z: -1.6, y: 2.5, w: 0.82, h: 0.36, n: 3.5 },
+    { z: 0.8, y: 2.5, w: 0.82, h: 0.36, n: 3.5 }, { z: 2.2, y: 2.36, w: 0.55, h: 0.22, n: 3 }, { z: 2.9, y: 2.12, w: 0.2, h: 0.08, n: 2.5 },
+  ], seg: 40, dz: 0.12, uvZ: [-3.05, 2.9] }), M.paint);
   both(s => {
     add(loft({ secs: [
-      { z: -2.7, y: 2.72, w: 0.2, h: 0.2, n: 2 }, { z: -2.45, y: 2.72, w: 0.34, h: 0.34, n: 2.2 }, { z: 0.8, y: 2.72, w: 0.36, h: 0.36, n: 2.4 },
-      { z: 1.6, y: 2.72, w: 0.3, h: 0.3, n: 2.2 },
-    ], seg: 32, uvZ: [-2.7, 1.6] }), M.paint, s * 0.72, 0, 0);
-    add(new THREE.CircleGeometry(0.22, 20), M.dark, s * 0.72, 2.72, -2.71, 0, Math.PI, 0);
-    add(new THREE.TorusGeometry(0.23, 0.025, 6, 20), M.steel, s * 0.72, 2.72, -2.7);
+      { z: -2.35, y: 2.72, w: 0.2, h: 0.2, n: 2 }, { z: -2.1, y: 2.72, w: 0.34, h: 0.34, n: 2.2 }, { z: 0.6, y: 2.72, w: 0.36, h: 0.36, n: 2.4 },
+      { z: 1.3, y: 2.72, w: 0.3, h: 0.3, n: 2.2 },
+    ], seg: 32, uvZ: [-2.35, 1.3] }), M.paint, s * 0.72, 0, 0);
+    add(new THREE.CircleGeometry(0.22, 20), M.dark, s * 0.72, 2.72, -2.36, 0, Math.PI, 0);
+    add(new THREE.TorusGeometry(0.23, 0.025, 6, 20), M.steel, s * 0.72, 2.72, -2.35); // engine inlet with its FOD screen
     // IR-suppressing exhaust ducts: short, turned outboard and up, away from the tail boom
     const duct = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.21, 0.75, 14, 1, true), M.soot);
-    duct.position.set(s * 0.98, 2.8, 1.75);
+    duct.position.set(s * 0.98, 2.78, 1.45);
     duct.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(s * 0.75, 0.3, 0.6).normalize());
     duct.castShadow = true; g.add(duct); meshes.push(duct);
   });
   // the "doghouse" and rotor mast
-  add(new THREE.CylinderGeometry(0.42, 0.62, 0.42, 16), M.paint, 0, 2.98, -0.4);
-  add(new THREE.CylinderGeometry(0.15, 0.17, 0.62, 12), M.steel, 0, 3.42, -0.4);
-  add(new THREE.CylinderGeometry(0.3, 0.3, 0.06, 18), M.steel, 0, 3.24, -0.4); // swashplate
+  add(new THREE.CylinderGeometry(0.42, 0.62, 0.42, 16), M.paint, 0, 2.98, -0.9);
+  add(new THREE.CylinderGeometry(0.15, 0.17, 0.62, 12), M.steel, 0, 3.42, -0.9);
+  add(new THREE.CylinderGeometry(0.3, 0.3, 0.06, 18), M.steel, 0, 3.24, -0.9); // swashplate
   // anti-collision beacon, IR formation strips ("slime lights"), nav lights
-  const beacon = add(new THREE.SphereGeometry(0.07, 10, 8), M.redLamp, 0, 3.05, 1.6);
+  const beacon = add(new THREE.SphereGeometry(0.07, 10, 8), M.redLamp, 0, 4.12, 9.35); // top of the pylon
   const belly = add(new THREE.SphereGeometry(0.06, 10, 8), M.redLamp, 0, 0.5, -1.0);
   both(s => {
-    add(new THREE.BoxGeometry(0.02, 0.05, 0.9), M.slime, s * 1.2, 2.05, -4.0);
-    add(new THREE.BoxGeometry(0.02, 0.05, 1.2), M.slime, s * 0.35, 2.3, 5.5);
+    add(new THREE.BoxGeometry(0.02, 0.05, 0.8), M.slime, s * 1.13, 1.75, -3.65, 0, s * 0.05, 0);
+    add(new THREE.BoxGeometry(0.02, 0.05, 1.2), M.slime, s * 0.42, 1.42, 4.6);
   });
-  const navR = add(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 0.2, 0.15) }), -1.22, 1.0, -3.6);
-  const navG = add(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 6, 0.6) }), 1.22, 1.0, -3.6);
+  const navR = add(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 0.2, 0.15) }), -1.22, 1.05, -2.6);
+  const navG = add(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 6, 0.6) }), 1.22, 1.05, -2.6);
   void navR; void navG;
 
-  // ---- nose: FLIR ball, pitot tubes, wire cutters, searchlight
-  add(new THREE.SphereGeometry(0.2, 16, 12), M.dark, 0, 0.82, -6.75);
-  add(new THREE.CircleGeometry(0.09, 12), M.glass, 0, 0.82, -6.96, 0, Math.PI, 0);
-  both(s => add(new THREE.CylinderGeometry(0.012, 0.012, 0.6, 6), M.steel, s * 0.32, 1.95, -6.9, Math.PI / 2 - 0.2, 0, 0));
-  add(new THREE.BoxGeometry(0.03, 0.42, 0.35), M.steel, 0, 2.6, -4.6, -0.6, 0, 0);
-  add(new THREE.BoxGeometry(0.03, 0.32, 0.3), M.steel, 0, 0.42, -4.4, 0.6, 0, 0);
-  add(new THREE.CylinderGeometry(0.13, 0.11, 0.12, 14), M.dark, 0, 0.5, -5.2);
-  const lamp = add(new THREE.CircleGeometry(0.1, 14), M.whiteLamp, 0, 0.44, -5.2, Math.PI / 2, 0, 0);
+  // ---- nose: the MH-60M's stacked sensor turrets (a ball on the nose cone, the FLIR turret hung beneath
+  // it), pitot tubes, wire-strike cutters above and below the cockpit, landing / search lights
+  add(new THREE.SphereGeometry(0.17, 16, 12), M.dark, 0, 1.1, -5.58);
+  add(new THREE.CylinderGeometry(0.06, 0.08, 0.16, 10), M.dark, 0, 0.84, -5.38);
+  add(new THREE.SphereGeometry(0.21, 18, 14), M.dark, 0, 0.66, -5.36);
+  add(new THREE.CircleGeometry(0.085, 14), M.glass, 0, 0.66, -5.575, 0, Math.PI, 0);
+  add(new THREE.CircleGeometry(0.04, 10), M.glass, 0.1, 0.6, -5.56, 0, Math.PI, 0);
+  both(s => add(new THREE.CylinderGeometry(0.012, 0.012, 0.55, 6), M.steel, s * 0.3, 1.58, -5.25, Math.PI / 2 - 0.2, 0, 0));
+  add(new THREE.BoxGeometry(0.03, 0.4, 0.32), M.steel, 0, 2.55, -3.75, -0.6, 0, 0);
+  add(new THREE.BoxGeometry(0.03, 0.3, 0.3), M.steel, 0, 0.45, -3.4, 0.6, 0, 0);
+  add(new THREE.CylinderGeometry(0.13, 0.11, 0.12, 14), M.dark, 0, 0.55, -4.2);
+  const lamp = add(new THREE.CircleGeometry(0.1, 14), M.whiteLamp, 0, 0.49, -4.2, Math.PI / 2, 0, 0);
+  // antennas: whips on the cabin roof and tail cone, blades on the belly
+  add(new THREE.CylinderGeometry(0.006, 0.01, 1.1, 5), M.dark, -0.5, 2.85, 1.9, -0.35, 0, 0);
+  add(new THREE.CylinderGeometry(0.006, 0.01, 0.9, 5), M.dark, 0, 2.05, 5.2, -0.5, 0, 0);
+  for (const z of [-1.2, 0.6]) add(new THREE.BoxGeometry(0.02, 0.18, 0.3), M.dark, 0, 0.46, z);
+
   // air-refuelling probe: long and straight, from the starboard nose out past the rotor disc
-  add(new THREE.CylinderGeometry(0.045, 0.055, 5.6, 10), M.paint, 1.0, 1.12, -6.6, Math.PI / 2 - 0.04, 0, 0.045);
-  add(new THREE.CylinderGeometry(0.07, 0.045, 0.32, 10), M.steel, 0.875, 1.24, -9.5, Math.PI / 2 - 0.04, 0, 0.045);
-  add(new THREE.BoxGeometry(0.1, 0.4, 0.5), M.paint, 1.05, 1.05, -4.1, 0, 0, 0.15); // probe root fairing
-  add(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 6), M.dark, 0.95, 0.9, -5.2, 0.5, 0, 0.2); // brace
+  // (retracted: its nozzle sits about a metre ahead of the nose, as on the ramp and in transit)
+  add(new THREE.CylinderGeometry(0.075, 0.085, 3.6, 12), M.paint, 1.02, 1.0, -4.65, Math.PI / 2 - 0.03, 0, 0.06);
+  add(new THREE.CylinderGeometry(0.1, 0.075, 0.28, 12), M.dark, 0.92, 1.05, -6.55, Math.PI / 2 - 0.03, 0, 0.06); // nozzle
+  add(new THREE.BoxGeometry(0.22, 0.32, 0.9), M.paint, 1.12, 0.98, -2.95); // telescoping housing on the cabin side
+  add(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6), M.dark, 1.05, 0.82, -4.4, 0.4, 0, 0.3); // brace
 
   // ---- landing gear: main gear with drag beams and shock struts, tail wheel
   both(s => {
-    add(new THREE.CylinderGeometry(0.38, 0.38, 0.24, 22), M.rubber, s * 1.5, 0.38, -3.85, 0, 0, Math.PI / 2);
-    add(new THREE.CylinderGeometry(0.22, 0.22, 0.26, 14), M.steel, s * 1.5, 0.38, -3.85, 0, 0, Math.PI / 2);
-    add(new THREE.CylinderGeometry(0.06, 0.06, 1.0, 8), M.dark, s * 1.22, 0.62, -3.85, 0, 0, s * 1.05);
-    add(new THREE.CylinderGeometry(0.07, 0.07, 1.0, 8), M.steel, s * 1.42, 0.95, -3.85, 0, 0, -s * 0.2);
+    add(new THREE.CylinderGeometry(0.38, 0.38, 0.24, 22), M.rubber, s * 1.38, 0.38, -2.1, 0, 0, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.2, 0.2, 0.26, 14), M.dark, s * 1.38, 0.38, -2.1, 0, 0, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.06, 0.06, 0.95, 8), M.dark, s * 1.12, 0.58, -2.2, 0.15, 0, s * 1.1); // drag beam
+    add(new THREE.CylinderGeometry(0.075, 0.075, 0.9, 8), M.steel, s * 1.3, 0.92, -2.15, 0, 0, -s * 0.18); // shock strut
+    add(new THREE.BoxGeometry(0.3, 0.25, 0.5), M.paint, s * 1.18, 1.25, -2.15); // strut fairing
   });
-  add(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 16), M.rubber, 0, 0.2, 8.05, 0, 0, Math.PI / 2);
-  add(new THREE.CylinderGeometry(0.04, 0.05, 1.8, 8), M.dark, 0, 1.1, 7.85, 0.25, 0, 0);
+  add(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 16), M.rubber, 0, 0.2, 6.75, 0, 0, Math.PI / 2);
+  add(new THREE.CylinderGeometry(0.045, 0.055, 0.85, 8), M.dark, 0, 0.6, 6.62, 0.3, 0, 0);
+  add(new THREE.BoxGeometry(0.12, 0.08, 0.5), M.dark, 0, 0.98, 6.45, 0.2, 0, 0);
 
   // ---- tail: swept pylon, stabilator, canted tail rotor
   const fin = new THREE.Shape();
-  fin.moveTo(7.7, 2.15); fin.lineTo(9.25, 2.2); fin.lineTo(9.95, 4.6); fin.lineTo(9.35, 4.68); fin.lineTo(8.35, 2.9); fin.lineTo(7.7, 2.6);
+  fin.moveTo(6.3, 1.62); fin.quadraticCurveTo(7.4, 1.75, 7.9, 2.3); fin.lineTo(9.05, 4.08); fin.lineTo(9.6, 4.1); fin.lineTo(9.85, 3.7); fin.lineTo(8.75, 1.28); fin.lineTo(7.6, 1.08); fin.lineTo(6.3, 1.4);
   const finGeo = new THREE.ExtrudeGeometry(fin, { depth: 0.18, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.04, bevelSegments: 2 });
   finGeo.translate(0, 0, -0.09);
   add(finGeo, M.paint, 0, 0, 0, 0, -Math.PI / 2, 0); // shape x runs along +z, the extrusion across x
   // stabilator
-  const stab = new THREE.Shape(); stab.moveTo(-2.2, 0); stab.lineTo(2.2, 0); stab.lineTo(2.1, 0.75); stab.lineTo(-2.1, 0.75);
+  const stab = new THREE.Shape(); stab.moveTo(-2.2, 0); stab.lineTo(2.2, 0); stab.lineTo(2.2, 1.0); stab.lineTo(-2.2, 1.0);
   const stabGeo = new THREE.ExtrudeGeometry(stab, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2 });
-  add(stabGeo, M.paint, 0, 2.38, 9.0, Math.PI / 2, 0, 0);
-  const tailHub = new THREE.Group(); tailHub.position.set(0.3, 4.15, 9.55); tailHub.rotation.z = -0.35; g.add(tailHub);
+  add(stabGeo, M.paint, 0, 1.32, 8.55, Math.PI / 2, 0, 0);
+  const tailHub = new THREE.Group(); tailHub.position.set(0.3, 3.6, 9.15); tailHub.rotation.z = -0.35; // canted 20 degrees g.add(tailHub);
   const tailRotor = new THREE.Group(); tailHub.add(tailRotor);
   add(new THREE.CylinderGeometry(0.1, 0.1, 0.22, 10), M.dark, 0, 0, 0, 0, 0, Math.PI / 2, tailHub);
   const tailBlades = [];
@@ -490,7 +504,7 @@ export function buildHeliModel(ctx) {
   const tailDisc = add(new THREE.CircleGeometry(1.68, 40), discMat(0.5), 0.13, 0, 0, 0, Math.PI / 2, 0, tailHub);
 
   // ---- main rotor: hub, bifilar absorber, four swept-tip blades with droop and cone, and a blur disc
-  const rotor = new THREE.Group(); rotor.position.set(0, 3.78, -0.4); g.add(rotor);
+  const rotor = new THREE.Group(); rotor.position.set(0, 3.78, -0.9); g.add(rotor);
   add(new THREE.CylinderGeometry(0.3, 0.32, 0.2, 16), M.steel, 0, 0, 0, 0, 0, 0, rotor);
   add(new THREE.CylinderGeometry(0.07, 0.07, 0.3, 8), M.dark, 0, 0.22, 0, 0, 0, 0, rotor);
   for (let i = 0; i < 4; i++) { // bifilar: four arms with pendulum weights
@@ -524,7 +538,7 @@ export function buildHeliModel(ctx) {
   disc.castShadow = false;
 
   // ---- cabin interior
-  add(new THREE.BoxGeometry(2.22, 0.06, 8.0), M.floor, 0, 0.83, -2.35);
+  add(new THREE.BoxGeometry(2.22, 0.06, 6.6), M.floor, 0, 0.83, -1.65);
   for (let z = -1.6; z < 1.6; z += 0.4) add(new THREE.BoxGeometry(2.1, 0.012, 0.03), M.steel, 0, 0.865, z); // tie-down tracks
   for (let z = -2.6; z <= 1.6; z += 0.55) { // ceiling ribs
     add(new THREE.BoxGeometry(2.0, 0.06, 0.06), M.dark, 0, 2.26, z);
@@ -572,22 +586,22 @@ export function buildHeliModel(ctx) {
   const cabinLight = new THREE.PointLight(0xff3a22, 0, 4.5, 1.6); cabinLight.position.set(0, 2.05, -0.2); g.add(cabinLight);
 
   // ---- cockpit: pilot seats, instrument panel with MFDs, glareshield, consoles, controls
-  add(new THREE.BoxGeometry(1.9, 0.5, 0.25), M.panel, 0, 1.6, -5.75, -0.25, 0, 0);
-  add(new THREE.BoxGeometry(1.95, 0.06, 0.4), M.panel, 0, 1.88, -5.72);
-  ['adi', 'map', 'eng', 'flir'].forEach((k, i) => add(new THREE.PlaneGeometry(0.28, 0.28), new THREE.MeshBasicMaterial({ map: mfdTex(k), toneMapped: true }), -0.6 + i * 0.4, 1.62, -5.61, -0.25, 0, 0));
-  add(new THREE.BoxGeometry(0.36, 0.42, 1.0), M.panel, 0, 1.1, -4.95);
-  add(new THREE.BoxGeometry(0.7, 0.08, 0.7), M.panel, 0, 2.28, -4.6);
+  add(new THREE.BoxGeometry(1.8, 0.5, 0.25), M.panel, 0, 1.6, -4.6, -0.25, 0, 0);
+  add(new THREE.BoxGeometry(1.85, 0.06, 0.4), M.panel, 0, 1.88, -4.57);
+  ['adi', 'map', 'eng', 'flir'].forEach((k, i) => add(new THREE.PlaneGeometry(0.28, 0.28), new THREE.MeshBasicMaterial({ map: mfdTex(k), toneMapped: true }), -0.6 + i * 0.4, 1.62, -4.46, -0.25, 0, 0));
+  add(new THREE.BoxGeometry(0.36, 0.42, 0.8), M.panel, 0, 1.1, -3.95);
+  add(new THREE.BoxGeometry(0.7, 0.08, 0.7), M.panel, 0, 2.3, -3.6);
   both(s => {
-    add(new THREE.BoxGeometry(0.55, 0.1, 0.55), M.dark, s * 0.6, 1.38, -4.2);
-    add(new THREE.BoxGeometry(0.55, 0.8, 0.12), M.dark, s * 0.6, 1.62, -3.9, 0.12, 0, 0);
-    add(new THREE.CylinderGeometry(0.018, 0.022, 0.55, 6), M.dark, s * 0.6, 1.15, -4.65, -0.15, 0, 0); // cyclic
-    add(new THREE.CylinderGeometry(0.02, 0.02, 0.55, 6), M.dark, s * 0.32, 1.12, -4.25, 0.9, 0, 0); // collective
+    add(new THREE.BoxGeometry(0.55, 0.1, 0.55), M.dark, s * 0.6, 1.38, -3.57);
+    add(new THREE.BoxGeometry(0.55, 0.8, 0.12), M.dark, s * 0.6, 1.62, -3.27, 0.12, 0, 0);
+    add(new THREE.CylinderGeometry(0.018, 0.022, 0.55, 6), M.dark, s * 0.6, 1.15, -4.02, -0.15, 0, 0); // cyclic
+    add(new THREE.CylinderGeometry(0.02, 0.02, 0.55, 6), M.dark, s * 0.32, 1.12, -3.62, 0.9, 0, 0); // collective
   });
   // pilots and crew chief
   const crewMats = { suit: M.suit, vest: M.vest, helmet: M.helmet, visor: M.visor, skin: M.skin2, dark: M.dark, glove: M.glove };
   const pilots = [-1, 1].map(s => {
     const p = makeCrewman(crewMats, { pose: 'seated' });
-    p.root.position.set(s * 0.6, 0.95, -4.18); g.add(p.root);
+    p.root.position.set(s * 0.6, 0.95, -3.55); g.add(p.root);
     p.arms[0].sh.rotation.x = 0.9; p.arms[0].el.rotation.x = 0.6; p.arms[1].sh.rotation.x = 0.7; p.arms[1].el.rotation.x = 0.9;
     p.root.traverse(o => { if (o.isMesh) meshes.push(o); });
     return p;

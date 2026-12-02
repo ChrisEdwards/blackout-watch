@@ -30,7 +30,7 @@ export class Helicopter {
     ctx.scene.add(this.spot, this.spotTarget);
     this.cabinLight = m.cabinLight; g.remove(this.cabinLight); ctx.scene.add(this.cabinLight);
     this.search = makeLightCone(0xe8eeff, 30, 6, 0.0);
-    this.search.position.set(0, 0.44, -5.2); this.search.rotation.x = 0.55;
+    this.search.position.set(0, 0.48, -4.2); this.search.rotation.x = 0.55;
     g.add(this.search);
     this.state = 'idle';
     this.t = 0; this.rpm = 0; this.time = 0;
@@ -348,7 +348,7 @@ export class Helicopter {
     m.beacon.visible = blink; m.belly.visible = ((time + 0.6) % 1.2) < 0.08;
     // searchlight down and ahead; cabin red light once Wraith is inside
     const on = this.state === 'inbound' || this.state === 'landing';
-    this.spot.position.set(0, 0.4, -5.2).applyMatrix4(g.matrixWorld);
+    this.spot.position.set(0, 0.45, -4.2).applyMatrix4(g.matrixWorld);
     this.spotTarget.position.set(0, -30, -18).applyMatrix4(g.matrixWorld);
     this.spot.intensity = THREE.MathUtils.damp(this.spot.intensity, on ? 3200 : this.state === 'landed' || this.state === 'boarding' ? 900 : 0, 2, 0.016);
     this.search.material.uniforms.uIntensity.value = on ? 0.35 : 0.1;
