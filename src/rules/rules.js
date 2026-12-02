@@ -8,6 +8,8 @@ export const GRAVITY = 9.81;
 export const WEAPONS = {
   MK18: {
     id: 'MK18', name: 'MK18 CQBR', cal: '5.56 SUPPRESSED', kind: 'rifle', slot: 'primary',
+    dims: { oal: 935, barrel: 262 }, // real-world mm (armory schematic)
+    desc: "Short-barrelled carbine with a can. It's quiet enough to fight through a rainstorm without giving your position away, and fast to the eye, but it runs out of punch past 100 m.", tags: 'CQB · STEALTH · STORM',
     damage: 19, head: 2.8, limb: 0.8, falloff: [35, 110, 0.72], rpm: 860, modes: ['auto', 'semi'],
     mag: 30, reserve: 150, reload: 2.1, reloadEmpty: 2.55, velocity: 760, suppressed: true,
     recoil: { v: 0.46, h: 0.16, pattern: 'carbine', recover: 0.6 }, hipSpread: 2.2, adsTime: 0.17, zoom: [1.35], optic: 'holo',
@@ -15,6 +17,8 @@ export const WEAPONS = {
   },
   M24: {
     id: 'M24', name: 'M24 SWS', cal: '7.62 NATO', kind: 'sniper', slot: 'primary',
+    dims: { oal: 1092, barrel: 610 }, // real-world mm (armory schematic)
+    desc: "Bolt-action 7.62 rifle under a 3–6× scope. Two to the body or one to the head. Hold your breath to steady it, then lead movers and hold over past 150 m, because every round is a real projectile.", tags: 'LONG RANGE · OVERWATCH',
     damage: 72, head: 2.5, limb: 0.75, falloff: [150, 400, 0.85], rpm: 46, modes: ['bolt'],
     mag: 5, reserve: 30, reload: 3.4, reloadEmpty: 3.4, velocity: 820, suppressed: false,
     recoil: { v: 3.2, h: 0.4, pattern: 'kick', recover: 0.85 }, hipSpread: 5.5, adsTime: 0.32, zoom: [3, 6], optic: 'scope',
@@ -22,6 +26,8 @@ export const WEAPONS = {
   },
   M4A1: {
     id: 'M4A1', name: 'M4A1 Block II', cal: '5.56 NATO', kind: 'rifle', slot: 'primary',
+    dims: { oal: 840, barrel: 368 }, // real-world mm (armory schematic)
+    desc: "The all-rounder. Controllable full-auto with a 1.6–4× LPVO that flips between treeline brawls and holding the ridge.", tags: 'ALL-ROUND · MID RANGE',
     damage: 18, head: 2.8, limb: 0.8, falloff: [45, 140, 0.75], rpm: 800, modes: ['auto', 'semi'],
     mag: 30, reserve: 180, reload: 2.2, reloadEmpty: 2.7, velocity: 880, suppressed: false,
     recoil: { v: 0.5, h: 0.15, pattern: 'rifle', recover: 0.6 }, hipSpread: 2.4, adsTime: 0.2, zoom: [1.6, 4], optic: 'lpvo',
@@ -29,6 +35,8 @@ export const WEAPONS = {
   },
   M249: {
     id: 'M249', name: 'M249 SAW', cal: '5.56 BELT', kind: 'lmg', slot: 'primary',
+    dims: { oal: 1041, barrel: 465 }, // real-world mm (armory schematic)
+    desc: "A belt-fed SAW with 100 rounds on the gun. It pins whole squads behind cover and holds the spike site alone, but it's heavy, slow to raise, and a 5-second reload.", tags: 'SUPPRESSION · HOLD',
     damage: 17, head: 2.6, limb: 0.8, falloff: [50, 150, 0.75], rpm: 750, modes: ['auto'],
     mag: 100, reserve: 300, reload: 5.2, reloadEmpty: 5.6, velocity: 880, suppressed: false,
     recoil: { v: 0.42, h: 0.26, pattern: 'lmg', recover: 0.5 }, hipSpread: 3.6, adsTime: 0.34, zoom: [1.45], optic: 'iron',
@@ -36,6 +44,8 @@ export const WEAPONS = {
   },
   BENELLI: {
     id: 'BENELLI', name: 'Benelli M4', cal: '12 GA', kind: 'shotgun', slot: 'primary',
+    dims: { oal: 1010, barrel: 470 }, // real-world mm (armory schematic)
+    desc: "Semi-auto 12 gauge, nine pellets a shell. Devastating inside 15 m in the ridge fog, useless across the valley, and it reloads shell by shell.", tags: 'CQB · FOG',
     damage: 13, pellets: 9, pelletSpread: 3.6, head: 1.8, limb: 0.85, falloff: [9, 32, 0.15], rpm: 320, modes: ['semi'],
     mag: 7, reserve: 42, reload: 0.5, reloadEmpty: 0.5, perShell: true, velocity: 400, suppressed: false,
     recoil: { v: 2.4, h: 0.5, pattern: 'kick', recover: 0.8 }, hipSpread: 3.0, adsTime: 0.22, zoom: [1.3], optic: 'iron',
@@ -43,6 +53,8 @@ export const WEAPONS = {
   },
   G19: {
     id: 'G19', name: 'Glock 19', cal: '9MM', kind: 'pistol', slot: 'secondary',
+    dims: { oal: 185, barrel: 102 }, // real-world mm (armory schematic)
+    desc: "Compact 9 mm sidearm. Fifteen rounds and the quickest to the eye of anything you carry.", tags: 'COMPACT · QUICK',
     damage: 15, head: 2.6, limb: 0.85, falloff: [20, 60, 0.6], rpm: 480, modes: ['semi'],
     mag: 15, reserve: 60, reload: 1.5, reloadEmpty: 1.8, velocity: 375, suppressed: false,
     recoil: { v: 0.9, h: 0.25, pattern: 'pistol', recover: 0.8 }, hipSpread: 1.6, adsTime: 0.12, zoom: [1.2], optic: 'iron',
@@ -50,6 +62,8 @@ export const WEAPONS = {
   },
   M17: {
     id: 'M17', name: 'M17 Pistol', cal: '9MM', kind: 'pistol', slot: 'secondary',
+    dims: { oal: 203, barrel: 119 }, // real-world mm (armory schematic)
+    desc: "Full-size 9 mm sidearm. Seventeen rounds, a touch harder-hitting than the Glock.", tags: 'FULL-SIZE',
     damage: 16, head: 2.6, limb: 0.85, falloff: [20, 60, 0.6], rpm: 460, modes: ['semi'],
     mag: 17, reserve: 68, reload: 1.6, reloadEmpty: 1.9, velocity: 375, suppressed: false,
     recoil: { v: 0.95, h: 0.22, pattern: 'pistol', recover: 0.8 }, hipSpread: 1.6, adsTime: 0.12, zoom: [1.2], optic: 'iron',
@@ -57,6 +71,8 @@ export const WEAPONS = {
   },
   M9A3: {
     id: 'M9A3', name: 'M9A3 Pistol', cal: '9MM', kind: 'pistol', slot: 'secondary',
+    dims: { oal: 217, barrel: 125 }, // real-world mm (armory schematic)
+    desc: "Steel-framed 9 mm sidearm. Seventeen rounds with the least muzzle climb of the sidearms, though it's a little slower up.", tags: 'STEADY',
     damage: 16, head: 2.6, limb: 0.85, falloff: [20, 60, 0.6], rpm: 440, modes: ['semi'],
     mag: 17, reserve: 68, reload: 1.7, reloadEmpty: 2.0, velocity: 380, suppressed: false,
     recoil: { v: 1.0, h: 0.2, pattern: 'pistol', recover: 0.8 }, hipSpread: 1.7, adsTime: 0.13, zoom: [1.2], optic: 'iron',

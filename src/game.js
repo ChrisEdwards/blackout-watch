@@ -28,6 +28,7 @@ import { prewarmSoldiers } from './ai/soldier.js';
 import { Mission01 } from './mission/mission01.js';
 import { Briefing } from './mission/briefing.js';
 import { HUD, buildMapCanvas } from './ui/hud.js';
+import { Armory } from './ui/armory.js';
 import { CLASSES, WEAPONS, DIFFICULTY } from './rules/rules.js';
 
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
@@ -133,6 +134,8 @@ export class Game {
     warm.root.position.set(this.cineCam.position.x, this.cineCam.position.y - 1, this.cineCam.position.z - 5);
     scene.add(warm.root);
     r.compile(scene, this.cineCam);
+    this.armory = new Armory(r, tex);
+    this.armory.prewarm();
     scene.remove(warm.root);
     this._bindUI();
     addEventListener('resize', () => this._resize());
@@ -251,7 +254,7 @@ export class Game {
       if (g.frag) out.push(`${g.frag}× Frag Grenades`); if (g.claymore) out.push('Claymore Mine'); if (g.ammoCrate) out.push('Ammo Crate');
       out.push(`${c.meds}× Med-Pouches`);
       if (c.torsoArmor) out.push(`+${c.torsoArmor * 100}% torso armor`);
-      return `${WEAPONS[c.secondary].name} · ` + out.join(' · ');
+      return `<span class="sec" data-w="${c.secondary}">${WEAPONS[c.secondary].name}</span> · ` + out.join(' · ');
     };
     for (const c of Object.values(CLASSES)) {
       const card = document.createElement('div');
@@ -269,6 +272,18 @@ export class Game {
       });
       el.appendChild(card);
     }
+    // armory inspector: shows whatever weapon you point at, compared with what you'd deploy with
+    const arm = $('#armory');
+    const pickFor = id => (WEAPONS[id].slot === 'secondary' ? CLASSES[this.sel.cls].secondary : this.sel.primary);
+    const showSel = () => this.armory.show(arm, this.sel.primary, null);
+    showSel();
+    el.onmouseover = e => {
+      const t = e.target.closest('[data-p],[data-w]');
+      if (!t) return;
+      const id = t.dataset.p || t.dataset.w, base = pickFor(id);
+      this.armory.show(arm, id, base === id ? null : base);
+    };
+    el.onmouseleave = showSel;
     // difficulty, chosen alongside the loadout (also under Settings)
     const dp = $('#diffPick');
     dp.innerHTML = '<div class="lbl">DIFFICULTY</div>' + Object.entries(DIFFICULTY).map(([id, d]) => `<button data-d="${id}" class="${this.settings.difficulty === id ? 'on' : ''}"><b>${d.label.toUpperCase()}</b><span>${d.blurb}</span></button>`).join('');
