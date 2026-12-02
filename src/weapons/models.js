@@ -17,10 +17,48 @@ export function initWeaponMaterials(tex) {
     sleeve: mk(camo, { metalness: 0, color: 0xaaaaaa }, 'sleeve'),
     brass: patchMaterial(new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 1, roughness: 0.25 }), { fog: false, key: 'vmbrass' }),
     lens: new THREE.MeshPhysicalMaterial({ color: 0x2a3a30, metalness: 0, roughness: 0.02, transparent: true, opacity: 0.22, clearcoat: 1, clearcoatRoughness: 0.02, iridescence: 0.35, iridescenceIOR: 1.4, envMapIntensity: 1.6, depthWrite: false }),
+    scopeLens: makeScopeLens(),
     reticle: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 0.12, 0.06), transparent: true, depthTest: false }),
     flash: new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 7, 2.2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
   };
   return M;
+}
+
+// Coated optic glass for magnified optics. At the hip a real scope's glass reads as a solid, dark, coated lens:
+// fresnel reflections, a green / magenta coating sheen, faint rings from the internal lens elements and the small
+// bright exit pupil that slides across it as your eye moves. It only becomes a window once your eye is behind it,
+// so opacity follows aim-down-sights (setScopeAim) instead of leaving the tube see-through.
+function makeScopeLens() {
+  const m = new THREE.MeshPhysicalMaterial({
+    color: 0x0a1310, metalness: 0, roughness: 0.03, transparent: true, opacity: 0.97, clearcoat: 1, clearcoatRoughness: 0.02,
+    iridescence: 0.75, iridescenceIOR: 1.6, iridescenceThicknessRange: [220, 520], envMapIntensity: 2.4, depthWrite: false,
+  });
+  const u = { uAim: { value: 0 }, uPupil: { value: new THREE.Color(0.34, 0.42, 0.5) } };
+  m.userData.u = u;
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLensUv;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvLensUv = uv;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLensUv; uniform float uAim; uniform vec3 uPupil;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          vec2 p = (vLensUv - 0.5) * 2.0; float r = length(p);
+          vec3 Vv = normalize(vViewPosition);
+          float pupil = smoothstep(0.3, 0.12, length(p + Vv.xy * 1.6));            // exit pupil drifts with the eye
+          float rings = smoothstep(0.035, 0.0, abs(r - 0.52)) * 0.22 + smoothstep(0.03, 0.0, abs(r - 0.78)) * 0.14;
+          float edge = smoothstep(0.7, 1.0, r);
+          vec3 coat = mix(vec3(0.05, 0.16, 0.09), vec3(0.16, 0.05, 0.14), smoothstep(-0.6, 0.6, p.x + p.y));
+          totalEmissiveRadiance += (uPupil * pupil * 0.5 + coat * (0.2 + rings * 1.4) * (1.0 - edge * 0.7)) * (1.0 - uAim);
+        }`);
+  };
+  m.customProgramCacheKey = () => 'scopeLens';
+  return m;
+}
+export function setScopeAim(a) {
+  if (!M) return;
+  const k = THREE.MathUtils.smoothstep(a, 0.35, 0.85);
+  M.scopeLens.opacity = THREE.MathUtils.lerp(0.97, 0.1, k);
+  M.scopeLens.userData.u.uAim.value = k;
 }
 
 // extruded side profile: pts = [[forward, up], ...] ; thickness along x
@@ -118,13 +156,16 @@ function lpvo(g, z0, z1, y, big = false) {
   part(g, tube(r, z1 - z0 - 0.08, 20), M.polymer, 0, y, (z0 + z1) / 2);
   part(g, tube(rb, 0.05, 24, r * 1.05), M.polymer, 0, y, z0 + 0.025);
   part(g, tube(rb * 0.95, 0.045, 24, r * 1.1), M.polymer, 0, y, z1 - 0.022);
-  part(g, cylz(0.012, 0.022, 12), M.polymer, 0.0, y + r + 0.006, (z0 + z1) / 2 - 0.01, 0, 0, 0);
+  // elevation turret: a vertical drum on top (it used to lie along the bore and showed as a disc over the sight picture)
+  part(g, new THREE.CylinderGeometry(0.0105, 0.0105, 0.014, 16), M.polymer, 0.0, y + r + 0.006, (z0 + z1) / 2 - 0.01);
+  part(g, new THREE.CylinderGeometry(0.0112, 0.0112, 0.004, 24), M.metal, 0.0, y + r + 0.0015, (z0 + z1) / 2 - 0.01);
   part(g, cylz(0.011, 0.02, 12), M.polymer, r + 0.008, y, (z0 + z1) / 2 - 0.01, 0, Math.PI / 2, 0);
   // rings
   for (const zz of [z0 + 0.07, z1 - 0.07]) part(g, rbox(0.03, 0.02, 0.016, 0.003), M.metal, 0, y - r - 0.004, zz);
-  const fl = part(g, new THREE.CircleGeometry(rb * 0.85, 24), M.lens, 0, y, z0 - 0.001, 0, Math.PI, 0);
-  const rl = part(g, new THREE.CircleGeometry(rb * 0.85, 24), M.lens, 0, y, z1 + 0.001);
-  void fl; void rl;
+  // objective (front) and ocular (rear) glass, set slightly into the bells
+  const fl = part(g, new THREE.CircleGeometry(rb * 0.85, 32), M.scopeLens, 0, y, z0 + 0.004, 0, Math.PI, 0);
+  const rl = part(g, new THREE.CircleGeometry(rb * 0.85, 32), M.scopeLens, 0, y, z1 - 0.003);
+  fl.renderOrder = rl.renderOrder = 5;
   // fine reticle at the eyepiece (~0.16 m from the eye: 0.00015 m ~ 1 px): 3 px dot + thin crosshair arms with a centre gap
   const dot = part(g, new THREE.CircleGeometry(0.00022, 10), M.reticle, 0, y, z1 - 0.004);
   const lineMat = new THREE.MeshBasicMaterial({ color: 0x050505, transparent: true, opacity: 0.9, depthTest: false });

@@ -8,6 +8,6 @@
 - [ ] Improve the raindrops on the lens. They look pretty bad. I found a skill that a driving game uses to create them. https://github.com/MengTo/Skills/tree/main/agent-skills/game-development/build-lens-raindrops However, that is for a driving game. Learn what you can from that and improve the lens raindrops accordingly. 
 - [x] (M) The intro to the mission has too much talking while you are playing. Maybe we should have the intro be like a cinematic where overwatch talks and you see the areas o the map or flyby of the things she is talking about and is shows the mission objectives enumerated as she mentions thm. You could press a key to skip this if you want and then you spawn. Make it awesome.
 - [x] (M) The game is too hard, even on the easy setting. Too many enemies, you git hit out of nowhere, then jsut too many and you are surrounded.
-- [ ] For guns with scopes, when you are holding them, the end of the scope is transparent. it should not be transparent when you aren't looking through it.
+- [x] (M) For guns with scopes, when you are holding them, the end of the scope is transparent. it should not be transparent when you aren't looking through it.
 - [x] (M) When I pressed F to board the helicopter at the end, it took off without me. Then said wraith was hit. I should get in the helecopter and take off in it.
 - [x] (M) Add a way to customize the controls, like all modern games allow.

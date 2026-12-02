@@ -2,7 +2,7 @@
 // procedural reload / bolt / switch animations, muzzle flash, brass ejection, gadgets & grenades.
 import * as THREE from 'three';
 import { WEAPONS, recoilKick } from '../rules/rules.js';
-import { buildWeaponModel, initWeaponMaterials } from './models.js';
+import { buildWeaponModel, initWeaponMaterials, setScopeAim } from './models.js';
 import { buildReloadScript, poseReload, poseDrop, ramp } from './reloadAnims.js';
 import { damp, clamp, lerp } from '../core/noise.js';
 
@@ -406,6 +406,7 @@ export class WeaponSystem {
     this._aimArms(model, hip);
     // reticle only meaningful while aiming
     if (ud.reticle) ud.reticle.forEach(r => { r.visible = this.ads > 0.6; });
+    setScopeAim(this.ads);
     // muzzle flash
     if (ud.flash) {
       this.flashT -= dt;
