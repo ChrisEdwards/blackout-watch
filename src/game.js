@@ -508,6 +508,7 @@ export class Game {
       F.uHeal.value = P.healing > 0 ? 1 : 0;
       ctx.hearingLoss = Math.max(0, (ctx.hearingLoss || 0) - dt * 0.25);
       audio.updateListener(cam, this.weather, { sheltered, muffle: Math.max(ctx.hearingLoss, P.alive ? low * 0.35 : 0.8) });
+      audio.setRoom(P.ride ? 0 : this._enclosure(P.pos), dt || 0.016);
       // ease the gun's lighting so crossing a roof edge, canopy patch or floodlight cone never pops the brightness
       const shelterT = Math.max(sheltered ? 1 : 0, ctx.terrain.canopyAt(P.pos.x, P.pos.z) * 0.8);
       this._vmShelter = this._vmShelter == null ? shelterT : THREE.MathUtils.damp(this._vmShelter, shelterT, 6, dt || 0.016);
@@ -523,6 +524,14 @@ export class Game {
     const vm = this.player && this.mode === 'play' && this.player.alive && !this.player.ride ? this.weapons : null;
     this.post.render(this.scene, cam, this.fxScene, vm ? vm.scene : null, vm ? vm.cam : null, U.uSunDir.value);
     input.endFrame();
+  }
+
+  // how enclosed the acoustic space is: the concrete TOC is a closed room, the site office nearly so, and the mill
+  // is an open-sided shed (src/audio/audio.js setRoom)
+  _enclosure(p) {
+    const k = [1, 0.4, 0.85];
+    for (let i = 0; i < this.roofs.length; i++) { const [x, z, hx, hz] = this.roofs[i]; if (Math.abs(p.x - x) < hx && Math.abs(p.z - z) < hz) return k[i] ?? 0.5; }
+    return 0;
   }
 
   _sheltered(p) {

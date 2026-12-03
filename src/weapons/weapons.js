@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { WEAPONS, recoilKick } from '../rules/rules.js';
 import { buildWeaponModel, initWeaponMaterials, setScopeAim } from './models.js';
 import { buildReloadScript, poseReload, poseDrop, ramp } from './reloadAnims.js';
+import { FireClock } from './fireClock.js';
 import { damp, clamp, lerp, spring, softAbsSin } from '../core/noise.js';
 
 // which recorded valley echo follows each weapon's shot
@@ -46,7 +47,7 @@ export class WeaponSystem {
     this.state = 'idle'; this.stateT = 0; this.stateDur = 0;
     this.ads = 0; this.adsZoom = 1;
     this.scopeMask = new THREE.Vector4(0, 0, 0, 0); this._oc = new THREE.Vector3(); this._oe = new THREE.Vector3();
-    this.lastShot = -10; this.cooldown = 0;
+    this.lastShot = -10; this.clock = new FireClock();
     this.triggerHeld = false;
     this.kick = 0; this.kickRot = 0; this.kickVel = 0; this.kickRotVel = 0;
     this.swayX = 0; this.swayY = 0; this.swayVX = 0; this.swayVY = 0;
@@ -79,7 +80,7 @@ export class WeaponSystem {
   update(dt, input, blocked) {
     this.time += dt;
     const P = this.player, w = this.w, def = w.def, ctx = this.ctx;
-    this.cooldown = Math.max(0, this.cooldown - dt);
+    this.clock.tick(dt); // the cyclic-rate clock (fireClock.js)
     this.throwCD = Math.max(0, this.throwCD - dt);
     const canAct = !blocked && P.alive && P.healing === 0;
     // ---- state machine ----
@@ -133,7 +134,7 @@ export class WeaponSystem {
     // firing out of a sprint ends it for a moment (instead of for one frame, which made the view flicker)
     if (P.sprinting && trigHit) { P.sprinting = false; P.sprintBlock = 0.45; }
     if (trigger && !P.sprinting) P.sprintBlock = Math.max(P.sprintBlock, 0.3);
-    if (trigger && (this.state === 'idle' || (this.state === 'reload' && def.perShell && w.mag > 0)) && this.cooldown <= 0 && !P.sprinting) {
+    if (trigger && (this.state === 'idle' || (this.state === 'reload' && def.perShell && w.mag > 0)) && this.clock.ready && !P.sprinting) {
       if (this.state === 'reload') this._setState('idle', 0);
       const auto = mode === 'auto';
       if (auto || trigHit) {
@@ -141,6 +142,7 @@ export class WeaponSystem {
         else if (trigHit) { ctx.audio.play('dryFire', { volume: 0.6 }); if (w.mag === 0) this.reload(); }
       }
     }
+    if ((!trigger || w.mag === 0 || this.state !== 'idle') && this.clock.n) ctx.audio.burstEnd(this.clock.release());
     if (!trigger) {
       if (w.shots > 0) this.recoverTimer += dt;
       if (this.recoverTimer > 0.08) { P.recover(def.recoil.recover, dt); if (this.recoverTimer > 0.6) { w.shots = 0; P.recoilPitch = 0; P.recoilYaw = 0; } }
@@ -213,7 +215,7 @@ export class WeaponSystem {
     const ctx = this.ctx, P = this.player, w = this.w, def = w.def;
     w.mag--; w.shots++;
     this.shotsFired++;
-    this.cooldown = 60 / def.rpm;
+    const { when, n } = this.clock.fire(def.rpm, def.modes[w.mode] === 'auto', ctx.audio.now());
     if (def.modes[0] === 'bolt') { w.chambered = false; this._setState('bolt', 60 / def.rpm); ctx.audio.play('boltCycle', { volume: 0.7, delay: 0.25 }); }
     P.lastShotTime = this.time;
     // aim direction with hip spread (no random bloom while ADS)
@@ -246,8 +248,8 @@ export class WeaponSystem {
     // audio
     // dry recorded shot + the valley's echo tail (synth fallback keeps the convolver doing the tail)
     const tail = TAILS[def.sound], tails = ctx.audio.has(tail);
-    ctx.audio.playerShot(def.sound);
-    if (tails) ctx.audio.gunTail(tail, def.suppressed ? 0.25 : def.kind === 'sniper' ? 1.15 : 1);
+    ctx.audio.playerShot(def.sound, { when, n });
+    if (tails) ctx.audio.gunTail(tail, def.suppressed ? 0.25 : def.kind === 'sniper' ? 1.15 : 1, when);
     // AI hears it
     ctx.events.emit('noise', { pos: P.pos.clone(), radius: (def.suppressed ? 28 : 170) * ctx.weather.hearing, kind: 'shot', player: true });
     ctx.events.emit('playerFired', { def });
