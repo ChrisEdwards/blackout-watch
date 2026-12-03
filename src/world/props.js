@@ -191,7 +191,7 @@ export class Props {
     const y = (ya + yb) * 0.5 + rad * 0.75;
     this.logs.push({ x, y, z, yaw, len, rad, pitch, moss: rng.float(0.6, 1.0) });
     // three.js yaw for box: rotation.y = -yaw aligns local x with (cos yaw, sin yaw)
-    physics.addBox(x, y, z, len * 0.5, rad * 0.95, rad * 0.95, -yaw, 'wood', { walkable: true, log: true });
+    physics.addBox(x, y, z, len * 0.5, rad * 0.95, rad * 0.95, -yaw, 'wood', { walkable: true, log: true, rayCyl: { rad, half: len * 0.5, ax: Math.cos(pitch) * Math.cos(yaw), ay: Math.sin(pitch), az: Math.cos(pitch) * Math.sin(yaw) } });
     const nx = -Math.sin(yaw), nz = Math.cos(yaw);
     for (let s = -1; s <= 1; s += 1) for (const side of [-1, 1]) {
       this.cover.push({ x: x + Math.cos(yaw) * s * len * 0.3 + nx * side * (rad + 0.6), z: z + Math.sin(yaw) * s * len * 0.3 + nz * side * (rad + 0.6), ox: x, oz: z, h: rad * 1.6, surface: 'wood', taken: null });

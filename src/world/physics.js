@@ -14,6 +14,36 @@ function treeRayRadius(c, h) {
   return Math.max(0.08, c.rayR0 * (1 - 0.88 * Math.min(1, h / c.rayH)) * (1 + 0.55 * fall + 0.4 * fall * fall));
 }
 
+// Fallen log for bullets: a real pitched cylinder (the box collider is only for walking and cover)
+function rayLogCyl(o, d, c, maxT) {
+  const L = c.rayCyl, wx = o.x - c.x, wy = o.y - c.y, wz = o.z - c.z;
+  const wa = wx * L.ax + wy * L.ay + wz * L.az, da = d.x * L.ax + d.y * L.ay + d.z * L.az;
+  const px = wx - wa * L.ax, py = wy - wa * L.ay, pz = wz - wa * L.az;
+  const qx = d.x - da * L.ax, qy = d.y - da * L.ay, qz = d.z - da * L.az;
+  const r2 = L.rad * L.rad;
+  let best = -1;
+  const a = qx * qx + qy * qy + qz * qz;
+  if (a > 1e-10) {
+    const b = px * qx + py * qy + pz * qz, cc = px * px + py * py + pz * pz - r2;
+    const disc = b * b - a * cc;
+    if (disc >= 0) {
+      const sq = Math.sqrt(disc);
+      let t = (-b - sq) / a;
+      if (t < 0) t = cc < 0 ? 0 : (-b + sq) / a;
+      if (t >= 0 && Math.abs(wa + da * t) <= L.half) best = t;
+    }
+  }
+  if (Math.abs(da) > 1e-9) {
+    for (const e of [-L.half, L.half]) {
+      const t = (e - wa) / da;
+      if (t < 0 || (best >= 0 && t >= best)) continue;
+      const rx = px + qx * t, ry = py + qy * t, rz = pz + qz * t;
+      if (rx * rx + ry * ry + rz * rz <= r2) best = t;
+    }
+  }
+  return best >= 0 && best <= maxT ? best : -1;
+}
+
 export class PhysicsWorld {
   constructor(terrain) {
     this.terrain = terrain;
@@ -176,6 +206,7 @@ export class PhysicsWorld {
       if (t < 0) t = cc < 0 ? 0 : -1;
       return t <= maxT ? t : -1;
     }
+    if (c.rayCyl) return rayLogCyl(o, d, c, maxT);
     // BOX: to local
     const px = o.x - c.x, py = o.y - c.y, pz = o.z - c.z;
     const lx = px * c.c - pz * c.s, lz = px * c.s + pz * c.c;
@@ -200,6 +231,11 @@ export class PhysicsWorld {
       n.set(p.x - c.x, 0, p.z - c.z).normalize();
     } else if (c.type === SPH) {
       n.set(p.x - c.x, p.y - c.y, p.z - c.z).normalize();
+    } else if (c.rayCyl) {
+      const L = c.rayCyl, px = p.x - c.x, py = p.y - c.y, pz = p.z - c.z;
+      const u = px * L.ax + py * L.ay + pz * L.az;
+      if (Math.abs(u) > L.half - 0.02) n.set(L.ax, L.ay, L.az).multiplyScalar(Math.sign(u));
+      else n.set(px - u * L.ax, py - u * L.ay, pz - u * L.az).normalize();
     } else {
       const px = p.x - c.x, py = p.y - c.y, pz = p.z - c.z;
       const lx = px * c.c - pz * c.s, lz = px * c.s + pz * c.c;
