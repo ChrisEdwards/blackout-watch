@@ -7,6 +7,8 @@ import { Batcher, boxGeo, cylGeo, makeGlow, Floodlight } from './kit.js';
 import { buildHilux, buildTanker as buildTankerModel, seatWheels } from './vehicles.js';
 import { SITES, ROAD, TOWER_TRAIL, smoothPoly, polyAt, polyLength } from './layout.js';
 import { buildTOC } from './toc.js';
+import { buildMill as buildMillSite } from './mill.js';
+import { buildCommsTower, buildWatchtower } from './tower.js';
 
 function pbrMat(set, extra = {}, wet = 1, key = '') {
   const m = new THREE.MeshStandardMaterial({
@@ -212,10 +214,9 @@ export class Structures {
     // Watchtower SE
     const [wx, wz] = L(18, 16);
     const wy = this.h(wx, wz);
-    for (const [dx, dz] of [[-1.4, -1.4], [1.4, -1.4], [-1.4, 1.4], [1.4, 1.4]]) this.box(wx + dx, wy, wz + dz, 0.22, 5.0, 0.22, 0, 'planks', 'wood', { collide: false });
-    this.box(wx, wy + 4.5, wz, 3.4, 0.2, 3.4, 0, 'planks', 'wood');
-    this.box(wx, wy + 7.0, wz, 3.8, 0.12, 3.8, 0, 'steel', 'metal', { collide: false });
-    for (const [dx, dz] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) this.box(wx + dx, wy + 4.7, wz + dz, 0.12, 2.3, 0.12, 0, 'planks', 'wood', { collide: false });
+    buildWatchtower(this, wx, wz);
+    this.ctx.physics.addBox(wx, wy + 4.55, wz, 1.7, 0.06, 1.7, 0, 'wood', { walkable: true });
+    for (const [dx, dz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) this.ctx.physics.addBox(wx + dx, wy + 2.25, wz + dz, 0.12, 2.25, 0.12, 0, 'wood', { walkable: false });
     this.watchtower = { x: wx, y: wy + 4.7, z: wz };
     const tbY = wy + 4.6;
     for (const [ax, az, bx, bz] of [[-1.6, -1.6, 1.6, -1.6], [1.6, -1.6, 1.6, 1.6], [1.6, 1.6, -1.6, 1.6], [-1.6, 1.6, -1.6, -1.6]]) {
@@ -401,21 +402,17 @@ export class Structures {
     const T = SITES.tower;
     const y = this.h(T.x, T.z);
     const H = 36.6;
-    const g = cylGeo(1.5, 2.4, 30, 20, 3);
-    this.batch.add(g, 'concrete', [T.x, y + 15, T.z]);
+    // shaft, ladder, cable ladder, railed platform with antenna sectors, equipment shelter: tower.js
+    buildCommsTower(this, T);
     this.ctx.physics.addCylinder(T.x, T.z, 2.3, y - 1, y + 30, 'concrete');
-    // platform ring
-    this.batch.add(cylGeo(3.2, 3.2, 0.4, 24, 2), 'concrete', [T.x, y + 30, T.z]);
-    this.batch.add(cylGeo(3.2, 3.2, 1.0, 24, 2, true), 'steel', [T.x, y + 30.7, T.z]);
     // antenna mast
     this.lattice(T.x, y + 30.2, T.z, 6.2, 0.5);
     this.batch.add(cylGeo(0.05, 0.08, 4.5, 6, 1), 'steel', [T.x + 1.4, y + 32.4, T.z]);
     this.batch.add(cylGeo(0.05, 0.08, 3.5, 6, 1), 'steel', [T.x - 1.2, y + 31.9, T.z + 0.6]);
-    this.dish(T.x + 2.4, y + 26, T.z, Math.PI / 2, 1.2);
+    this.dish(T.x + 1.25, y + 26, T.z - 2.05, 2.6, 1.2);
     this.dish(T.x - 1.2, y + 26, T.z + 2.2, 0.3, 1.0);
     this.dish(T.x - 1.3, y + 24, T.z - 2.1, -2.6, 0.9);
-    // base hut
-    this.box(T.x + 4.5, y, T.z + 3, 4, 2.8, 3.5, 0.2, 'concrete');
+
     // beacons
     const addBeacon = (yy, size, phase) => {
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), this.mats.beacon);
@@ -434,54 +431,7 @@ export class Structures {
   // ---------------- LUMBER MILL ----------------
   buildMill() {
     const M = SITES.mill;
-    const sx = M.x - 12, sz = M.z - 2;  // shed center
-    const sy = this.h(sx, sz);
-    const W = 20, D = 12, H = 7.5;
-    for (let i = -W / 2; i <= W / 2 + 0.01; i += 4) for (const dz of [-D / 2, D / 2]) {
-      this.box(sx + i, this.h(sx + i, sz + dz), sz + dz, 0.35, H + (dz < 0 ? 0.8 : 0) - (this.h(sx + i, sz + dz) - sy), 0.35, 0, 'planks', 'wood', { uv: 1 });
-    }
-    // sloped roof (two panels)
-    const roofG = boxGeo(W + 2, 0.12, D / 2 + 1.2, 3);
-    this.batch.add(roofG, 'steel', [sx, sy + H + 0.65, sz - D / 4], [0.14, 0, 0]);
-    this.batch.add(roofG, 'steel', [sx, sy + H + 0.65, sz + D / 4], [-0.14, 0, 0]);
-    this.ctx.physics.addBox(sx, sy + H + 0.6, sz, W / 2 + 1, 0.4, D / 2 + 1, 0, 'metal', { walkable: true });
-    // concrete slab floor
-    this.box(sx, sy - 0.2, sz, W, 0.3, D, 0, 'concrete', 'concrete');
-    // saw carriage + log + blade
-    this.box(sx, sy + 0.1, sz, 14, 0.8, 1.6, 0, 'darkMetal', 'metal');
-    this.batch.add(cylGeo(0.55, 0.6, 9, 14, 2), 'planks', [sx - 1, sy + 1.45, sz], [0, 0, Math.PI / 2]);
-    this.ctx.physics.addBox(sx - 1, sy + 1.45, sz, 4.5, 0.6, 0.6, 0, 'wood');
-    const blade = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.03, 40), this.mats.steel);
-    blade.rotation.x = Math.PI / 2; blade.position.set(sx + 5, sy + 1.6, sz + 1.2);
-    blade.castShadow = true;
-    this.group.add(blade);
-    this.box(sx + 5, sy, sz + 1.6, 2.6, 1.0, 1.2, 0, 'olive', 'metal');
-    // log deck north of shed
-    for (let r = 0; r < 3; r++) for (let i = 0; i < 6 - r; i++) {
-      const lx = sx - 4 + i * 1.25 + r * 0.62, lz = sz - D / 2 - 6, ly = this.h(lx, lz) + 0.6 + r * 1.05;
-      this.batch.add(cylGeo(0.6, 0.6, 10, 12, 2), 'planks', [lx, ly, lz], [0, 0, Math.PI / 2, 'XYZ']);
-    }
-    this.ctx.physics.addBox(sx - 1, this.h(sx, sz - D / 2 - 6) + 1.6, sz - D / 2 - 6, 5, 1.6, 4.2, Math.PI / 2, 'wood');
-    // lumber stacks south
-    for (let k = 0; k < 4; k++) {
-      const lx = sx - 6 + k * 4, lz = sz + D / 2 + 5;
-      this.box(lx, this.h(lx, lz), lz, 1.4, 1.2 + (k % 2) * 0.5, 4.8, 0, 'planks', 'wood', { uv: 1.5 });
-    }
-    // sawdust pile
-    const pile = new THREE.ConeGeometry(4, 2.4, 16, 1);
-    this.batch.add(pile, 'sandbag', [sx - 13, this.h(sx - 13, sz + 6) + 1.0, sz + 6]);
-    // office cabin east of road
-    const ox = M.x + 12, oz = M.z + 10;
-    const oy = this.h(ox, oz);
-    this.box(ox, oy, oz - 2.5, 6, 3, 0.2, 0, 'planks', 'wood');
-    this.box(ox, oy, oz + 2.5, 6, 3, 0.2, 0, 'planks', 'wood');
-    this.box(ox - 3, oy, oz, 0.2, 3, 5, 0, 'planks', 'wood');
-    this.box(ox + 3, oy, oz + 1.5, 0.2, 3, 2, 0, 'planks', 'wood');
-    this.box(ox + 3, oy, oz - 2, 0.2, 3, 1, 0, 'planks', 'wood');
-    this.box(ox + 3, oy + 2.2, oz - 0.5, 0.2, 0.8, 1.2, 0, 'planks', 'wood');
-    this.box(ox, oy + 3, oz, 6.8, 0.2, 5.8, 0, 'steel', 'metal');
-    this.batch.add(boxGeo(1.2, 0.8, 0.05), 'window', [ox - 1.2, oy + 1.6, oz + 2.62]);
-    this.batch.add(boxGeo(1.2, 0.8, 0.05), 'window', [ox + 1.2, oy + 1.6, oz - 2.62]);
+    this.mill = buildMillSite(this, M);
     // mill yard light (spot)
     const lampBase = new THREE.Vector3(M.x - 2, this.h(M.x - 2, M.z), M.z);
     const fl = new Floodlight(this.ctx, lampBase, new THREE.Vector3(M.x + 4, lampBase.y, M.z + 2), { height: 8, intensity: 800, color: 0xffc480 });
@@ -658,6 +608,7 @@ export class Structures {
   update(dt, t) {
     for (const f of this.floodlights) f.update(dt, t);
     this.toc?.update(dt, t);
+    this.mill?.update(dt, t);
     for (const b of this.beacons) {
       const on = ((t * 0.75 + b.phase) % 1) < 0.45 ? 1 : 0;
       const k = b.k = THREE.MathUtils.lerp(b.k ?? 0, on, 1 - Math.exp(-dt * 25));

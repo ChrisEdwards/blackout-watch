@@ -17,7 +17,7 @@
 - [x] (M) On the intro screen, one of the scenes has the camera run into a tree. Most of the scees look great.
 - [x] (M) I notice puddles of watter when it rains, which is really nice, but sometimes there is a puddle of water at the bottom of the stream. this should not happen.
 - [x] Sometiems when running, the gun in my hand jitters like a glitch. I am guessing I am maxing the gpu? is that possible? Please fix the jitter.
-- [ ] Several buildings are super simplistic and use very simple textures that look really bad. Make them look realistic. Not like simple primitives composed into a building. Use textures to add details that aren't in the model. Not flat plain textures, but ones built for the structure that give it realism. Give it 1000x ambition and impress the hell out of me!
+- [x] Several buildings are super simplistic and use very simple textures that look really bad. Make them look realistic. Not like simple primitives composed into a building. Use textures to add details that aren't in the model. Not flat plain textures, but ones built for the structure that give it realism. Give it 1000x ambition and impress the hell out of me!
 - [x] The computer station you upload to (and the building its in) are very poor models. Grass even shows through the floor. Make all of it realistic including the props in the room, textures on the walls, the computer screen, etc. Really go all out on this. 1000x ambition! It neeeds to be immersive and life-like.
 - [ ] Raindrop rings show on hills and other places where there is no water to make rings. Rings should only show when rain hits water. 
 - [x] The build failed to publish the last artifacts to github pages. Not sure why. Fix it if it's still an issue.

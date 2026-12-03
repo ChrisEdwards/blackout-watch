@@ -411,6 +411,129 @@ export const RECIPES = {
       s.ao = 1.0 - joint * 0.6; s.metal = 0.0; s.alpha = 1.0;
       return s;
     }` },
+  // Galvanized corrugated sheet, one tile = 1 m across x 1.2 m along the run (corrugation is in the geometry):
+  // zinc spangle crystals, dull white-rust bloom, red rust running down the valleys from fastener rows and the
+  // sheet's lower end, and a few scratches through the coating.
+  galvanized: { n: 2.0, aspect: 1.2, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      vec2 m = vec2(uv.x, uv.y * 1.2);
+      vec3 sp = worley(uv * vec2(1.0, 1.2), 26.0, 1.0);
+      float spangle = hash12(vec2(sp.z * 91.0, 3.0));
+      float valley = 0.5 + 0.5 * cos(uv.x * 13.0 * 6.2831);        // matches the geometry's 13 per metre: 1 in valleys
+      float fast = smoothstep(0.006, 0.003, length(vec2((fract(uv.x * 13.0) - 0.5) / 13.0, (fract(m.y / 0.6) - 0.5) * 0.6)));
+      // rust: weeps down the run (v) from the fasteners, pools in valleys, heavier toward the low end
+      float run = fbmA(vec2(uv.x * 40.0, uv.y * 2.0), vec2(40.0, 2.0), 4);
+      float weep = smoothstep(0.55, 0.8, run) * valley * (0.4 + 0.6 * smoothstep(0.6, 0.0, uv.y));
+      float blot = smoothstep(0.62, 0.78, fbm(uv + 2.3, 4.0, 5));
+      float rust = clamp(weep * 0.9 + blot * 0.7, 0.0, 1.0);
+      float white = smoothstep(0.55, 0.75, fbm(uv + 7.7, 6.0, 4)) * (1.0 - rust);
+      float scratch = smoothstep(0.985, 1.0, gnoise(vec2(uv.x * 3.0, uv.y * 140.0), vec2(3.0, 140.0)));
+      vec3 zinc = vec3(0.56, 0.58, 0.59) * (0.88 + 0.2 * spangle);
+      vec3 rustC = mix(vec3(0.27, 0.12, 0.05), vec3(0.50, 0.27, 0.11), fbm(uv * 3.0, 9.0, 3));
+      vec3 c = mix(zinc, vec3(0.70, 0.70, 0.66), white * 0.6);
+      c = mix(c, rustC, rust);
+      c = mix(c, vec3(0.22, 0.22, 0.22), fast);
+      c = mix(c, vec3(0.75, 0.76, 0.76), scratch * (1.0 - rust));
+      s.albedo = c; s.height = 0.55 - rust * 0.1 + fast * 0.2 - scratch * 0.05;
+      s.rough = mix(0.52 + 0.12 * spangle, 0.9, max(rust, white * 0.7));
+      s.ao = 1.0 - fast * 0.4; s.metal = mix(0.85, 0.05, max(rust, white)); s.alpha = 1.0;
+      return s;
+    }` },
+  // Rough-sawn structural timber, tile 0.4 m x 2 m along the grain: band-saw arcs, raised grain, drying checks,
+  // weathered silver-brown with darker water-stained ends of the tile.
+  roughTimber: { n: 3.5, aspect: 5, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      vec2 m = vec2(uv.x * 0.4, uv.y * 2.0);
+      float w = fbmA(uv * vec2(2.0, 1.0), vec2(2.0, 1.0), 4) - 0.5;
+      float grain = fract(uv.x * 14.0 + w * 2.5 + gnoise(vec2(uv.x * 6.0, uv.y * 3.0), vec2(6.0, 3.0)) * 0.6);
+      float late = smoothstep(0.7, 0.9, grain) * (1.0 - smoothstep(0.92, 1.0, grain));
+      float saw = 0.5 + 0.5 * sin((m.y + m.x * 0.08 + sin(m.x * 9.0) * 0.004) / 0.0045 * 6.2831);
+      float fib = gnoise(vec2(uv.x * 200.0, uv.y * 12.0), vec2(200.0, 12.0));
+      float check = smoothstep(0.012, 0.0, abs(fract(uv.x * 2.0 + w * 0.5) - 0.5) - 0.488) * smoothstep(0.62, 0.8, fbmA(vec2(uv.x * 2.0, uv.y * 1.0), vec2(2.0, 1.0), 3));
+      float weather = fbm(uv + 1.7, 3.0, 5);
+      vec3 fresh = vec3(0.55, 0.42, 0.29), grey = vec3(0.44, 0.42, 0.39);
+      vec3 c = mix(fresh, grey, smoothstep(0.3, 0.7, weather));
+      c *= 1.0 - late * 0.18;
+      c *= 0.94 + 0.08 * fib + 0.05 * saw;
+      c *= 1.0 - check * 0.35;
+      s.albedo = c; s.height = 0.6 - late * 0.06 + saw * 0.04 + fib * 0.03 - check * 0.35;
+      s.rough = 0.88; s.ao = 1.0 - check * 0.7; s.metal = 0.0; s.alpha = 1.0;
+      return s;
+    }` },
+  // Painted board-and-batten siding, tile 1.2 m x 2.4 m: 0.3 m boards with battens over the joints (also in the
+  // normal), barn-red paint chalked by sun, peeling to grey wood along the grain, worst near the bottom.
+  siding: { n: 4.0, aspect: 2, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      vec2 m = vec2(uv.x * 1.2, uv.y * 2.4);
+      float bx = fract(m.x / 0.3) * 0.3;
+      float batten = smoothstep(0.034, 0.03, abs(bx - 0.15) ) ;
+      float battenEdge = smoothstep(0.004, 0.0, abs(abs(bx - 0.15) - 0.032));
+      float board = floor(m.x / 0.3);
+      float bv = hash12(vec2(board, 4.0));
+      float w = fbmA(vec2(uv.x * 4.0, uv.y * 2.0), vec2(4.0, 2.0), 4);
+      float grain = gnoise(vec2(uv.x * 60.0 + w * 10.0, uv.y * 4.0), vec2(60.0, 4.0));
+      // peeling: grain-aligned flakes, more toward the bottom of the wall and on the boards' faces
+      float flake = fbmA(vec2(uv.x * 24.0, uv.y * 6.0) + board, vec2(24.0, 6.0), 5);
+      float peel = smoothstep(0.62, 0.7, flake + bv * 0.06);
+      float peelEdge = smoothstep(0.6, 0.62, flake + bv * 0.06) - peel;
+      vec3 paint = vec3(0.42, 0.12, 0.08) * (0.9 + 0.15 * bv);
+      paint = mix(paint, vec3(0.52, 0.30, 0.26), smoothstep(0.45, 0.8, fbm(uv + 3.0, 3.0, 4)) * 0.45); // chalking
+      vec3 wood = vec3(0.42, 0.40, 0.36) * (0.85 + 0.2 * grain);
+      vec3 c = mix(paint, wood, peel);
+      c = mix(c, c * 0.6, peelEdge);
+      c *= 1.0 - battenEdge * 0.45;
+      c *= 0.95 + 0.06 * grain;
+      s.albedo = c; s.height = 0.4 + batten * 0.45 - peel * 0.04 + peelEdge * 0.03;
+      s.rough = mix(0.62, 0.9, peel); s.ao = 1.0 - battenEdge * 0.6; s.metal = 0.0; s.alpha = 1.0;
+      return s;
+    }` },
+  // Log end grain (a whole round fills the tile): growth rings around an off-centre pith, radial drying checks,
+  // a sapwood band, chainsaw kerf marks, and the mill's spray-paint scale mark.
+  endGrain: { n: 3.0, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      vec2 p = uv - vec2(0.52, 0.48);
+      float r = length(p), a = atan(p.y, p.x);
+      float wob = gnoise(vec2(a * 2.0, r * 4.0) + 3.0, vec2(12.6, 4.0)) * 0.03;
+      float ring = fract((r + wob) * 38.0);
+      float late = smoothstep(0.75, 0.92, ring);
+      float sap = smoothstep(0.36, 0.44, r);
+      float bark = smoothstep(0.46, 0.49, r + wob);
+      float chk = 0.0;
+      for (int i = 0; i < 5; i++) { float ca = float(i) * 1.37 + 0.4; float da = abs(mod(a - ca + 3.14159, 6.28318) - 3.14159); chk += smoothstep(0.02, 0.0, da * r) * smoothstep(0.42, 0.1, r) * step(0.08, r); }
+      float kerf = 0.5 + 0.5 * sin((p.x * 0.8 + p.y) * 160.0 + gnoise(p * 9.0, vec2(9.0)) * 4.0);
+      vec3 heart = vec3(0.62, 0.42, 0.26), sapC = vec3(0.78, 0.66, 0.48);
+      vec3 c = mix(heart, sapC, sap);
+      c *= 1.0 - late * 0.22;
+      c *= 0.93 + 0.07 * kerf;
+      c = mix(c, vec3(0.16, 0.11, 0.07), clamp(chk, 0.0, 1.0) * 0.8);
+      float paint = smoothstep(0.035, 0.02, abs(length(p - vec2(-0.08, 0.1)) - 0.12)) * step(p.x, 0.0);
+      paint += smoothstep(0.03, 0.015, abs(p.x - 0.12)) * step(abs(p.y + 0.05), 0.16);
+      c = mix(c, vec3(0.85, 0.75, 0.1), clamp(paint, 0.0, 1.0) * 0.85 * (0.7 + 0.3 * kerf));
+      c = mix(c, vec3(0.2, 0.15, 0.1), bark);
+      s.albedo = c; s.height = 0.6 - late * 0.05 - chk * 0.5 + kerf * 0.04 - bark * 0.2;
+      s.rough = 0.8; s.ao = 1.0 - chk * 0.6; s.metal = 0.0; s.alpha = 1.0;
+      return s;
+    }` },
+  // Sawdust and chips: fine speckle of pale fibres, darker wet clumps, curls of planer shavings.
+  sawdust: { n: 5.0, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      float f1 = gnoise(uv * 300.0, vec2(300.0)), f2 = gnoise(uv * 90.0, vec2(90.0));
+      vec3 w = worley(uv, 40.0, 1.0);
+      float chip = smoothstep(0.25, 0.1, w.x) * step(0.7, w.z);
+      float wet = smoothstep(0.5, 0.7, fbm(uv, 5.0, 5));
+      vec3 c = mix(vec3(0.72, 0.58, 0.40), vec3(0.58, 0.44, 0.29), f2);
+      c *= 0.88 + 0.2 * f1;
+      c = mix(c, vec3(0.82, 0.70, 0.52), chip * 0.6);
+      c = mix(c, c * 0.62, wet * 0.6);
+      s.albedo = c; s.height = 0.5 + f1 * 0.2 + chip * 0.3 + f2 * 0.15;
+      s.rough = 0.95 - wet * 0.3; s.ao = 0.75 + 0.25 * f1; s.metal = 0.0; s.alpha = 1.0;
+      return s;
+    }` },
   paintedMetal: { n: 4.0, src: /* glsl */`
     Surf surf(vec2 uv){
       Surf s;
