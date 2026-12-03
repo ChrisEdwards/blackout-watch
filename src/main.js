@@ -22,7 +22,13 @@ tipEl.textContent = withKeys(new Bindings(), TIPS[Math.floor(Math.random() * TIP
 
 const game = new Game(document.getElementById('game'));
 window.__game = game;
-game.load((k, label) => { bar.style.width = (k * 100).toFixed(0) + '%'; stepEl.textContent = label; })
+// the bar only ever moves forward, and snaps to full at "Ready" (a width transition caught mid-way read as 95 %)
+let shown = 0;
+game.load((k, label) => {
+  shown = Math.max(shown, k);
+  if (shown >= 1) bar.style.transition = 'none';
+  bar.style.width = (shown * 100).toFixed(1) + '%'; stepEl.textContent = label;
+})
   .then(() => {
     const auto = sessionStorage.getItem('bw.autodeploy');
     if (auto) {

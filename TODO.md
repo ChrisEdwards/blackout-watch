@@ -35,6 +35,6 @@
 - [x] While defending the spike upload, no soldier ever tries to come in the room to get you. You can just hide. At least I was able to the one time I stayed behind while it uploaded.
 - [x] You can run right through the tower legs of the watch tower. odd.
 - [x] (S) Need better textures on the sandbags and concrete walls around the base. Add better textures and texutre maps ideally so they all look a littl ediffernt. Prehas create 5 or 6 textures and apply them randomly so they look different. 
-- [ ] When loading progressbar completes at "ready", the progressbar is not at 100%. Minor, but annoying.
-- [ ] The loot pickup beacons can be toned down just a bit. Too thick and bright.
-- [ ] There are weird black boinding boxes showing during the intro around the base, and cabin.
+- [x] When loading progressbar completes at "ready", the progressbar is not at 100%. Minor, but annoying.
+- [x] The loot pickup beacons can be toned down just a bit. Too thick and bright.
+- [x] There are weird black boinding boxes showing during the intro around the base, and cabin.

@@ -143,7 +143,14 @@ export class Game {
     const warm = prewarmSoldiers(tex);
     warm.root.position.set(this.cineCam.position.x, this.cineCam.position.y - 1, this.cineCam.position.z - 5);
     scene.add(warm.root);
-    r.compile(scene, this.cineCam);
+    // compile in parallel (KHR_parallel_shader_compile) so the page stays live and the bar keeps moving: it eases
+    // toward 99 % while the driver works, and only "Ready" ever shows 100 %
+    {
+      let k = 0.95, live = true;
+      const tick = () => { if (!live) return; k += (0.99 - k) * 0.08; progress(k, 'Compiling shaders'); setTimeout(tick, 120); };
+      tick();
+      try { if (r.compileAsync) await r.compileAsync(scene, this.cineCam); else r.compile(scene, this.cineCam); } finally { live = false; }
+    }
     this.armory = new Armory(r, tex);
     this.armory.prewarm();
     scene.remove(warm.root);
@@ -152,7 +159,7 @@ export class Game {
     this.input.onLockChange = locked => this._onLock(locked);
     document.addEventListener('wheel', e => { if (this.mode === 'play' && this.input.locked && this.weapons) this.weapons.onWheel(Math.sign(e.deltaY)); }, { passive: true });
     progress(1, 'Ready');
-    await nextFrame();
+    await new Promise((res) => setTimeout(res, 350)); // let the full bar and "Ready" be seen before the title
     this.clock = new THREE.Clock();
     r.setAnimationLoop(() => this._frame());
   }

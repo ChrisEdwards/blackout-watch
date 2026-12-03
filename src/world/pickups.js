@@ -93,7 +93,7 @@ function highlight(mat, color, strength) {
           float seed = fract(sin(dot(vPickW.xz, vec2(12.9898, 78.233))) * 43758.5453);
           float ph = fract(uTime * 0.42 + seed);
           float s = dot(vPickObj, normalize(vec3(1.0, 1.6, 0.7))) * 4.2;
-          float band = smoothstep(0.07, 0.0, abs(s - (ph * 5.0 - 2.2))) * step(ph, 0.55);
+          float band = (1.0 - smoothstep(0.0, 0.07, abs(s - (ph * 5.0 - 2.2)))) * step(ph, 0.55);
           float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 5.0);
           totalEmissiveRadiance += uHiCol * uHiOn * (near * (rim * 0.1 + band * 1.3) + rim * 0.04);
         }`),
@@ -252,9 +252,9 @@ const BEAM_V = /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position 
 const BEAM_F = /* glsl */`
   varying vec2 vUv; uniform vec3 uCol; uniform float uA, uT;
   void main() {
-    float core = 1.0 - abs(vUv.x * 2.0 - 1.0);                              // brightest down the middle of each card
-    float h = vUv.y;
-    float a = (pow(core, 3.0) * 1.4 + pow(core, 1.2) * 0.25) * pow(1.0 - h, 1.3) * smoothstep(0.0, 0.05, h);
+    float core = max(0.0, 1.0 - abs(vUv.x * 2.0 - 1.0));                    // brightest down the middle of each card (clamped: pow() of a hair below zero is NaN, and bloom turns NaN into black boxes)
+    float h = clamp(vUv.y, 0.0, 1.0);
+    float a = (pow(core, 4.0) * 1.2 + pow(core, 1.5) * 0.15) * pow(1.0 - h, 1.5) * smoothstep(0.0, 0.05, h);
     a *= 0.75 + 0.25 * sin(h * 18.0 - uT * 5.0);                           // a slow upward shimmer
     gl_FragColor = vec4(uCol * a * uA, 1.0);
   }`;
@@ -262,7 +262,7 @@ const GLOW_F = /* glsl */`
   varying vec2 vUv; uniform vec3 uCol; uniform float uA, uT;
   void main() {
     float r = length(vUv - 0.5) * 2.0;
-    float ring = smoothstep(0.12, 0.0, abs(r - fract(uT * 0.6) * 0.9)) * (1.0 - fract(uT * 0.6));
+    float ring = (1.0 - smoothstep(0.0, 0.12, abs(r - fract(uT * 0.6) * 0.9))) * (1.0 - fract(uT * 0.6));
     float a = (pow(max(0.0, 1.0 - r), 2.5) * 0.8 + ring * 0.6) * step(r, 1.0);
     gl_FragColor = vec4(uCol * a * uA, 1.0);
   }`;
@@ -300,11 +300,14 @@ export class Beacon {
   update(dt, pos, camPos, t) {
     const d = pos.distanceTo(camPos);
     const fade = THREE.MathUtils.smoothstep(d, 1.6, 4.5) * (1 - THREE.MathUtils.smoothstep(d, 40, 55));
-    const k = Math.max(1, d / 14); // grow with distance to hold a readable size on screen
+    const far = 1 - THREE.MathUtils.smoothstep(d, 40, 55);
+    this.group.visible = far > 0; // nothing to draw past the fade
+    if (!far) return;
+    const k = Math.min(2.6, Math.max(1, d / 16)); // grow with distance to hold a readable size on screen
     this.pop = Math.max(0, this.pop - dt * 1.5);
     this.group.position.copy(pos);
-    this.group.children.forEach((m) => { if (m.material === this.beamMat) m.scale.set(0.34 * k, 2.2 + 0.7 * k, 1); });
-    this.beamMat.uniforms.uA.value = fade * 1.1 + this.pop * 1.2; this.beamMat.uniforms.uT.value = t;
+    this.group.children.forEach((m) => { if (m.material === this.beamMat) m.scale.set(0.2 * k, 1.8 + 0.5 * k, 1); });
+    this.beamMat.uniforms.uA.value = fade * 0.6 + this.pop * 0.9; this.beamMat.uniforms.uT.value = t;
     this.glow.scale.setScalar(0.9 * Math.min(2.2, k));
     this.glowMat.uniforms.uA.value = (0.35 + this.pop) * Math.max(fade, 0.3 * (1 - THREE.MathUtils.smoothstep(d, 40, 55))); this.glowMat.uniforms.uT.value = t + this.seed * 3;
     const ph = (t * 0.42 + this.seed) % 1, flare = Math.max(0, 1 - Math.abs(ph - 0.27) / 0.09); // flares with the glint sweep
