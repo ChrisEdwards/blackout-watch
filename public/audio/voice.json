@@ -1799,6 +1799,22 @@
   "score": 1,
   "heard": "Shadow 2-1 standing by, spun up and ready"
  },
+ "ow.away1": {
+  "file": "ow.away1.mp3",
+  "role": "overwatch",
+  "dur": 4.29,
+  "sig": "63003c56eb",
+  "score": 1,
+  "heard": "Wraith, you've left the terminal wide open. They'll walk right in and pull the spike"
+ },
+ "ow.away2": {
+  "file": "ow.away2.mp3",
+  "role": "overwatch",
+  "dur": 2.82,
+  "sig": "4d3e589f09",
+  "score": 1,
+  "heard": "Get back to that terminal. Nobody is holding the door"
+ },
  "ow.blocked1": {
   "file": "ow.blocked1.mp3",
   "role": "overwatch",
@@ -1814,6 +1830,14 @@
   "sig": "6e5242384d",
   "score": 1,
   "heard": "Upload interrupted. Get them off the relay"
+ },
+ "ow.blocked3": {
+  "file": "ow.blocked3.mp3",
+  "role": "overwatch",
+  "dur": 3.44,
+  "sig": "4967adf189",
+  "score": 1,
+  "heard": "He's pulling the spike. The upload is going backwards, Wraith"
  },
  "ow.charge": {
   "file": "ow.charge.mp3",

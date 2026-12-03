@@ -47,6 +47,9 @@ export const LINES = {
   'ow.upload10': ['overwatch', 'Ten seconds! Almost there, Wraith!', '[urgent, excited]'],
   'ow.blocked1': ['overwatch', "They're on the terminal! Upload's stalled. Clear it!", '[urgent, raised voice]'],
   'ow.blocked2': ['overwatch', 'Upload interrupted! Get them off the relay!', '[urgent, raised voice]'],
+  'ow.blocked3': ['overwatch', "He's pulling the spike! The upload is going backwards, Wraith!", '[urgent, alarmed, raised voice]'],
+  'ow.away1': ['overwatch', "Wraith, you've left the terminal wide open. They'll walk right in and pull the spike!", OW_URGENT],
+  'ow.away2': ['overwatch', 'Get back to that terminal! Nobody is holding the door!', OW_URGENT],
   // ---- extraction
   'ow.extract': ['overwatch', 'Upload complete. Relay is ours. Get to the southern helipad, one-fifty meters uphill. Ridge fog is rolling in thick.', '[relieved, then serious, radio voice]'],
   'ow.pursuit': ['overwatch', 'Pursuit team on your six, coming down from the tower road.', OW_URGENT],

@@ -225,7 +225,8 @@ export class Mission01 {
     const ctx = this.ctx;
     this.phase = 'hold';
     this.flags.spike = true;
-    this.holdT = 0; this.upload = 0; this.waveIdx = 0;
+    this.holdT = 0; this.upload = 0; this.waveIdx = 0; this.awayT = 0;
+    ctx.ai.breachWait = 14; // the first breacher moves once the first waves have closed in
     if (!fromCheckpoint) this.saveCheckpoint('hold');
     ctx.weather.set('rain', fromCheckpoint ? 1 : 9, true);
     this._startAlarm();
@@ -273,6 +274,7 @@ export class Mission01 {
     const ctx = this.ctx;
     this.phase = 'extract';
     this.flags.uploaded = true;
+    for (const e of ctx.ai.enemies) { e.breach = null; e.atObjective = false; e.objective = null; }
     if (!fromCheckpoint) this.saveCheckpoint('extract');
     this._stopAlarm();
     ctx.weather.set('fog', fromCheckpoint ? 1 : 22, true);
@@ -341,15 +343,22 @@ export class Mission01 {
       this.holdT += dt;
       while (this.waves.length && this.waves[0].t <= this.holdT) this._spawnWave(this.waves.shift());
       this.waves.sort((a, b) => a.t - b.t);
+      ctx.ai.updateAssault(dt, this.holdT);
+      // a hostile at the desk is pulling the spike: the upload doesn't just stall, it runs backwards
       const blocked = ctx.ai.alive.some(e => e.atObjective);
       this.uploadBlocked = blocked;
       if (!blocked) this.upload = Math.min(1, this.upload + dt / MATCH.holdDuration);
+      else this.upload = Math.max(0, this.upload - dt / MATCH.holdDuration * 0.5);
+      // walking away from the terminal has a cost, and Overwatch says so
+      const away = ctx.player.pos.distanceTo(ctx.structures.terminal.pos) > 28;
+      this.awayT = away ? this.awayT + dt : 0;
+      if (this.awayT > 4 && this.t - (this.said.awayT ?? -99) > 25) { this.said.awayT = this.t; this.radio(Math.random() < 0.5 ? 'ow.away1' : 'ow.away2', 0, { priority: true }); }
       const left = (1 - this.upload) * MATCH.holdDuration;
       if (this.upload >= 0.5 && !this.said.half) { this.said.half = true; this.radio('ow.upload50'); }
       if (left <= 10.5 && !this.said.ten) { this.said.ten = true; this.radio('ow.upload10', 0, { priority: true }); }
-      if (blocked && !this.wasBlocked && this.t - (this.said.blockedT ?? -99) > 14) { this.said.blockedT = this.t; this.radio(Math.random() < 0.5 ? 'ow.blocked1' : 'ow.blocked2', 0, { priority: true }); }
+      if (blocked && !this.wasBlocked && this.t - (this.said.blockedT ?? -99) > 14) { this.said.blockedT = this.t; this.radio(['ow.blocked1', 'ow.blocked2', 'ow.blocked3'][Math.floor(Math.random() * 3)], 0, { priority: true }); }
       this.wasBlocked = blocked;
-      ctx.hud.setProgress(this.upload, blocked ? 'UPLOAD INTERRUPTED — CLEAR THE TERMINAL' : `UPLOADING RELAY DATA  ${Math.ceil((1 - this.upload) * MATCH.holdDuration)}s`, blocked);
+      ctx.hud.setProgress(this.upload, blocked ? 'HOSTILE AT TERMINAL — UPLOAD REVERSING' : `UPLOADING RELAY DATA  ${Math.ceil((1 - this.upload) * MATCH.holdDuration)}s`, blocked);
       if (this.upload >= 1) { ctx.hud.setProgress(null); this._enterExtract(false); }
     } else if (this.phase === 'extract') {
       if (ctx.player.pos.distanceTo(ctx.structures.lz) < 16) {

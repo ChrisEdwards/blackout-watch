@@ -336,10 +336,11 @@ export function buildTOC(S) {
   for (const ix of [-IX + 0.025, IX - 0.025]) put(bx(0.012, 0.1, IZ * 2), 'tocRubber', [B.x + ix, fy + 0.05, B.z]);
 
   // ================= EXTERIOR DRESSING =================
-  // steel double blast door, both leaves swung out ~95 degrees against the wall
+  // steel double blast door, both leaves swung right back to rest 15 degrees off the wall (latched on their
+  // hold-back hooks), so the doorway is clear to run through and fight from
   const DZ = B.z + 3.5;
   for (const [hx, sgn] of [[B.x + doorI[0], -1], [B.x + doorI[1], 1]]) {
-    const ang = sgn < 0 ? -Math.PI / 2 - 0.08 : Math.PI / 2 + 0.08;   // around the hinge
+    const ang = sgn * (Math.PI - 0.26);   // around the hinge
     const leaf = new THREE.Group();
     leaf.position.set(hx, fy, DZ + 0.03); leaf.rotation.y = ang;
     const L = 0.9, add = (g, k, p, r) => { const m = new THREE.Mesh(g, mats[k]); m.position.set(...p); if (r) m.rotation.set(...r); m.castShadow = m.receiveShadow = true; leaf.add(m); };
@@ -352,7 +353,9 @@ export function buildTOC(S) {
     group.add(leaf);
     leaf.updateMatrixWorld(true);
     const c = new THREE.Vector3(dir * L / 2, 0, 0).applyMatrix4(leaf.matrixWorld);
-    phys.addBox(c.x, fy + DOOR_H / 2, c.z, 0.04, DOOR_H / 2, L / 2, 0, 'metal', { walkable: false });
+    phys.addBox(c.x, fy + DOOR_H / 2, c.z, L / 2, DOOR_H / 2, 0.04, ang, 'metal', { walkable: false });
+    // hold-back hook on the wall that the leaf's lever latches into
+    put(bx(0.03, 0.03, 0.2), 'tocSteel', [hx - dir * (L - 0.1), fy + 1.05, DZ + 0.1]);
   }
   // steel door frame on the outer face
   for (const ix of [doorI[0] - 0.05, doorI[1] + 0.05]) put(bx(0.1, DOOR_H + 0.1, 0.06), 'tocSteel', [B.x + ix, fy + (DOOR_H + 0.1) / 2, DZ + 0.03]);
@@ -385,7 +388,7 @@ export function buildTOC(S) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), std({ map: canvasTex(c), roughness: rough, metalness: 0, transparent, alphaTest: transparent ? 0.05 : 0, polygonOffset: true, polygonOffsetFactor: -2 }, 'tocSign' + (transparent ? 'T' : ''), { wet: 1 }));
     m.position.set(...p.pos); if (p.rot) m.rotation.set(...p.rot); m.receiveShadow = true; group.add(m); return m;
   };
-  sign(drawSign('door'), 0.5, 0.25, { pos: [B.x + 2.55, fy + 1.55, DZ + 0.006] }, false, 0.7);
+  sign(drawSign('door'), 0.5, 0.25, { pos: [B.x + 3.2, fy + 1.55, DZ + 0.006] }, false, 0.7); // clear of the open leaf
   sign(drawSign('stencil'), 1.5, 0.75, { pos: [B.x - 2.0, fy + 1.15, DZ + 0.004] }, true);
   // roof: sandbag rows on the exposed north and west edges, a SATCOM terminal, whip antennas, a heater flue
   const roofTop = RY + RT;
@@ -719,6 +722,14 @@ export function buildTOC(S) {
   // ================= STATE =================
   SITES.terminal.x = B.x - 1.5; SITES.terminal.z = B.z - IZ + 0.9; SITES.terminal.y = fy + 0.9;
   S.terminal = { pos: new THREE.Vector3(B.x - 1.5, fy + 0.9, B.z - IZ + 1.1) };
+  // the way in, for the AI: the worn path the floor shows (door -> mid-room -> desk), the step outside the door,
+  // and the bunker's four outside corners (clear of the sandbag revetments) to get round to the door
+  const N = (ix, iz, y = fy) => new THREE.Vector3(B.x + ix, y, B.z + iz);
+  S.tocNav = {
+    room: { x: B.x, z: B.z, hx: IX, hz: IZ, y0: fy - 0.3, y1: fy + HIN },
+    out: N(1, IZ + 2.4, by), door: N(1, IZ + 0.2), mid: N(0.2, 1.0), desk: N(-1.5, -1.6),
+    corners: [N(-6.4, -4.6, by), N(6.4, -4.6, by), N(-6.4, IZ + 2.4, by), N(6.4, IZ + 2.4, by)],
+  };
   S.bunkerLamp = light;
   S.group.add(group);
   // roofs for rain and shelter tests (matches game.js's list)

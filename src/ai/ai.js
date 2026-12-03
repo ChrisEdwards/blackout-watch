@@ -387,6 +387,113 @@ export class AIManager {
     this.loot.push({ kind, mesh, pos: p });
   }
 
+  // ---------------- the terminal assault: a node graph into the bunker, and breachers ----------------
+  // Waypoint graph with line-of-sight edges and A* (the Half-Life node-graph approach): enough for one building,
+  // and the bunker is the only place the AI has to get into. Nodes come from the TOC (src/world/toc.js).
+  _nav() {
+    if (this.navG !== undefined) return this.navG;
+    const n = this.ctx.structures?.tocNav;
+    if (!n) return (this.navG = null);
+    const gates = this.ctx.structures.outpostGates ?? [];
+    const nodes = [...gates.flat(), ...n.corners, n.out, n.door, n.mid, n.desk];
+    const g = { n, nodes, out: nodes.length - 4, door: nodes.length - 3, mid: nodes.length - 2, desk: nodes.length - 1, adj: nodes.map(() => []) };
+    // fixed links: through each perimeter gate, and the way in (step, door, mid-room, desk); the rest by sight
+    const link = (a, b) => { const d = nodes[a].distanceTo(nodes[b]); g.adj[a].push([b, d]); g.adj[b].push([a, d]); };
+    gates.forEach((_, i) => link(2 * i, 2 * i + 1));
+    const linked = (a, b) => g.adj[a].some(([j]) => j === b);
+    link(g.out, g.door); link(g.door, g.mid); link(g.mid, g.desk);
+    for (let i = 0; i < g.out; i++) for (let j = i + 1; j <= g.out; j++) if (!linked(i, j) && this._clear(nodes[i], nodes[j])) link(i, j);
+    return (this.navG = g);
+  }
+  // can a soldier walk straight from a to b? two rays, at knee and chest height, ignoring the lie of the land
+  // two rays, at knee and chest height, hugging the ground in short legs so a slope can't lift them over a wall
+  _clear(a, b) {
+    const T = this.ctx.terrain, n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 3));
+    const at = (k, h) => { const t = k / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; return new THREE.Vector3(x, (k === 0 ? a.y : k === n ? b.y : T.heightAt(x, z)) + h, z); };
+    for (const h of [0.45, 1.1]) for (let k = 0; k < n; k++) {
+      if (this.ctx.physics.segmentBlocked(at(k, h), at(k + 1, h), { noTerrain: true, ignore: c => c.surface === 'metal' && c.hy < 0.2 })) return false;
+    }
+    return true;
+  }
+  inRoom(p) { const r = this._nav()?.n.room; return !!r && Math.abs(p.x - r.x) < r.hx && Math.abs(p.z - r.z) < r.hz && p.y > r.y0 - 0.5 && p.y < r.y1; }
+  // A* from a position to the desk; returns world waypoints
+  _planBreach(from) {
+    const g = this._nav(); if (!g) return null;
+    const start = g.nodes.length, N = g.nodes, adj = g.adj.map(a => a.slice()); adj.push([]);
+    if (this.inRoom(from)) adj[start].push([g.desk, from.distanceTo(N[g.desk])]);
+    else for (let i = 0; i <= g.out; i++) if (this._clear(from, N[i])) adj[start].push([i, from.distanceTo(N[i])]);
+    // nothing in view yet (still out among the trees and outbuildings): head for the nearest waypoint, replan on the way
+    if (!adj[start].length) { let k = 0; for (let i = 1; i <= g.out; i++) if (from.distanceTo(N[i]) < from.distanceTo(N[k])) k = i; adj[start].push([k, from.distanceTo(N[k])]); }
+    const pos = i => (i === start ? from : N[i]);
+    const gs = new Map([[start, 0]]), prev = new Map(), open = new Set([start]);
+    while (open.size) {
+      let cur = null, best = Infinity;
+      for (const i of open) { const f = gs.get(i) + pos(i).distanceTo(N[g.desk]); if (f < best) { best = f; cur = i; } }
+      if (cur === g.desk) break;
+      open.delete(cur);
+      for (const [j, d] of adj[cur]) { const t = gs.get(cur) + d; if (t < (gs.get(j) ?? Infinity)) { gs.set(j, t); prev.set(j, cur); open.add(j); } }
+    }
+    if (!prev.has(g.desk) && start !== g.desk) return null;
+    const out = []; for (let i = g.desk; i !== start; i = prev.get(i)) out.unshift({ p: N[i], node: i });
+    return out;
+  }
+
+  // During the hold, one soldier at a time (two if the player has walked away) is the breacher: the rest fight
+  // from cover, the breacher works round to the door, frags the room if Wraith is inside, goes in and starts
+  // pulling the spike. When one dies another takes over after a pause, shorter if nobody is guarding the room.
+  updateAssault(dt, holdT) {
+    const g = this._nav(); if (!g) return;
+    const P = this.ctx.player, away = P.pos.distanceTo(g.n.desk) > 28;
+    this.breachWait = (this.breachWait ?? 14) - dt * (away ? 3 : 1);
+    const breachers = this.enemies.filter(e => !e.dead && e.breach);
+    if (breachers.length >= (away ? 2 : 1) || this.breachWait > 0) return;
+    let pick = null, best = Infinity;
+    for (const e of this.enemies) {
+      if (e.dead || e.breach || !e.objective || e.state !== 'combat' || e.ride) continue;
+      const d = e.pos.distanceTo(g.n.out); if (d < best) { best = d; pick = e; }
+    }
+    if (!pick) return;
+    pick.breach = { stage: 'move', path: null, i: 0, t: 0, replan: 0 };
+    if (pick.cover) { pick.cover.taken = null; pick.cover = null; }
+    this.barks.say(pick, 'push', { force: true, squadCD: 4 });
+    this.breachWait = away ? 4 : 10;
+  }
+
+  _breach(e, dt) {
+    const b = e.breach, g = this._nav(), P = this.ctx.player;
+    if (!g) { e.breach = null; return; }
+    b.t += dt; b.replan -= dt;
+    if (b.stage === 'move' || b.stage === 'enter') {
+      if (!b.path || b.replan <= 0) { b.path = this._planBreach(e.pos); b.i = 0; b.replan = 3; if (!b.path) { e.breach = null; return; } }
+      let wp = b.path[b.i];
+      if (wp && Math.hypot(e.pos.x - wp.p.x, e.pos.z - wp.p.z) < (wp.node === g.desk ? 1.3 : 1.0)) {
+        if (wp.node === g.desk) { b.stage = 'sabotage'; e.moveTarget = null; return; }
+        if (wp.node === g.out && b.stage === 'move' && this.inRoom(P.pos)) { b.stage = 'stack'; b.t = 0; e.moveTarget = null; return; }
+        if (wp.node === g.out) b.stage = 'enter';
+        wp = b.path[++b.i];
+      }
+      if (wp) { e.moveTarget = wp.p; e.run = true; }
+      e.passThrough = true;
+    } else if (b.stage === 'stack') {
+      // stacked beside the door: a beat to listen, then frag the room (from cover of the door jamb)
+      e.moveTarget = null; e.crouch = 0.4; e.run = false;
+      e.yaw = turnTo(e.yaw, Math.atan2(-(g.n.door.x - e.pos.x), -(g.n.door.z - e.pos.z)), 6, dt, e);
+      if (b.t > 1.2 && !b.thrown) {
+        b.thrown = true;
+        if (e.grenades > 0) { const m = g.n.mid; this._throwGrenade(e, new THREE.Vector3(m.x - 0.6, m.y + 0.2, m.z - 0.8), 'frag'); e.grenades--; b.t = -1.6; }
+      }
+      if (b.thrown && b.t > 0.4) { b.stage = 'enter'; b.path = null; this.barks.say(e, 'push', { force: true, cd: 0 }); }
+    } else if (b.stage === 'sabotage') {
+      // at the desk pulling the spike; turn and fight if Wraith is right there
+      e.moveTarget = null; e.run = false; e.crouch = 0;
+      const close = e.know.visible && e.pos.distanceTo(P.pos) < 9;
+      const t = close ? P.pos : this.ctx.structures.terminal.pos;
+      e.yaw = turnTo(e.yaw, Math.atan2(-(t.x - e.pos.x), -(t.z - e.pos.z)), close ? 7 : 4, dt, e);
+      e.aim = close ? 1 : 0.25;
+      if (Math.hypot(e.pos.x - g.n.desk.x, e.pos.z - g.n.desk.z) > 1.6) { b.stage = 'enter'; b.path = null; }
+    }
+  }
+
   // ---------------- cover selection ----------------
   findCover(e, threat, opts = {}) {
     let best = null, bestS = -1e9;
@@ -554,8 +661,9 @@ export class AIManager {
       const dist = e.pos.distanceTo(threat);
       e.aim = 1;
       if (age > 22 && !e.objective) { e.state = 'search'; e.searchT = 15; e.moveTarget = threat.clone(); e.run = false; this.barks.say(e, 'search', { squadCD: 15 }); }
-      // decide movement
-      if (e.decideT <= 0) {
+      // decide movement (a breacher follows its own plan)
+      if (e.breach) { this._breach(e, dt); if (e.breach) e.decideT = 0.5; }
+      else if (e.decideT <= 0) {
         e.decideT = 0.6 + Math.random() * 0.9;
         const sq = e.squad;
         const coverOK = e.cover && e.inCover;
@@ -593,7 +701,8 @@ export class AIManager {
         }
       }
       // in cover: crouch when hidden / suppressed, stand to peek & shoot
-      if (e.inCover) {
+      if (e.breach && e.breach.stage !== 'move' && e.breach.stage !== 'enter') { /* posture set by _breach */ }
+      else if (e.inCover) {
         const peek = e.suppression < 0.55 && (e.burstLeft > 0 || e.fireCD < 0.4);
         e.crouch = peek ? (e.cover && e.cover.h > 1.5 ? 0 : 0) : 1;
         if (e.cover && e.cover.h < 1.0) e.crouch = peek ? 0.6 : 1;
@@ -601,7 +710,8 @@ export class AIManager {
       // face the threat when not running
       const ty = Math.atan2(-(threat.x - e.pos.x), -(threat.z - e.pos.z));
       e.faceYaw = null;
-      if (!e.run) e.yaw = turnTo(e.yaw, ty, 7, dt, e);
+      if (e.breach && (e.breach.stage === 'stack' || e.breach.stage === 'sabotage')) { /* facing set by _breach */ }
+      else if (!e.run) e.yaw = turnTo(e.yaw, ty, 7, dt, e);
       else if (dist < 25) e.faceYaw = ty; // running close by: _move leans the heading toward the threat
     } else if (e.state === 'search') {
       e.searchT -= dt; e.aim = 0.8; e.crouch = 0.2;
@@ -631,11 +741,12 @@ export class AIManager {
         tx = dx / d; tz = dz / d;
         speed = e.run ? (e.suppression > 0.5 ? 2.8 : 3.2) : (e.state === 'combat' ? 2.2 : 1.45);
         if (e.crouch > 0.6) speed *= 0.55;
-        if (e.state === 'combat') speed = Math.min(speed, 0.5 + Math.sqrt(2 * 3.5 * (d - 0.6))); // brake into cover
+        if (e.state === 'combat' && !e.breach) speed = Math.min(speed, 0.5 + Math.sqrt(2 * 3.5 * (d - 0.6))); // brake into cover
+        if (e.breach && this.inRoom(e.pos)) speed = Math.min(speed, 2.4); // inside: rifle up, no sprinting
         e.moving = true;
         // obstacle avoidance + separation
         let ax = 0, az = 0;
-        ctx.physics.forEachNear(e.pos.x, e.pos.z, 2.5, c => {
+        if (!e.breach || e.breach.stage === 'move') ctx.physics.forEachNear(e.pos.x, e.pos.z, 2.5, c => {
           if (c.type === 1 && c.top < e.pos.y + 0.5) return;
           const ox = e.pos.x - c.x, oz = e.pos.z - c.z, od = Math.hypot(ox, oz);
           const rr = (c.type === 2 ? Math.max(c.hx, c.hz) : c.r) + 1.0;
@@ -693,7 +804,8 @@ export class AIManager {
       }
     }
     // reach objective (hold-phase interruption)
-    if (e.objective) e.atObjective = Math.hypot(e.pos.x - e.objective.x, e.pos.z - e.objective.z) < 3.2;
+    // (inside the room and at the desk: pressed against the outside wall no longer counts)
+    if (e.objective) { const g = this._nav(); e.atObjective = g ? this.inRoom(e.pos) && Math.hypot(e.pos.x - g.n.desk.x, e.pos.z - g.n.desk.z) < 1.6 : Math.hypot(e.pos.x - e.objective.x, e.pos.z - e.objective.z) < 3.2; }
   }
 
   _shoot(e, dt) {

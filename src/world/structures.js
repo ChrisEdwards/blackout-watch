@@ -156,6 +156,10 @@ export class Structures {
       [-22, 20, -16, 20], [-10, 20, 22, 20],            // south (gate -16..-10)
       [-22, -20, -22, -4.5], [-22, 2.5, -22, 20],       // west (road gate)
     ];
+    // the gates as AI waypoints: a node just outside and just inside each (see AIManager._nav)
+    this.outpostGates = [[12, -20, 0, -1], [22, 0, 1, 0], [-13, 20, 0, 1], [-22, -1, -1, 0]].map(([gx, gz, nx, nz]) => [-3.5, 3.5].map(k => {
+      const [x, z] = L(gx + nx * k, gz + nz * k); return new THREE.Vector3(x, this.h(x, z), z);
+    }));
     const hescoGeo = boxGeo(1.08, 1.4, 1.08, 1.08);
     for (const [ax, az, bx, bz] of walls) {
       const [wx0, wz0] = L(ax, az), [wx1, wz1] = L(bx, bz);

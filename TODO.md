@@ -30,8 +30,8 @@
 - [ ] The "Wraith, you've been maade, weapons free!" comm often comes before an enemy really sees me. I think it should only happen if they fire on me. Do what is most expected by the user. 
 - [ ] The Support gunner's gun sounds bad. I don't think we improved all the weapons when we improved the sound of the assault or sniper weapon. One of them sounds awesome after the layered sounds we added. Update them all to have the layers.
 - [ ] The cabin near the truck is actuall off the ground when you stand in the road downhill and look up at it. Also it has some weird board haning off the roof.
-- [ ] The doors in the bunker are kindof in the way when trying to get in or out, and during the firefight. Have them open out fully to the wall or maybe at a 15 degree andgle from all the way aginst the wall. Whatever you feel is best.
-- [ ] When you plant the spike, you can run away from the computer shed and there is no downside. It says they will get to the terminal and stop it, but they don't. They should stop the upload sometime after you leave so you have to defend it.
-- [ ] While defending the spike upload, no soldier ever tries to come in the room to get you. You can just hide. At least I was able to the one time I stayed behind while it uploaded.
+- [x] The doors in the bunker are kindof in the way when trying to get in or out, and during the firefight. Have them open out fully to the wall or maybe at a 15 degree andgle from all the way aginst the wall. Whatever you feel is best.
+- [x] When you plant the spike, you can run away from the computer shed and there is no downside. It says they will get to the terminal and stop it, but they don't. They should stop the upload sometime after you leave so you have to defend it.
+- [x] While defending the spike upload, no soldier ever tries to come in the room to get you. You can just hide. At least I was able to the one time I stayed behind while it uploaded.
 - [x] You can run right through the tower legs of the watch tower. odd.
 - [ ] Need better textures on the sandbags and concrete walls around the base. Add better textures and texutre maps ideally so they all look a littl ediffernt. Prehas create 5 or 6 textures and apply them randomly so they look different. 
