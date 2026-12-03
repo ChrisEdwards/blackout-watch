@@ -34,4 +34,4 @@
 - [x] When you plant the spike, you can run away from the computer shed and there is no downside. It says they will get to the terminal and stop it, but they don't. They should stop the upload sometime after you leave so you have to defend it.
 - [x] While defending the spike upload, no soldier ever tries to come in the room to get you. You can just hide. At least I was able to the one time I stayed behind while it uploaded.
 - [x] You can run right through the tower legs of the watch tower. odd.
-- [ ] (S) Need better textures on the sandbags and concrete walls around the base. Add better textures and texutre maps ideally so they all look a littl ediffernt. Prehas create 5 or 6 textures and apply them randomly so they look different. 
+- [x] (S) Need better textures on the sandbags and concrete walls around the base. Add better textures and texutre maps ideally so they all look a littl ediffernt. Prehas create 5 or 6 textures and apply them randomly so they look different. 

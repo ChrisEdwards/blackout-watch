@@ -578,17 +578,33 @@ export const RECIPES = {
       s.albedo = c; s.height = 0.6 - seam*0.5 - endSeam*0.4 + rings*0.05; s.rough = 0.85; s.ao = 1.0 - seam*0.6; s.metal=0.0; s.alpha=1.0;
       return s;
     }` },
-  sandbag: { n: 7.0, src: /* glsl */`
+  // Burlap/poly sandbag, one tile = one bag face. Seed re-rolls the palette (desert tan, olive, grey-green, bleached,
+  // mud-stained): woven threads with a slubby thread-to-thread variation, a pinched stitched seam, sag wrinkles
+  // that follow the sand's weight, mud splash from the ground up, sun fade from the top and a few frayed holes.
+  sandbag: { n: 6.0, src: /* glsl */`
     Surf surf(vec2 uv){
       Surf s;
-      vec2 w = uv*vec2(160.0);
-      float weave = (sin(w.x*3.14159)*0.5+0.5)*(sin(w.y*3.14159)*0.5+0.5);
-      float lump = fbm(uv, 4.0, 4);
-      float h = weave*0.25 + lump*0.75;
-      vec3 c = mix(vec3(0.38,0.33,0.22), vec3(0.55,0.49,0.35), lump);
-      c *= 0.85 + weave*0.2;
-      c = mix(c, vec3(0.22,0.18,0.12), smoothstep(0.6,0.8, fbm(uv+1.0,5.0,4))*0.6); // dirt
-      s.albedo = c; s.height = h; s.rough = 0.95; s.ao = 0.6+0.4*lump; s.metal=0.0; s.alpha=1.0;
+      float pick = hash12(vec2(uSeed, 3.0));
+      vec3 base = pick < 0.2 ? vec3(0.50,0.43,0.29) : pick < 0.4 ? vec3(0.36,0.37,0.25) : pick < 0.6 ? vec3(0.42,0.40,0.34) : pick < 0.8 ? vec3(0.58,0.52,0.38) : vec3(0.40,0.32,0.22);
+      vec2 w = uv * vec2(150.0, 120.0);
+      vec2 cell = floor(w);
+      float thr = hash12(cell) * 0.5 + hash12(vec2(cell.x * 0.1, 7.0)) * 0.3;          // thread-to-thread tone
+      float weave = (sin(w.x * 6.2832) * 0.5 + 0.5) * (sin(w.y * 6.2832) * 0.5 + 0.5);
+      float lump = fbm(uv, 3.0, 4);
+      float wrinkle = ridge(vec2(uv.x * 2.0 + lump * 0.4, uv.y * 5.0 + lump * 0.8), 2.0, 3);
+      float seam = smoothstep(0.035, 0.0, abs(uv.y - 0.5)) * 0.0 + smoothstep(0.03, 0.0, abs(uv.x - 0.02)) + smoothstep(0.03, 0.0, abs(uv.x - 0.98));
+      float stitch = step(0.5, fract(uv.y * 30.0)) * smoothstep(0.03, 0.0, abs(uv.x - 0.06));
+      vec3 c = base * (0.82 + thr * 0.3) * (0.88 + weave * 0.18) * (0.8 + wrinkle * 0.3);
+      c = mix(c, c * vec3(1.18, 1.14, 1.08), smoothstep(0.5, 1.0, uv.y) * 0.5 * hash12(vec2(uSeed, 9.0)));   // sun fade up top
+      float mud = smoothstep(0.35, 0.0, uv.y) * smoothstep(0.35, 0.7, fbm(uv + uSeed, 5.0, 4));
+      c = mix(c, vec3(0.20,0.15,0.10), mud * 0.7);
+      c = mix(c, vec3(0.10,0.12,0.07), smoothstep(0.66, 0.85, fbm(uv + 5.0 + uSeed, 6.0, 4)) * 0.35);       // mildew
+      float hole = smoothstep(0.78, 0.9, fbm(uv * 1.0 + uSeed * 1.7, 14.0, 2)) * step(0.7, hash12(vec2(uSeed, 11.0)));
+      c = mix(c, vec3(0.30,0.24,0.14), hole * 0.5);                                                          // sand showing through
+      c = mix(c, c * 0.45, clamp(seam + stitch, 0.0, 1.0));
+      s.albedo = c;
+      s.height = lump * 0.5 + weave * 0.2 + wrinkle * 0.25 - seam * 0.3 - hole * 0.2;
+      s.rough = 0.95; s.ao = (0.55 + 0.45 * lump) * (1.0 - seam * 0.5); s.metal = 0.0; s.alpha = 1.0;
       return s;
     }` },
   camo: { n: 3.0, src: /* glsl */`
@@ -649,18 +665,29 @@ export const RECIPES = {
       s.albedo = c; s.height = rib * 0.8 + dent * 0.2; s.rough = mix(0.5, 0.9, rust); s.ao = 0.75 + 0.25 * rib; s.metal = 0.0; s.alpha = 1.0;
       return s;
     }` },
+  // HESCO basket: welded galvanised mesh over a geotextile liner packed with sand. Seed re-rolls liner colour
+  // (sand, olive, grey), how rusted and bent the mesh is, how much sand weeps from the seams and the mud splash.
   hesco: { n: 5.0, src: /* glsl */`
     Surf surf(vec2 uv){
       Surf s;
-      vec2 g = fract(uv * 8.0);
+      float pick = hash12(vec2(uSeed, 5.0));
+      vec3 liner = pick < 0.35 ? vec3(0.50,0.45,0.33) : pick < 0.6 ? vec3(0.40,0.41,0.30) : pick < 0.8 ? vec3(0.44,0.43,0.38) : vec3(0.55,0.49,0.36);
+      vec2 wuv = uv * 8.0 + vec2(fbm(uv, 3.0, 3), fbm(uv + 4.0, 3.0, 3)) * 0.05 * hash12(vec2(uSeed, 6.0));   // mesh is never perfectly square
+      vec2 g = fract(wuv);
       float wire = max(smoothstep(0.06, 0.0, abs(g.x - 0.5) - 0.44), smoothstep(0.06, 0.0, abs(g.y - 0.5) - 0.44));
-      float lump = fbm(uv, 6.0, 5);
+      float lump = fbm(uv, 5.0, 5);
+      float bulge = pow(abs(sin(uv.x * 25.133)), 0.5) * 0.0 + fbm(uv * vec2(1.0, 2.0), 4.0, 3);                 // sand pressing out between wires
       vec2 w = uv * 180.0;
       float weave = (sin(w.x * 3.14159) * 0.5 + 0.5) * (sin(w.y * 3.14159) * 0.5 + 0.5);
-      vec3 fabric = mix(vec3(0.40, 0.36, 0.26), vec3(0.55, 0.50, 0.38), lump) * (0.88 + weave * 0.15);
-      fabric = mix(fabric, vec3(0.25, 0.2, 0.14), smoothstep(0.55, 0.8, fbm(uv + 3.0, 4.0, 4)) * 0.6);
-      vec3 c = mix(fabric, vec3(0.35, 0.36, 0.34), wire);
-      s.albedo = c; s.height = lump * 0.5 + wire * 0.5; s.rough = mix(0.95, 0.45, wire); s.ao = 0.7 + 0.3 * lump; s.metal = wire * 0.8; s.alpha = 1.0;
+      vec3 fabric = liner * (0.75 + lump * 0.4) * (0.88 + weave * 0.15);
+      fabric = mix(fabric, fabric * vec3(1.2, 1.15, 1.05), smoothstep(0.5, 1.0, uv.y) * 0.4);
+      float mud = smoothstep(0.4, 0.0, fract(uv.y * 0.5 + 0.0)) * 0.0 + smoothstep(0.65, 0.95, fbm(uv + uSeed, 4.0, 4));
+      fabric = mix(fabric, vec3(0.22,0.17,0.11), mud * 0.5);
+      fabric = mix(fabric, vec3(0.62,0.55,0.40), smoothstep(0.7, 0.9, fbm(uv * 2.0 + 9.0 + uSeed, 6.0, 3)) * 0.35);   // spilled sand
+      float rust = smoothstep(0.5, 0.78, fbm(uv + 2.0 + uSeed, 5.0, 4)) * hash12(vec2(uSeed, 8.0));
+      vec3 steel = mix(vec3(0.42,0.44,0.42), vec3(0.38,0.20,0.10), rust);
+      vec3 c = mix(fabric, steel, wire);
+      s.albedo = c; s.height = bulge * 0.45 + lump * 0.2 + wire * 0.5; s.rough = mix(0.95, 0.5 + rust * 0.4, wire); s.ao = (0.65 + 0.35 * lump) * (1.0 - wire * 0.1); s.metal = wire * 0.8 * (1.0 - rust); s.alpha = 1.0;
       return s;
     }` },
   grating: { n: 4.0, src: /* glsl */`
@@ -866,10 +893,11 @@ export class TexGen {
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
   }
 
-  _renderRaw(name, size, mode, h = size) {
+  _renderRaw(name, size, mode, h = size, seed = null) {
     const recipe = RECIPES[name];
     if (!recipe._mat) recipe._mat = makeMaterial(recipe);
     const mat = recipe._mat;
+    mat.uniforms.uSeed.value = seed ?? recipe.seed ?? 1;
     mat.uniforms.uRes.value.set(size, h);
     mat.uniforms.uMode.value = mode;
     this.quad.material = mat;
@@ -899,14 +927,17 @@ export class TexGen {
 
   // Returns { map, normalMap, orm } for a recipe. A recipe with `aspect` renders size x (size * aspect) texels so
   // a non-square tile keeps square texels (equal density around and along a trunk).
-  get(name, size = 512) {
-    const key = name + size;
+  // A name like 'sandbag~3' is the same recipe re-rolled with seed 3: every noise field and palette pick differs,
+  // so a handful of variants stops a repeated material from reading as one tiled photo.
+  get(fullName, size = 512) {
+    const key = fullName + size;
     if (this.cache[key]) return this.cache[key];
+    const [name, sd] = fullName.split('~'), seed = sd === undefined ? null : 1 + Number(sd) * 7.31;
     const card = !!RECIPES[name].card;
     const h = Math.round(size * (RECIPES[name].aspect || 1));
-    const alb = this._renderRaw(name, size, 0, h);
-    const nor = this._renderRaw(name, size, 1, h);
-    const orm = this._renderRaw(name, size, 2, h);
+    const alb = this._renderRaw(name, size, 0, h, seed);
+    const nor = this._renderRaw(name, size, 1, h, seed);
+    const orm = this._renderRaw(name, size, 2, h, seed);
     if (card) for (let i = 0; i < size * h; i++) alb[i * 4 + 3] = orm[i * 4 + 3]; // alpha into albedo
     const set = {
       map: this._tex(alb, size, true, !card, h),
