@@ -48,6 +48,7 @@ export class Game {
     this.ctx = {
       settings: this.settings, bindings: this.bindings, quality: this.quality, events: this.events, cover: [], interactables: [], uniforms: U, audio,
       time: 0, hearingLoss: 0,
+      noGrass: [], // [cx, cz, hx, hz] footprints (slabs, floors) the grass field must stay out of
     };
     this.ctx.sitesExclusion = (x, z, m = 0) => {
       const S = SITES;
@@ -96,6 +97,11 @@ export class Game {
     await step(0.66, 'Seeding grass and ground mist');
     this.grass = createGrass(ctx);
     scene.add(this.grass);
+    {
+      const M = SITES.mill, T = SITES.tower;
+      ctx.noGrass.push([M.x - 12, M.z - 2, 10.2, 6.2], [M.x + 12, M.z + 10, 3.1, 2.6], [T.x + 4.5, T.z + 3, 2.3, 2.1]);
+      ctx.noGrass.slice(0, U.uNoGrass.value.length).forEach((r, i) => U.uNoGrass.value[i].set(...r));
+    }
     await step(0.72, 'Painting the dusk sky');
     this.sky = new Sky(r, scene);
     this.weather = ctx.weather = new Weather(ctx);

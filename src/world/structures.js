@@ -6,6 +6,7 @@ import { patchMaterial } from '../render/shared.js';
 import { Batcher, boxGeo, cylGeo, makeGlow, Floodlight } from './kit.js';
 import { buildHilux, buildTanker as buildTankerModel, seatWheels } from './vehicles.js';
 import { SITES, ROAD, TOWER_TRAIL, smoothPoly, polyAt, polyLength } from './layout.js';
+import { buildTOC } from './toc.js';
 
 function pbrMat(set, extra = {}, wet = 1, key = '') {
   const m = new THREE.MeshStandardMaterial({
@@ -175,44 +176,9 @@ export class Structures {
         for (const s of [-1, 1]) this.ctx.cover.push({ x: x + nx * s * 1.2, z: z + nz * s * 1.2, ox: x, oz: z, h: 1.4, surface: 'sandbag', taken: null, outpost: true });
       }
     }
-    // Command bunker (terminal inside)
-    const B = { x: O.x - 3, z: O.z - 6, w: 10, d: 7, h: 3.3 };
-    const by = this.h(B.x, B.z);
-    const wt = 0.4;
-    this.box(B.x, by, B.z - B.d / 2 + wt / 2, B.w, B.h, wt, 0, 'concrete');                 // north wall
-    this.box(B.x - B.w / 2 + wt / 2, by, B.z, wt, B.h, B.d, 0, 'concrete');                 // west wall
-    this.box(B.x + B.w / 2 - wt / 2, by, B.z, wt, B.h, B.d, 0, 'concrete');                 // east wall
-    // south wall with door gap (x from -0.9 .. 0.9 around B.x+1)
+    // Command bunker (the TOC, terminal inside) is built in toc.js once the generator it's cabled to exists
+    const B = { x: O.x - 3, z: O.z - 6, d: 7 };
     const doorX = B.x + 1;
-    const leftW = (doorX - 0.9) - (B.x - B.w / 2), rightW = (B.x + B.w / 2) - (doorX + 0.9);
-    this.box(B.x - B.w / 2 + leftW / 2, by, B.z + B.d / 2 - wt / 2, leftW, B.h, wt, 0, 'concrete');
-    this.box(B.x + B.w / 2 - rightW / 2, by, B.z + B.d / 2 - wt / 2, rightW, B.h, wt, 0, 'concrete');
-    this.box(doorX, by + 2.2, B.z + B.d / 2 - wt / 2, 1.8, B.h - 2.2, wt, 0, 'concrete');
-    this.box(B.x, by + B.h, B.z, B.w + 0.6, 0.35, B.d + 0.6, 0, 'concrete');                 // roof slab
-    this.box(B.x, by - 0.05, B.z, B.w - 0.2, 0.12, B.d - 0.2, 0, 'planks', 'wood', { collide: false });
-    // window slits (dark glass)
-    for (const sx of [-3, 3]) this.batch.add(boxGeo(1.6, 0.25, 0.05), 'glass', [B.x + sx, by + 2.3, B.z + B.d / 2 + 0.01]);
-    // roof sandbags
-    this.sandbagWall(B.x - B.w / 2, B.z - B.d / 2, B.x + B.w / 2, B.z - B.d / 2, 1, false);
-    // terminal: desk + server racks + monitors against north wall
-    const tz = B.z - B.d / 2 + 1.0, tx = B.x - 1.5;
-    this.box(tx, by, tz, 2.4, 0.78, 0.8, 0, 'darkMetal', 'metal');
-    this.box(tx - 2.6, by, tz - 0.1, 0.8, 2.1, 0.8, 0, 'darkMetal', 'metal');
-    this.box(tx + 2.6, by, tz - 0.1, 0.8, 2.1, 0.8, 0, 'darkMetal', 'metal');
-    for (const [mx, my, m] of [[-0.6, 1.1, 'screen'], [0.6, 1.1, 'screen'], [0, 1.55, 'screenRed']]) {
-      this.batch.add(boxGeo(0.7, 0.42, 0.04), m, [tx + mx, by + my, tz - 0.2]);
-    }
-    for (let k = 0; k < 6; k++) this.batch.add(boxGeo(0.6, 0.05, 0.02), k % 2 ? 'screen' : 'screenRed', [tx - 2.6, by + 0.5 + k * 0.25, tz + 0.31]);
-    SITES.terminal.x = tx; SITES.terminal.z = tz + 0.8; SITES.terminal.y = by + 0.9;
-    this.terminal = { pos: new THREE.Vector3(tx, by + 0.9, tz + 0.7) };
-    // bunker interior lamp
-    const lamp = new THREE.PointLight(0xffb070, 18, 14, 2);
-    lamp.position.set(B.x, by + 2.9, B.z);
-    this.group.add(lamp);
-    this.bunkerLamp = lamp;
-    const lampGlow = makeGlow(0xffb070, 0.4, 3);
-    lampGlow.position.copy(lamp.position);
-    this.group.add(lampGlow);
     // sandbag L at bunker door
     this.sandbagWall(doorX - 3, B.z + B.d / 2 + 2.5, doorX + 3.5, B.z + B.d / 2 + 2.5, 3);
     // Containers
@@ -306,6 +272,7 @@ export class Structures {
     this.concertina(...L(-23.5, -21.5), ...L(8, -21.5));
     this.concertina(...L(23.5, -21), ...L(23.5, -4));
     this.concertina(...L(23.5, 4), ...L(23.5, 21));
+    this.toc = buildTOC(this);
     this.outpostCenter = center;
     this.alarmPos = new THREE.Vector3(mx, this.h(mx, mz) + 6, mz);
   }
@@ -690,6 +657,7 @@ export class Structures {
 
   update(dt, t) {
     for (const f of this.floodlights) f.update(dt, t);
+    this.toc?.update(dt, t);
     for (const b of this.beacons) {
       const on = ((t * 0.75 + b.phase) % 1) < 0.45 ? 1 : 0;
       const k = b.k = THREE.MathUtils.lerp(b.k ?? 0, on, 1 - Math.exp(-dt * 25));

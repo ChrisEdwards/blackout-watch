@@ -271,6 +271,146 @@ export const RECIPES = {
       s.albedo = c; s.height = h; s.rough = 0.9 - b*0.15; s.ao = 0.7+0.3*h; s.metal=0.0; s.alpha=1.0;
       return s;
     }` },
+  // Cast-in-place wall concrete, one tile = 2.44 m x 2.44 m: two 1.22 m plywood form panels whose joints leave thin
+  // raised fins, snap-tie cones every 0.61 m (most patched with grout, a few weeping rust), the panels' wood grain
+  // printed faintly into the paste, form-release blotches, bug holes and a fine aggregate speckle.
+  castConcrete: { n: 2.6, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      float pid = floor(uv.x * 2.0);
+      float pv = hash12(vec2(pid, 7.0));
+      vec2 pu = vec2(fract(uv.x * 2.0), uv.y);                 // within one 1.22 x 2.44 panel
+      // form joints: a narrow fin where paste squeezed between panels, a little hollow beside it
+      float dx = min(pu.x, 1.0 - pu.x) * 1.22, dy = min(uv.y, 1.0 - uv.y) * 2.44;
+      float fin = smoothstep(0.004, 0.0, dx) + smoothstep(0.004, 0.0, dy);
+      float lip = smoothstep(0.012, 0.004, dx) * (1.0 - smoothstep(0.004, 0.0, dx)) + smoothstep(0.012, 0.004, dy) * (1.0 - smoothstep(0.004, 0.0, dy));
+      // wood grain printed by the form face (rotary-cut plywood, grain runs along the panel)
+      float warp = fbmA(vec2(pu.x * 2.0, uv.y * 3.0), vec2(2.0, 3.0), 3);
+      float grain = gnoise(vec2((pu.x + warp * 0.35) * 46.0 + pid * 13.0, uv.y * 3.0), vec2(46.0, 3.0));
+      float grainL = smoothstep(0.55, 0.75, fract(grain * 3.0)) * 0.6;
+      // snap ties: 4 x 4 per tile, a cone recess; ~70% grout-patched (lighter, smoother disc)
+      vec2 tg = uv * 4.0; vec2 tc = floor(tg); vec2 tf = (fract(tg) - 0.5) * 0.61;   // metres from the tie
+      float tr = length(tf);
+      float th = hash12(tc + 31.0);
+      float patched = step(0.3, th);
+      float cone = smoothstep(0.016, 0.006, tr);
+      float disc = smoothstep(0.024, 0.02, tr);
+      // rust bleed below an unpatched tie: a tapering streak running down
+      float bleedL = 0.08 + 0.32 * hash12(tc + 5.0);
+      float below = clamp(-tf.y / bleedL, 0.0, 1.0);
+      float bleed = (1.0 - patched) * step(tf.y, 0.0) * smoothstep(0.012 + below * 0.01, 0.0, abs(tf.x + sin(tf.y * 40.0) * 0.003)) * (1.0 - below);
+      // pores (bug holes) and aggregate
+      vec3 w = worley(uv, 34.0, 1.0);
+      float bug = smoothstep(0.09, 0.03, w.x) * step(0.82, w.z);
+      float agg = gnoise(uv * 380.0, vec2(380.0));
+      // paste tone: per-panel pour variation, release-agent blotches, a slightly lighter "cold joint" band
+      float mott = fbm(uv, 3.0, 5);
+      float blot = smoothstep(0.55, 0.75, fbm(uv + 3.7, 6.0, 4));
+      vec3 c = mix(vec3(0.39, 0.385, 0.37), vec3(0.50, 0.49, 0.47), mott);
+      c *= 0.93 + 0.12 * pv;
+      c = mix(c, c * vec3(0.86, 0.87, 0.88), blot * 0.6);
+      c *= 1.0 - grainL * 0.06;
+      c *= 0.96 + 0.08 * agg;
+      c = mix(c, c * vec3(1.07, 1.07, 1.05), disc * patched);       // grout patch, a shade lighter than the paste
+      c = mix(c, vec3(0.30, 0.30, 0.29), cone * (1.0 - patched));  // open cone
+      c = mix(c, vec3(0.44, 0.25, 0.12), bleed * 0.75);            // rust run
+      c *= 1.0 - bug * 0.45;
+      c = mix(c, c * 1.08, fin);
+      float h = 0.55 + mott * 0.12 + fin * 0.25 - lip * 0.08 - grainL * 0.03 - cone * (1.0 - patched) * 0.45 - disc * patched * 0.03 - bug * 0.35 + agg * 0.03;
+      s.albedo = c; s.height = h;
+      s.rough = 0.86 - blot * 0.08 - disc * patched * 0.1 + bug * 0.1;
+      s.ao = 1.0 - cone * (1.0 - patched) * 0.6 - bug * 0.5 - lip * 0.2; s.metal = 0.0; s.alpha = 1.0;
+      return s;
+    }` },
+  // Interior plywood sheathing, one 1.22 m x 2.44 m sheet (aspect 2): rotary-cut softwood face with cathedral grain,
+  // football patches, a few knots, screw heads every 8 in along the edges and the hidden studs, scuffed and handled.
+  plywood: { n: 2.2, aspect: 2, seed: 1, src: /* glsl */`
+    // Face veneer the way mills make it: 2-4 peeled strips edge-glued across the sheet, each its own tone and grain
+    // phase; long, low-contrast, domain-warped growth lines with fibre streaks; routed boat patches over knots; screw
+    // rows on the edges and studs. Seeded, so several sheets never match.
+    Surf surf(vec2 uv){
+      Surf s;
+      vec2 m = vec2(uv.x * 1.22, uv.y * 2.44);
+      float s1 = 0.22 + 0.22 * hash12(vec2(1.0, 3.0)), s2 = s1 + 0.24 + 0.26 * hash12(vec2(2.0, 3.0));
+      float strip = uv.x < s1 ? 0.0 : (uv.x < s2 ? 1.0 : 2.0);
+      float sv = hash12(vec2(strip, 5.0)), sv2 = hash12(vec2(strip, 9.0));
+      float joint = min(abs(uv.x - s1), abs(uv.x - s2)) * 1.22;
+      // growth lines: mostly along the sheet, warped at two scales so they drift, merge and arch
+      float w1 = fbmA(uv * vec2(3.0, 1.0) + strip * 1.7, vec2(3.0, 1.0), 5) - 0.5;
+      float w2 = fbmA(uv * vec2(9.0, 2.0) + 3.1 + strip, vec2(9.0, 2.0), 4) - 0.5;
+      float gx = uv.x * 38.0 + w1 * 9.0 + w2 * 2.5 + strip * 7.3 + sv * 3.0;
+      float ring = fract(gx);
+      float late = smoothstep(0.72, 0.88, ring) * (1.0 - smoothstep(0.9, 1.0, ring));
+      float fib = gnoise(vec2(uv.x * 420.0, uv.y * 10.0), vec2(420.0, 10.0));
+      float fib2 = gnoise(vec2(uv.x * 160.0 + w1 * 20.0, uv.y * 4.0), vec2(160.0, 4.0));
+      // boat patches and tight knots
+      vec2 cs = vec2(0.305, 0.61); vec2 cell = floor(m / cs);
+      vec2 cc = (cell + 0.3 + 0.4 * hash22(cell + 3.0)) * cs;
+      float dP = length((m - cc) / vec2(0.03, 0.08));
+      float has = step(0.86, hash12(cell + 11.0));
+      float patchIn = has * smoothstep(1.0, 0.95, dP);
+      float patchLine = has * smoothstep(0.07, 0.0, abs(dP - 1.0));
+      vec2 kc = (cell + 0.5 + 0.3 * (hash22(cell + 7.0) - 0.5)) * cs;
+      float dK = length((m - kc) / vec2(0.011, 0.018));
+      float knot = step(0.94, hash12(cell + 21.0)) * (1.0 - has) * smoothstep(1.3, 0.5, dK);
+      float sx = min(min(abs(m.x - 0.019), abs(m.x - 1.201)), min(abs(m.x - 0.406), abs(m.x - 0.813)));
+      float sy = abs(fract(m.y / 0.203 + hash12(vec2(floor(m.x / 0.4), 2.0)) * 0.1) - 0.5) * 0.203;
+      float sd = length(vec2(sx, sy));
+      float screw = smoothstep(0.0042, 0.003, sd);
+      float dimple = smoothstep(0.007, 0.0042, sd) * (1.0 - screw);
+      float edge = smoothstep(0.005, 0.0, min(min(m.x, 1.22 - m.x), min(m.y, 2.44 - m.y)));
+      // tone: pale yellow-tan to warm pinkish-brown per strip, slightly greyed by age
+      vec3 lo = mix(vec3(0.66, 0.55, 0.41), vec3(0.62, 0.47, 0.35), sv);
+      vec3 c = mix(lo, lo * vec3(0.84, 0.78, 0.72), late * 0.45);
+      c *= 0.93 + 0.1 * sv2;
+      c *= 0.97 + 0.05 * fib + 0.04 * fib2;
+      c = mix(c, c * 0.9, smoothstep(0.003, 0.0, joint) * 0.6);
+      c = mix(c, lo * 1.06, patchIn * 0.5);
+      c = mix(c, vec3(0.40, 0.31, 0.22), patchLine * 0.5);
+      c = mix(c, vec3(0.36, 0.25, 0.16), knot * 0.85);
+      c = mix(c, vec3(0.30, 0.30, 0.31), screw);
+      c *= 1.0 - dimple * 0.1;
+      c *= 1.0 - edge * 0.55;
+      c = mix(c, vec3(dot(c, vec3(0.33))), 0.12);
+      s.albedo = c;
+      s.height = 0.6 - late * 0.03 - knot * 0.04 - patchLine * 0.05 - dimple * 0.15 + screw * 0.03 - edge * 0.5 + fib * 0.02;
+      s.rough = 0.78 + late * 0.05 - screw * 0.3; s.ao = 1.0 - edge * 0.5 - dimple * 0.25; s.metal = screw * 0.8; s.alpha = 1.0;
+      return s;
+    }` },
+  // Sealed slab floor, one tile = 2 m x 2 m: saw-cut control joints on the tile edge, power-trowel swirls in the
+  // sealer's sheen, boot scuffs, chair-caster arcs, drips and a cured-in grime gradient.
+  slabFloor: { n: 2.0, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      vec2 m = uv * 2.0;
+      float joint = smoothstep(0.004, 0.0015, min(min(m.x, 2.0 - m.x), min(m.y, 2.0 - m.y)));
+      float mott = fbm(uv, 3.0, 6);
+      // trowel swirls: arcs around jittered centres
+      vec3 w = worley(uv, 5.0, 1.0);
+      float swirl = sin(w.x * 70.0 + w.z * 20.0) * 0.5 + 0.5;
+      // scuffs: short dark strokes in random directions
+      float sc = 0.0;
+      for (int i = 0; i < 3; i++) {
+        vec2 q = uv * (6.0 + float(i) * 3.0) + float(i) * 1.7;
+        vec2 cell = floor(q), f = fract(q) - 0.5;
+        float a = hash12(cell + float(i)) * 6.2831;
+        vec2 d = vec2(cos(a), sin(a));
+        float along = dot(f, d), across = dot(f, vec2(-d.y, d.x));
+        sc += step(0.55, hash12(cell + 9.0)) * smoothstep(0.03, 0.0, abs(across)) * smoothstep(0.3, 0.1, abs(along));
+      }
+      float stain = smoothstep(0.62, 0.8, fbm(uv + 4.2, 4.0, 5));
+      float agg = gnoise(uv * 300.0, vec2(300.0));
+      vec3 c = mix(vec3(0.33, 0.33, 0.32), vec3(0.45, 0.445, 0.43), mott);
+      c *= 0.96 + 0.08 * agg;
+      c *= 1.0 - stain * 0.2;
+      c *= 1.0 - min(sc, 1.0) * 0.12;
+      c *= 1.0 - joint * 0.55;
+      s.albedo = c;
+      s.height = 0.6 + mott * 0.05 - joint * 0.5 + agg * 0.02;
+      s.rough = 0.5 + swirl * 0.015 + mott * 0.1 + stain * 0.12 + min(sc, 1.0) * 0.1 + joint * 0.3;
+      s.ao = 1.0 - joint * 0.6; s.metal = 0.0; s.alpha = 1.0;
+      return s;
+    }` },
   paintedMetal: { n: 4.0, src: /* glsl */`
     Surf surf(vec2 uv){
       Surf s;
@@ -571,6 +711,9 @@ export const RECIPES = {
       return s;
     }` },
 };
+// seeded sheet variants: a wall of plywood never repeats the same sheet side by side
+RECIPES.plywoodB = { ...RECIPES.plywood, seed: 7 };
+RECIPES.plywoodC = { ...RECIPES.plywood, seed: 13 };
 
 Object.assign(RECIPES, BARK_RECIPES);
 

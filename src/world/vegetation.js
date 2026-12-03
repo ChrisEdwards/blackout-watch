@@ -707,7 +707,7 @@ export function createGrass(ctx) {
     vertHook: vs => vs
       .replace('#include <common>', `#include <common>
         attribute vec4 aOff; varying float vGT; varying vec3 vGCol;
-        uniform sampler2D uHeightTex; uniform sampler2D uMaskTex; uniform sampler2D uMask2Tex; uniform vec2 uTerrainOrigin; uniform float uTerrainSize; uniform vec3 uPlayerPos;
+        uniform sampler2D uHeightTex; uniform sampler2D uMaskTex; uniform sampler2D uMask2Tex; uniform vec2 uTerrainOrigin; uniform float uTerrainSize; uniform vec3 uPlayerPos; uniform vec4 uNoGrass[8];
         float terrainH(vec2 p){
           vec2 g = p - uTerrainOrigin; vec2 i = floor(g); vec2 f = g - i;
           ivec2 c = ivec2(i);
@@ -725,6 +725,7 @@ export function createGrass(ctx) {
         vec2 muv = (wxz - uTerrainOrigin + 0.5) / uTerrainSize;
         float g = texture2D(uMaskTex, muv).a;
         float keep = step(aOff.z, g * 1.15) * step(abs(wxz.x), 214.0) * step(abs(wxz.y), 214.0);
+        for (int i = 0; i < 8; i++) { vec4 r = uNoGrass[i]; if (abs(wxz.x - r.x) < r.z && abs(wxz.y - r.y) < r.w) keep = 0.0; }
         float fade = 1.0 - smoothstep(${(T / 2 - 8).toFixed(1)}, ${(T / 2 - 1).toFixed(1)}, d);
         float hgt = (0.28 + 0.55 * aOff.w) * (0.55 + 0.65 * g) * fade * keep;
         float gHide = step(hgt, 0.004);

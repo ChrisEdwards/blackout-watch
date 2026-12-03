@@ -26,6 +26,8 @@ export const U = {
   uTerrainSize: { value: 441 },
   uPush: { value: new THREE.Vector4(0, -1000, 0, 0) },   // xyz pos, w strength (rotor downwash)
   uPlayerPos: { value: new THREE.Vector3() },
+  // axis-aligned footprints (cx, cz, half x, half z) where the procedural grass field never grows: slabs and floors
+  uNoGrass: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) },
   // camera-occluder dither: xyz subject the camera must see, w strength; radii (core, soft) round the sight line
   uOccl: { value: new THREE.Vector4(0, 0, 0, 0) },
   uOcclR: { value: new THREE.Vector3(6, 11, 7) },  // x core, y soft edge, z clearance round the camera
