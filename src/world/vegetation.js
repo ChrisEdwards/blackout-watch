@@ -550,7 +550,7 @@ export class Forest {
         this.trees.push(it);
         const v = variants[kind][it.vi];
         const cr = v.r * s * 1.25;
-        physics.addCylinder(x, z, Math.max(0.12, cr), y - 1, y + v.H * s * 0.92, 'wood', { tree: true });
+        physics.addCylinder(x, z, Math.max(0.12, cr), y - 1, y + v.H * s * 0.92, 'wood', { tree: true, rayR0: v.r * s, rayH: v.H * s, rayY0: y - 0.2 });
       }
     }
     // ---- meshes ----

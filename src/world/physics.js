@@ -8,6 +8,12 @@ const GN = Math.ceil((HALF * 2) / CELL);
 
 export const CYL = 0, SPH = 1, BOX = 2;
 
+// Trunk radius at height h above its base (matches vegetation makeTrunk: linear taper + base flare)
+function treeRayRadius(c, h) {
+  const fall = Math.exp(-(h + 0.3) * 1.3);
+  return Math.max(0.08, c.rayR0 * (1 - 0.88 * Math.min(1, h / c.rayH)) * (1 + 0.55 * fall + 0.4 * fall * fall));
+}
+
 export class PhysicsWorld {
   constructor(terrain) {
     this.terrain = terrain;
@@ -141,13 +147,21 @@ export class PhysicsWorld {
       const a = d.x * d.x + d.z * d.z;
       if (a < 1e-10) return -1;
       const b = ox * d.x + oz * d.z;
-      const cc = ox * ox + oz * oz - c.r * c.r;
-      const disc = b * b - a * cc;
-      if (disc < 0) return -1;
-      const sq = Math.sqrt(disc);
-      let t = (-b - sq) / a;
-      if (t < 0) t = cc < 0 ? 0 : (-b + sq) / a;
-      if (t < 0 || t > maxT) return -1;
+      // trees: bullets test the real tapered trunk, not the fat movement cylinder
+      let R = c.r, t = -1;
+      for (let pass = c.rayR0 ? 0 : 3; pass < 4; pass++) {
+        const cc = ox * ox + oz * oz - R * R;
+        const disc = b * b - a * cc;
+        if (disc < 0) return -1;
+        const sq = Math.sqrt(disc);
+        t = (-b - sq) / a;
+        if (t < 0) t = cc < 0 ? 0 : (-b + sq) / a;
+        if (t < 0 || t > maxT) return -1;
+        if (pass < 3) {
+          const h = Math.max(0, o.y + d.y * t - c.rayY0);
+          R = treeRayRadius(c, h);
+        }
+      }
       const y = o.y + d.y * t;
       if (y < c.y0 || y > c.y1) return -1;
       return t;
