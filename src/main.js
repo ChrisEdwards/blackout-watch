@@ -54,6 +54,13 @@ if (import.meta.env.DEV) window.__dev = {
     m.heli.t = m.heli.dur - 0.5;
     return m.heli;
   },
+  // ride out with Shadow 2-1: jump to the LZ, wait for the landing and board (the crew: src/mission/heliCrew.js)
+  async ride(side = 1) {
+    const h = this.lz();
+    await this.door(side);
+    h.board(side);
+    return h;
+  },
   async door(side = 1) {
     const h = game.mission.heli;
     await new Promise(r => { const f = () => (h.state === 'landed' ? r() : setTimeout(f, 200)); f(); });

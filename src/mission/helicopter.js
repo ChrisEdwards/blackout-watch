@@ -7,9 +7,11 @@ import * as THREE from 'three';
 import { makeLightCone } from '../world/kit.js';
 import { U } from '../render/shared.js';
 import { buildHeliModel } from './heliModel.js';
+import { HeliCrew } from './heliCrew.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 const ease = t => t * t * (3 - 2 * t);
+const damp = THREE.MathUtils.damp;
 const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 // M134 minigun: 7.62 mm at ~3,000 rounds a minute (the game resolves every third round; the rest are flash and noise)
 const M134 = { id: 'M134', damage: 34, head: 2.5, limb: 0.8, falloff: [80, 400, 0.8], rpm: 3000, velocity: 850 };
@@ -39,6 +41,7 @@ export class Helicopter {
     // boarding points at each door (world, refreshed every frame for the interaction prompts)
     this.doorPos = { [-1]: new THREE.Vector3(), [1]: new THREE.Vector3() };
     this.gunT = 0; this.burst = 0;
+    this.crew = new HeliCrew(this);
   }
 
   get landed() { return this.state === 'landed'; }
@@ -323,23 +326,17 @@ export class Helicopter {
     m.disc.rotation.z = -m.rotor.rotation.y * 0.02 + time * 0.6; // slow wagon-wheel drift, as on film
     for (const b of m.blades) { b.visible = blur < 0.98; b.rotation.z = THREE.MathUtils.lerp(-0.045, 0.035, this.rpm); }
     for (const b of m.tailBlades) b.visible = blur < 0.98;
-    // crew chief: waves Wraith in, watches them climb aboard, then gets on the gun
-    const ch = m.chief, R = ch.arms[1], Lft = ch.arms[0];
-    if (this.state === 'landed') {
-      R.sh.rotation.set(2.5 + Math.sin(time * 6) * 0.35, 0, 0); R.el.rotation.set(0.6 + Math.sin(time * 6 + 1) * 0.5, 0, 0);
-      Lft.sh.rotation.set(0.4, 0, 0);
-      const P = this.ctx.player.camera.position, loc = ch.root.worldToLocal(P.clone());
-      ch.head.rotation.y = THREE.MathUtils.damp(ch.head.rotation.y, THREE.MathUtils.clamp(Math.atan2(-loc.x, -loc.z), -1.2, 1.2), 4, dt);
-    } else if (this.state === 'boarding') {
-      R.sh.rotation.x = THREE.MathUtils.damp(R.sh.rotation.x, 1.0, 4, dt); R.el.rotation.x = THREE.MathUtils.damp(R.el.rotation.x, 1.2, 4, dt);
-      ch.head.rotation.y = THREE.MathUtils.damp(ch.head.rotation.y, 1.1, 3, dt);
-    } else if (this.state === 'liftoff') {
-      for (const A of [R, Lft]) { A.sh.rotation.x = THREE.MathUtils.damp(A.sh.rotation.x, 1.25, 5, dt); A.el.rotation.x = THREE.MathUtils.damp(A.el.rotation.x, 0.35, 5, dt); }
-      ch.head.rotation.y = THREE.MathUtils.damp(ch.head.rotation.y, 0, 4, dt);
-      ch.torso.rotation.x = Math.sin(time * 40) * 0.01 * (this.burst > 0 ? 1 : 0);
+    // guns not in the fight sweep their sector, slowly, the way a gunner scans; then the crew is posed onto them
+    for (const G of m.guns) {
+      if (this.state === 'liftoff' && G.side === (this.side ?? 1) && this.t > 1.5 && this.t < 11) continue; // _doorGun has it
+      const base = G.side > 0 ? -Math.PI / 2 : Math.PI / 2, ph = time * 0.27 + G.side * 1.7;
+      const stowed = this.state === 'landed' || this.state === 'boarding';
+      G.gun.rotation.order = 'YXZ';
+      G.gun.rotation.y = damp(G.gun.rotation.y, base + (stowed ? G.side * 0.5 : Math.sin(ph) * 0.55), 2, dt);
+      G.gun.rotation.x = damp(G.gun.rotation.x, stowed ? 0.05 : -0.22 + Math.sin(ph * 0.7) * 0.12, 2, dt);
+      G.spin = damp(G.spin || 0, 0, 2.5, dt); G.barrels.rotation.z += dt * 300 * G.spin;
     }
-    // pilots look around, as pilots do
-    m.pilots.forEach((p, i) => { p.head.rotation.y = Math.sin(time * 0.37 + i * 2) * 0.5; p.head.rotation.x = Math.sin(time * 0.23 + i) * 0.1; });
+    this.crew.update(dt, time);
   }
 
   _lights(time) {

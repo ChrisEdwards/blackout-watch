@@ -6,11 +6,13 @@
 // cross-sections, with real openings for the windshield, chin bubbles, cockpit and gunner windows and the
 // two sliding cabin doors. The paint is drawn on a canvas in the loft's (length, around) space: panel seams,
 // rivet lines, access panels, exhaust soot, rain streaks and stencils, plus a matching normal map. Inside:
-// a quilted, insulated cabin with troop seats, ribs and cable runs; a lit cockpit with four MFDs; two pilots
-// and a crew chief on the minigun. Frame: local -Z is the nose, +X the right (starboard) side, y = 0 the
-// ground under the wheels.
+// a quilted, insulated cabin with troop seats, ribs and cable runs; a lit cockpit with four MFDs and working,
+// dual-linked flight controls; two pilots and two door gunners on the miniguns (acted in heliCrew.js).
+// Frame: local -Z is the nose, +X the right (starboard) side, y = 0 the ground under the wheels.
 import * as THREE from 'three';
 import { patchMaterial } from '../render/shared.js';
+import { SoldierModel } from '../ai/soldier.js';
+import { AIRCREW } from '../ai/soldierKit.js';
 
 // ---------------------------------------------------------------- fuselage shape
 // z: station, y: centre height, w / h: half width / half height, n: superellipse exponent (2 = round, 5 = boxy)
@@ -295,47 +297,6 @@ function rotorDiscTex(blades) {
   return t;
 }
 
-// ---------------------------------------------------------------- crew
-/** A seated or standing aircrewman: flight suit, survival vest, HGU-56 helmet with visor, boom mic and NVG mount. */
-export function makeCrewman(mats, { pose = 'seated' } = {}) {
-  const root = new THREE.Group();
-  const add = (geo, mat, parent, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; parent.add(m); return m; };
-  const hips = new THREE.Group(); root.add(hips);
-  hips.position.y = 0.5;
-  const torso = new THREE.Group(); hips.add(torso);
-  add(new THREE.CapsuleGeometry(0.17, 0.36, 4, 10), mats.suit, torso, 0, 0.3, 0);
-  add(new THREE.BoxGeometry(0.4, 0.4, 0.27), mats.vest, torso, 0, 0.34, 0);
-  add(new THREE.BoxGeometry(0.12, 0.1, 0.06), mats.vest, torso, -0.1, 0.22, -0.15);
-  add(new THREE.BoxGeometry(0.12, 0.1, 0.06), mats.vest, torso, 0.1, 0.22, -0.15);
-  const neck = new THREE.Group(); neck.position.y = 0.62; torso.add(neck);
-  const head = new THREE.Group(); head.position.y = 0.12; neck.add(head);
-  add(new THREE.SphereGeometry(0.1, 12, 10), mats.skin, head, 0, -0.02, -0.01);
-  const helm = add(new THREE.SphereGeometry(0.145, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), mats.helmet, head, 0, 0.0, 0.01);
-  helm.scale.set(1, 1.05, 1.12);
-  add(new THREE.SphereGeometry(0.15, 16, 8, Math.PI * 1.12, Math.PI * 0.76, Math.PI * 0.3, Math.PI * 0.28), mats.visor, head, 0, 0.0, 0.0);
-  add(new THREE.BoxGeometry(0.06, 0.05, 0.04), mats.dark, head, 0, 0.1, -0.15); // NVG mount
-  add(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 5), mats.dark, head, 0.08, -0.08, -0.08, 1.2, 0, 0.4); // boom mic
-  const arms = [];
-  for (const s of [-1, 1]) {
-    const sh = new THREE.Group(); sh.position.set(s * 0.22, 0.52, 0); torso.add(sh);
-    add(new THREE.CapsuleGeometry(0.055, 0.24, 4, 8), mats.suit, sh, 0, -0.15, 0);
-    const el = new THREE.Group(); el.position.y = -0.3; sh.add(el);
-    add(new THREE.CapsuleGeometry(0.05, 0.22, 4, 8), mats.suit, el, 0, -0.13, 0);
-    add(new THREE.SphereGeometry(0.05, 8, 6), mats.glove, el, 0, -0.29, 0);
-    arms.push({ sh, el });
-  }
-  for (const s of [-1, 1]) {
-    const hp = new THREE.Group(); hp.position.set(s * 0.1, 0, 0); hips.add(hp);
-    const thigh = add(new THREE.CapsuleGeometry(0.075, 0.34, 4, 8), mats.suit, hp, 0, -0.2, 0);
-    const knee = new THREE.Group(); knee.position.y = -0.42; hp.add(knee);
-    add(new THREE.CapsuleGeometry(0.065, 0.34, 4, 8), mats.suit, knee, 0, -0.2, 0);
-    add(new THREE.BoxGeometry(0.11, 0.09, 0.26), mats.dark, knee, 0, -0.44, -0.05);
-    if (pose === 'seated') { hp.rotation.x = Math.PI / 2 - 0.1; knee.rotation.x = -(Math.PI / 2 - 0.15); }
-    void thigh;
-  }
-  return { root, torso, head, neck, arms };
-}
-
 // ---------------------------------------------------------------- the aircraft
 export function buildHeliModel(ctx) {
   const g = new THREE.Group();
@@ -357,12 +318,6 @@ export function buildHeliModel(ctx) {
     strap: P(new THREE.MeshStandardMaterial({ color: 0x6e6a58, roughness: 0.85, metalness: 0 }), 'heliStrap', 0),
     bag: P(new THREE.MeshStandardMaterial({ color: 0x4a4c34, roughness: 0.9, metalness: 0 }), 'heliBag', 0),
     panel: P(new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.7, metalness: 0.3 }), 'heliPanel', 0),
-    suit: P(new THREE.MeshStandardMaterial({ color: 0x5f5c46, roughness: 0.92, metalness: 0 }), 'crewSuit', 0.5),
-    vest: P(new THREE.MeshStandardMaterial({ color: 0x48492f, roughness: 0.9, metalness: 0 }), 'crewVest', 0.5),
-    helmet: P(new THREE.MeshStandardMaterial({ color: 0x40433a, roughness: 0.55, metalness: 0.1 }), 'crewHelm', 0.5),
-    visor: P(new THREE.MeshStandardMaterial({ color: 0x080a0c, roughness: 0.05, metalness: 0.6, envMapIntensity: 2 }), 'crewVisor', 0.5),
-    skin2: P(new THREE.MeshStandardMaterial({ color: 0x8a6a55, roughness: 0.7, metalness: 0 }), 'crewSkin', 0.5),
-    glove: P(new THREE.MeshStandardMaterial({ color: 0x3a3426, roughness: 0.9, metalness: 0 }), 'crewGlove', 0.5),
     redLamp: new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.35, 0.2) }), // exterior anti-collision beacons only
     cabinLamp: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 0.9, 0.75) }), // NVG-compatible blue-green
     whiteLamp: new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 3.8, 3.4) }),
@@ -592,24 +547,36 @@ export function buildHeliModel(ctx) {
   ['adi', 'map', 'eng', 'flir'].forEach((k, i) => add(new THREE.PlaneGeometry(0.28, 0.28), new THREE.MeshBasicMaterial({ map: mfdTex(k), toneMapped: true }), -0.6 + i * 0.4, 1.62, -4.46, -0.25, 0, 0));
   add(new THREE.BoxGeometry(0.36, 0.42, 0.8), M.panel, 0, 1.1, -3.95);
   add(new THREE.BoxGeometry(0.7, 0.08, 0.7), M.panel, 0, 2.3, -3.6);
+  // flight controls, dual and mechanically linked as on the real aircraft: both cyclics, both collectives and both
+  // pedal pairs move together. Each is a pivot the flight model drives (helicopter.js) and the pilots' hands and
+  // feet are IK'd onto, so what the hands do is what the aircraft does.
+  const controls = { cyclic: [], collective: [], pedals: [] };
   both(s => {
     add(new THREE.BoxGeometry(0.55, 0.1, 0.55), M.dark, s * 0.6, 1.38, -3.57);
     add(new THREE.BoxGeometry(0.55, 0.8, 0.12), M.dark, s * 0.6, 1.62, -3.27, 0.12, 0, 0);
-    add(new THREE.CylinderGeometry(0.018, 0.022, 0.55, 6), M.dark, s * 0.6, 1.15, -4.02, -0.15, 0, 0); // cyclic
-    add(new THREE.CylinderGeometry(0.02, 0.02, 0.55, 6), M.dark, s * 0.32, 1.12, -3.62, 0.9, 0, 0); // collective
+    const cyc = new THREE.Group(); cyc.position.set(s * 0.6, 0.95, -3.86); g.add(cyc);
+    add(new THREE.CylinderGeometry(0.016, 0.022, 0.56, 8), M.dark, 0, 0.28, 0, 0, 0, 0, cyc);
+    add(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 10), M.rubber, 0, 0.02, 0, 0, 0, 0, cyc); // boot
+    add(new THREE.CylinderGeometry(0.022, 0.02, 0.12, 8), M.rubber, 0, 0.6, 0, 0, 0, 0, cyc); // grip
+    add(new THREE.BoxGeometry(0.03, 0.025, 0.035), M.dark, 0, 0.67, -0.01, 0, 0, 0, cyc); // trim and ICS switches
+    controls.cyclic.push({ side: s, pivot: cyc, grip: new THREE.Vector3(0, 0.6, 0) });
+    const col = new THREE.Group(); col.position.set(s * 0.6 - 0.3, 1.2, -3.32); g.add(col);
+    add(new THREE.CylinderGeometry(0.018, 0.018, 0.5, 8), M.dark, 0, 0, -0.25, Math.PI / 2, 0, 0, col);
+    add(new THREE.CylinderGeometry(0.026, 0.026, 0.13, 8), M.rubber, 0, 0, -0.47, Math.PI / 2, 0, 0, col); // twist grip
+    add(new THREE.BoxGeometry(0.06, 0.05, 0.06), M.panel, 0, 0.035, -0.5, 0, 0, 0, col); // switch box
+    controls.collective.push({ side: s, pivot: col, grip: new THREE.Vector3(0, 0.0, -0.46) });
+    for (const k of [-1, 1]) {
+      const ped = new THREE.Group(); ped.position.set(s * 0.6 + k * 0.13, 1.04, -4.16); g.add(ped);
+      add(new THREE.BoxGeometry(0.09, 0.16, 0.025), M.dark, 0, 0, 0, -0.45, 0, 0, ped);
+      controls.pedals.push({ side: s, k, pivot: ped, base: ped.position.z });
+    }
   });
-  // pilots and crew chief
-  const crewMats = { suit: M.suit, vest: M.vest, helmet: M.helmet, visor: M.visor, skin: M.skin2, dark: M.dark, glove: M.glove };
-  const pilots = [-1, 1].map(s => {
-    const p = makeCrewman(crewMats, { pose: 'seated' });
-    p.root.position.set(s * 0.6, 0.95, -3.55); g.add(p.root);
-    p.arms[0].sh.rotation.x = 0.9; p.arms[0].el.rotation.x = 0.6; p.arms[1].sh.rotation.x = 0.7; p.arms[1].el.rotation.x = 0.9;
-    p.root.traverse(o => { if (o.isMesh) meshes.push(o); });
-    return p;
-  });
-  const chief = makeCrewman(crewMats, { pose: 'seated' });
-  chief.root.position.set(0.66, 0.8, -2.45); chief.root.rotation.y = -Math.PI / 2; g.add(chief.root);
-  chief.root.traverse(o => { if (o.isMesh) meshes.push(o); });
+  // the aircrew: the game's own skinned soldiers in a sage flight suit and comms helmets, posed every frame
+  // (SoldierModel.poseCrew) onto these controls and the door guns
+  const crewman = (lo) => { const c = new SoldierModel(ctx.tex, { loadout: lo, detail: 0, crew: true }); g.add(c.root); return c; };
+  const pilots = [1, -1].map((s, i) => { const c = crewman(AIRCREW[i]); c.root.position.set(s * 0.6, 0.9, -3.42); c.seatSide = s; return c; }); // [0]: pilot in command (right seat), [1]: co-pilot
+  const gunners = [1, -1].map((s, i) => { const c = crewman(i ? { ...AIRCREW[0], face: 'skinDark', holster: false } : AIRCREW[2]); c.root.position.set(s * 0.6, 0.86, -2.45); c.root.rotation.y = -s * Math.PI / 2; c.seatSide = s; return c; });
+  const chief = gunners[0];
 
   // ---- M134 miniguns on pintle mounts in the gunner windows: six-barrel cluster, motor housing, feed chute
   const guns = [];
@@ -631,7 +598,7 @@ export function buildHeliModel(ctx) {
   });
 
   return {
-    group: g, meshes, rotor, blades, disc, tailRotor, tailBlades, tailDisc, beacon, belly, lamp, cabinLight, domes, pilots, chief, guns, seats, outSeats,
+    group: g, meshes, rotor, blades, disc, tailRotor, tailBlades, tailDisc, beacon, belly, lamp, cabinLight, domes, pilots, chief, gunners, controls, guns, seats, outSeats,
     // where boarding happens and where Wraith ends up sitting (local space)
     doors: [-1, 1].map(s => ({ side: s, outside: new THREE.Vector3(s * 2.3, 0, -0.95), sill: new THREE.Vector3(s * 1.05, 0.88, -0.95) })),
   };

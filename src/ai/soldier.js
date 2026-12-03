@@ -43,10 +43,11 @@ const FRAG_HOOK = fs => RIM_HOOK(fs
   .replace('#include <common>', `#include <common>
 uniform sampler2DArray uSAlb; uniform sampler2DArray uSNor; uniform sampler2DArray uSOrm;
 uniform float uSTile[${LAYERS.length}];
-uniform vec3 uClothTint; uniform vec3 uGearTint; uniform vec3 uBootTint;
+uniform vec3 uClothTint; uniform vec3 uGearTint; uniform vec3 uBootTint; uniform float uClothLayer;
 varying vec2 vSUv; flat varying float vSLayer; varying vec3 vSMat;`)
   .replace('#include <map_fragment>', `
   int sLi = int(vSLayer + 0.5);
+  if (sLi == 0) sLi = int(uClothLayer + 0.5); // aircrew: plain flight-suit cloth in place of the camo
   vec2 sUv = vSUv / uSTile[sLi];
   vec3 sTc = vec3(sUv, float(sLi));
   vec3 sTint = vSMat.y > 2.5 ? uBootTint : (vSMat.y > 1.5 ? uGearTint : (vSMat.y > 0.5 ? uClothTint : vec3(1.0)));
@@ -162,7 +163,14 @@ export class SoldierModel {
       uBootTint: { value: new THREE.Color(...BOOTS[Math.floor(rand() * BOOTS.length)]) },
       uSAlb: { value: ARR.albedo }, uSNor: { value: ARR.normal }, uSOrm: { value: ARR.orm },
       uSTile: { value: LAYER_TILE },
+      uClothLayer: { value: 0 },
     };
+    if (opts.crew) { // friendly aircrew: a sage Nomex flight suit, ranger-green gear, tan boots
+      this.fireU.uClothLayer.value = 1;
+      this.fireU.uClothTint.value.setRGB(0.27, 0.31, 0.2).multiplyScalar(0.9 + rand() * 0.15);
+      this.fireU.uGearTint.value.setRGB(0.51, 0.57, 0.3); // ranger green
+      this.fireU.uBootTint.value.setRGB(1.4, 1.0, 0.6);
+    }
     if (lo.heavy) this.fireU.uGearTint.value.setRGB(0.42, 0.46, 0.32);
     this.fire = 0; this._lastFire = 0;
     this.mat = makeMaterial(this.fireU);
@@ -462,6 +470,67 @@ export class SoldierModel {
       setWorldQuat(B['foot' + s], q);
       B['toe' + s].quaternion.slerp(qe(s === 'R' ? 1.1 : 0, 0, 0, _qp), kn);
     }
+  }
+
+  // ---- seated crew (Shadow 2-1's pilots and door gunners): no locomotion, everything placed by IK.
+  // c: { hipsY, hipsZ, lean (rad, pitch forward), twist (rad, torso yaw), pedals: [R, L] world points | null,
+  //      hands: { R: { pos, quat }, L: { pos, quat } } world grip point (where the fist closes) and hand frame,
+  //      look: world point, curl: 0..1 how closed the fists are, shake: recoil jitter }
+  poseCrew(dt, c) {
+    const B = this.b;
+    this.t += dt;
+    for (let i = 0; i < this.bones.length; i++) { this.bones[i].position.copy(this.rest[i]); this.bones[i].quaternion.identity(); }
+    B.rifle.scale.setScalar(1e-4); // no rifle aboard
+    const sh = c.shake || 0, br = Math.sin(this.t * 1.5);
+    B.hips.position.set(0, c.hipsY, c.hipsZ ?? 0);
+    B.hips.quaternion.copy(qe(-0.12, (c.twist || 0) * 0.15, 0));
+    B.spine.quaternion.copy(qe((c.lean || 0) * 0.4 + 0.08 + sh * 0.01 * Math.sin(this.t * 61), (c.twist || 0) * 0.3, 0));
+    B.spine2.quaternion.copy(qe((c.lean || 0) * 0.3 + br * 0.006, (c.twist || 0) * 0.25, 0));
+    B.chest.quaternion.copy(qe((c.lean || 0) * 0.3 + br * 0.01 + sh * 0.012 * Math.sin(this.t * 73), (c.twist || 0) * 0.2, sh * 0.01 * Math.sin(this.t * 57)));
+    B.clavL.quaternion.copy(qe(0, -0.08, 0)); B.clavR.quaternion.copy(qe(0, 0.08, 0));
+    this.root.updateMatrixWorld(true);
+    const rootQ = _q2.setFromRotationMatrix(_m2.extractRotation(this.root.matrixWorld)).clone();
+    // legs: feet on the pedals (or flat on the floor), knees up and a little out
+    for (const s of ['R', 'L']) {
+      const sx = s === 'R' ? 1 : -1;
+      const foot = c.pedals ? c.pedals[s === 'R' ? 0 : 1].clone() : _t.set(sx * 0.16, 0.1, (c.hipsZ ?? 0) - 0.5).applyMatrix4(this.root.matrixWorld).clone();
+      const pole = _p.set(sx * 0.25, 0.7, -1).normalize().applyQuaternion(rootQ).clone();
+      ik2(B['thigh' + s], B['shin' + s], foot, pole, LIMB.thigh, LIMB.shin, AX.thigh, AX.shin, KNEE);
+      setWorldQuat(B['foot' + s], _q.copy(rootQ).multiply(qe(c.pedals ? -0.35 : 0.05, sx * 0.1, 0, _qp)));
+    }
+    // head: a soft look-at split over the neck
+    if (c.look) {
+      const hp = _s.setFromMatrixPosition(B.head.matrixWorld);
+      const dir = _d.subVectors(c.look, hp).normalize();
+      this._look = this._look ? this._look.lerp(dir, 1 - Math.exp(-dt * (c.lookRate ?? 6))).normalize() : dir.clone();
+      const upW = _j.set(0, 1, 0).applyQuaternion(rootQ);
+      aimBone(B.head, _a1.set(0, 0, -1), this._look, UP, upW);
+      const qh = B.head.quaternion.clone();
+      B.neck.quaternion.identity().slerp(qh, 0.4); B.neck.updateMatrixWorld(true);
+      aimBone(B.head, _a1.set(0, 0, -1), this._look, UP, upW);
+    }
+    B.head.updateMatrixWorld(true);
+    // arms onto the grips: the wrist sits so the fist's hole closes on the grip point
+    for (const s of ['R', 'L']) {
+      const h = c.hands?.[s]; if (!h) continue;
+      const hole = s === 'R' ? HAND_HOLE : _a2.copy(HAND_HOLE).setX(-HAND_HOLE.x);
+      const wrist = h.pos.clone().sub(hole.clone().applyQuaternion(h.quat));
+      const pole = _t.set(s === 'R' ? 0.7 : -0.7, -0.8, 0.35).normalize().applyQuaternion(rootQ).clone();
+      ik2(B['uArm' + s], B['fArm' + s], wrist, pole, LIMB.upper, LIMB.fore, AX['uArm' + s], AX['fArm' + s], ELBOW);
+      setWorldQuat(B['hand' + s], h.quat);
+      // fists close round the grip: each finger joint curls toward the palm, the thumb wraps over
+      const k = h.curl ?? c.curl ?? 1, sg = s === 'R' ? -1 : 1;
+      for (const f of ['index', 'middle', 'ring', 'pinky']) {
+        B[f + '1' + s]?.quaternion.copy(qe(0, 0, sg * 1.15 * k));
+        B[f + '2' + s]?.quaternion.copy(qe(0, 0, sg * 1.25 * k));
+        B[f + '3' + s]?.quaternion.copy(qe(0, 0, sg * 0.8 * k));
+      }
+      B['thumb1' + s]?.quaternion.copy(qe(0.35 * k, 0, sg * 0.3 * k));
+      B['thumb2' + s]?.quaternion.copy(qe(0, 0, sg * 0.5 * k));
+      if (h.point) { B['index1' + s].quaternion.identity(); B['index2' + s].quaternion.identity(); B['index3' + s].quaternion.identity(); } // pointing
+      if (h.thumbUp) { B['thumb1' + s].quaternion.copy(qe(-0.5, 0, -sg * 0.4)); B['thumb2' + s].quaternion.identity(); }
+    }
+    this._antenna(dt);
   }
 
   _freeArm(k, rootQ, mv, dt) {

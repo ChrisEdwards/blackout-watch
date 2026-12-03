@@ -25,7 +25,7 @@
 - [x] I killed a soldier in the tower and he fell out of the tower and stayed suspended in mid-air dead to the right of the tower. he should have fallen dead to the ground.
 - [x] Soldiers always hold their gun out...that's not natural when they are normally walking...or even running. A soldier is running from me after I shot him with his gun out and it looked awkward.
 - [x] (S) The power lines go UNDER the 18-wheelr. Need a pylon in the right place or somthing. They also go THROUGH the building next to it.
-- [ ] Replace the people in the helicopter with actual soldier models (with differnt clothes since they aren't the enemy), and make the gunner actually move the gun when he shoots, and hoave the pilot and copilot move like they are flying.
+- [x] Replace the people in the helicopter with actual soldier models (with differnt clothes since they aren't the enemy), and make the gunner actually move the gun when he shoots, and hoave the pilot and copilot move like they are flying.
 - [x] The helath and ammo pickups re odd colors and not indicator of what they are. Make them obvious and how the best games show them. 
 - [x] (S) The "Wraith, you've been maade, weapons free!" comm often comes before an enemy really sees me. I think it should only happen if they fire on me. Do what is most expected by the user. 
 - [x] The Support gunner's gun sounds bad. I don't think we improved all the weapons when we improved the sound of the assault or sniper weapon. One of them sounds awesome after the layered sounds we added. Update them all to have the layers.
@@ -35,3 +35,6 @@
 - [x] While defending the spike upload, no soldier ever tries to come in the room to get you. You can just hide. At least I was able to the one time I stayed behind while it uploaded.
 - [x] You can run right through the tower legs of the watch tower. odd.
 - [x] (S) Need better textures on the sandbags and concrete walls around the base. Add better textures and texutre maps ideally so they all look a littl ediffernt. Prehas create 5 or 6 textures and apply them randomly so they look different. 
+- [ ] When loading progressbar completes at "ready", the progressbar is not at 100%. Minor, but annoying.
+- [ ] The loot pickup beacons can be toned down just a bit. Too thick and bright.
+- [ ] There are weird black boinding boxes showing during the intro around the base, and cabin.

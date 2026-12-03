@@ -65,6 +65,12 @@ export function pickLoadout(role = 'rifleman', heavy = false, rnd = Math.random)
 }
 export const allLoadouts = () => { const P = loadoutPool(); return [...P.rifleman, ...P.leader, ...P.heavy]; };
 export const loadoutKey = lo => Object.values(lo).join('|');
+// friendly aircrew (Shadow 2-1's pilots and crew chief): bare faces, comms helmet, no ruck
+export const AIRCREW = [
+  { head: 'helmet', eyes: 'none', neck: false, back: 'none', knee: false, holster: true, mat: false, heavy: false, face: 'skinMid' },
+  { head: 'helmet', eyes: 'none', neck: false, back: 'none', knee: false, holster: true, mat: false, heavy: false, face: 'skinLight' },
+  { head: 'helmetCover', eyes: 'glasses', neck: false, back: 'none', knee: true, holster: false, mat: false, heavy: false, face: 'skinDark' },
+];
 
 // ---------------------------------------------------------------- weights
 // zones = [[bone, s0, s1], ...] ascending; inside a zone the weight is pure, gaps between zones blend smoothly
@@ -293,13 +299,15 @@ function headPatch(t0, t1, y0, y1, off, cols, rows, feats = true) {
 }
 function head(K, D, lo) {
   const face = { black: [0.5, 0.5, 0.48], olive: [0.8, 0.85, 0.6], tan: [1.55, 1.35, 1.0] }[lo.face] || [0.5, 0.5, 0.48];
+  // friendly aircrew go bare-faced: skin instead of a knit balaclava
+  const skin = { skinLight: [0.95, 0.86, 0.8], skinMid: [0.76, 0.64, 0.57], skinDark: [0.46, 0.37, 0.32] }[lo.face];
   const N = D ? 12 : 30, seg = D ? 12 : 30, rings = [];
   for (let j = 0; j <= N; j++) {
     const y = -0.075 + (0.218 + 0.075) * (j / N);
     const [, X, Zf, Zb, cz] = sampleRows(HEAD_ROWS, y);
     rings.push({ c: V(0, y, cz), ax: V(1, 0, 0), az: V(0, 0, -1), rx: X, rzF: Zf, rzB: Zb, y });
   }
-  K.add(loft(rings, seg, D ? null : (th, r) => headShape(th, r.y)), { l: KN, c: face }, { bone: 'head' });
+  K.add(loft(rings, seg, D ? null : (th, r) => headShape(th, r.y)), skin ? { l: SK, c: skin } : { l: KN, c: face }, { bone: 'head' });
   if (lo.head === 'heavy') return;
   // eye opening: skin, eyes, ribbed edges of the balaclava
   K.add(headPatch(FRONT - 0.95, FRONT + 0.95, 0.07, 0.118, 0.0025, D ? 6 : 16, D ? 1 : 4), { l: SK, c: [0.95, 0.85, 0.8] }, { bone: 'head' });
@@ -512,7 +520,8 @@ function carrier(K, D, lo) {
   }
   // back
   const bz = (H ? 0.122 : 0.118) + (H ? 0.0275 : 0.02);
-  if (lo.back === 'hydration') {
+  if (lo.back === 'none') { /* aircrew: nothing on the back, they sit against a seat */ }
+  else if (lo.back === 'hydration') {
     K.add(softBox(0.22, 0.3, 0.05, { r: 0.016, puff: [0, 0, 0.012], bendZ: -0.6, ...lod }), mol, o(0, 0.06, bz + 0.025));
   } else {
     const big = lo.back === 'ruck', radio = lo.back === 'radio';
