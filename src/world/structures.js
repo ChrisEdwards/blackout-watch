@@ -216,7 +216,13 @@ export class Structures {
     const wy = this.h(wx, wz);
     buildWatchtower(this, wx, wz);
     this.ctx.physics.addBox(wx, wy + 4.55, wz, 1.7, 0.06, 1.7, 0, 'wood', { walkable: true });
-    for (const [dx, dz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) this.ctx.physics.addBox(wx + dx, wy + 2.25, wz + dz, 0.12, 2.25, 0.12, 0, 'wood', { walkable: false });
+    // legs lean in (1.75 m out at the ground, 1.45 at the deck, tower.js): stacked boxes follow the lean, and each
+    // X-braced face is a wall you can't walk through but can shoot through (the bracing is mostly gaps)
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let k = 0; k < 3; k++) {
+      const b = 1.75 - 0.3 * (k + 0.5) / 3;
+      this.ctx.physics.addBox(wx + sx * b, wy + 0.75 + k * 1.5, wz + sz * b, 0.12, 0.75, 0.12, 0, 'wood', { walkable: false });
+    }
+    for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) this.ctx.physics.addBox(wx + nx * 1.6, wy + 2.3, wz + nz * 1.6, nz ? 1.6 : 0.05, 2.0, nx ? 1.6 : 0.05, 0, 'wood', { walkable: false, noRay: true });
     this.watchtower = { x: wx, y: wy + 4.7, z: wz };
     const tbY = wy + 4.6;
     for (const [ax, az, bx, bz] of [[-1.6, -1.6, 1.6, -1.6], [1.6, -1.6, 1.6, 1.6], [1.6, 1.6, -1.6, 1.6], [-1.6, 1.6, -1.6, -1.6]]) {

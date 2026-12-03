@@ -80,7 +80,7 @@ export class PhysicsWorld {
           const c = cell[k];
           if (c._s === stamp || !c.enabled) continue;
           c._s = stamp;
-          if (ignore && ignore(c)) continue;
+          if (c.noRay || (ignore && ignore(c))) continue; // noRay: blocks movement only (open bracing, see-through)
           const t = this._rayCollider(o, d, c, best);
           if (t >= 0 && t < best) { best = t; hit = c; }
         }

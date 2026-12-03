@@ -21,9 +21,17 @@
 - [x] The computer station you upload to (and the building its in) are very poor models. Grass even shows through the floor. Make all of it realistic including the props in the room, textures on the walls, the computer screen, etc. Really go all out on this. 1000x ambition! It neeeds to be immersive and life-like.
 - [ ] Raindrop rings show on hills and other places where there is no water to make rings. Rings should only show when rain hits water. 
 - [x] The build failed to publish the last artifacts to github pages. Not sure why. Fix it if it's still an issue.
-- [ ] The ragdoll when soldiers die let the limbs bend the wrong direction like a contortionist. I looks creepy. Set limits on the  way the joints can move.
-- [ ] I killed a soldier in the tower and he fell out of the tower and stayed suspended in mid-air dead to the right of the tower. he should have fallen dead to the ground.
+- [x] The ragdoll when soldiers die let the limbs bend the wrong direction like a contortionist. I looks creepy. Set limits on the  way the joints can move.
+- [x] I killed a soldier in the tower and he fell out of the tower and stayed suspended in mid-air dead to the right of the tower. he should have fallen dead to the ground.
 - [ ] Soldiers always hold their gun out...that's not natural when they are normally walking...or even running. A soldier is running from me after I shot him with his gun out and it looked awkward.
 - [ ] The power lines go UNDER the 18-wheelr. Need a pylon in the right place or somthing. They also go THROUGH the building next to it.
 - [ ] Replace the people in the helicopter with actual soldier models (with differnt clothes since they aren't the enemy), and make the gunner actually move the gun when he shoots, and hoave the pilot and copilot move like they are flying.
 - [ ] The helath and ammo pickups re odd colors and not indicator of what they are. Make them obvious and how the best games show them. 
+- [ ] The "Wraith, you've been maade, weapons free!" comm often comes before an enemy really sees me. I think it should only happen if they fire on me. Do what is most expected by the user. 
+- [ ] The Support gunner's gun sounds bad. I don't think we improved all the weapons when we improved the sound of the assault or sniper weapon. One of them sounds awesome after the layered sounds we added. Update them all to have the layers.
+- [ ] The cabin near the truck is actuall off the ground when you stand in the road downhill and look up at it. Also it has some weird board haning off the roof.
+- [ ] The doors in the bunker are kindof in the way when trying to get in or out, and during the firefight. Have them open out fully to the wall or maybe at a 15 degree andgle from all the way aginst the wall. Whatever you feel is best.
+- [ ] When you plant the spike, you can run away from the computer shed and there is no downside. It says they will get to the terminal and stop it, but they don't. They should stop the upload sometime after you leave so you have to defend it.
+- [ ] While defending the spike upload, no soldier ever tries to come in the room to get you. You can just hide. At least I was able to the one time I stayed behind while it uploaded.
+- [x] You can run right through the tower legs of the watch tower. odd.
+- [ ] Need better textures on the sandbags and concrete walls around the base. Add better textures and texutre maps ideally so they all look a littl ediffernt. Prehas create 5 or 6 textures and apply them randomly so they look different. 

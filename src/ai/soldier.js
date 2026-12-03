@@ -553,7 +553,7 @@ export class SoldierModel {
     const k = r => 1 - Math.exp(-r * dt);
     const g = this.gun, R = this.b.rifle;
     let floor = 0.035;
-    if (this.groundAt && !this.old && !g.rest) { const p = R.getWorldPosition(_s); floor += Math.max(-1.2, Math.min(1, this.groundAt(p.x, p.z, p.y) - this.root.position.y)); }
+    if (this.groundAt && !this.old && !g.rest) { const p = R.getWorldPosition(_s); floor += Math.max(-60, Math.min(2, this.groundAt(p.x, p.z, p.y) - this.root.position.y)); }
     if (!g.rest) {
       g.vel.y -= 9.8 * dt;
       R.position.addScaledVector(g.vel, dt);

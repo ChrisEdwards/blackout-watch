@@ -17,6 +17,7 @@ export class Enemy {
     this.model = new SoldierModel(this.ctx.tex, { heavy: opts.heavy, role: opts.kit || opts.role });
     // feet follow the ground (terrain and walkable structures) while the soldier is close to the player
     this.model.groundAt = (x, z, y) => this.ctx.physics.groundAt(x, z, y, 0.4, 0.05).y;
+    this.model.physics = this.ctx.physics; // the death ragdoll strikes walls and parapets
     this.ctx.scene.add(this.model.root);
     this.pos = new THREE.Vector3(opts.x, 0, opts.z);
     this.pos.y = this.ctx.physics.groundAt(opts.x, opts.z, opts.y ?? (this.ctx.terrain.heightAt(opts.x, opts.z) + 0.3), opts.y != null ? 1.0 : 0.6).y;
