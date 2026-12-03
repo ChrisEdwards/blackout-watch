@@ -859,6 +859,7 @@ export class AIManager {
     const dir = aimPoint.sub(from).normalize();
     ctx.ballistics.fire({ origin: from, dir, def: e.weapon, shooter: e, tracer: e.shotIdx % 3 === 0, muzzle });
     ctx.fx.muzzle(muzzle, dir, 1, false);
+    if (vis) ctx.events.emit('enemyFiredOnPlayer', { enemy: e });   // overwatch's "you've been made" keys off this, not off being merely seen
     ctx.audio.play3D('enemyRifle', muzzle, { volume: 1.0, maxDist: 650, reverb: 0.9, absorb: 140, hrtf: d < 60, far: ['enemyRifleFar', 130] });
   }
 }

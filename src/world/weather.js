@@ -184,11 +184,14 @@ void main(){
   gl_FragColor = vec4(col, a);
 }`;
 
+// Rain impacts. Rings only form on standing water (puddles, read from the terrain puddle mask and gated on
+// flat ground and wetness); creek rings live in the water shader. Everywhere else a drop makes a tiny dry
+// bounce of droplets, never a ring.
 const SPLASH_VERT = /* glsl */`
 attribute vec4 aSeed;
-uniform float uTime; uniform float uRain;
-uniform sampler2D uHeightTex; uniform vec2 uTerrainOrigin;
-varying vec2 vUv; varying float vLife; varying float vA;
+uniform float uTime; uniform float uRain; uniform float uWetness;
+uniform sampler2D uHeightTex; uniform sampler2D uMask2Tex; uniform vec2 uTerrainOrigin; uniform float uTerrainSize;
+varying vec2 vUv; varying float vLife; varying float vA; varying float vWater; varying float vSeed;
 float hh(float n){ return fract(sin(n) * 43758.5453); }
 float terrainH(vec2 p){
   vec2 g = p - uTerrainOrigin; vec2 i = floor(g); vec2 f = g - i; ivec2 c = ivec2(i);
@@ -203,19 +206,39 @@ void main(){
   float cyc = floor(tt); float life = fract(tt);
   vec2 off = vec2(hh(cyc * 1.7 + aSeed.x * 91.0), hh(cyc * 2.3 + aSeed.y * 57.0)) * 2.0 - 1.0;
   vec2 xz = cameraPosition.xz + off * 16.0;
-  float y = terrainH(xz) + 0.03;
-  float s = (0.05 + life * 0.22) * (0.6 + aSeed.z);
-  vec3 wp = vec3(xz.x + position.x * s, y + 0.02, xz.y + position.y * s);
-  vUv = position.xy + 0.5; vLife = life;
-  vA = step(aSeed.z, uRain) * (1.0 - life) * smoothstep(0.0, 0.08, life);
+  float y = terrainH(xz);
+  // is there standing water here? puddle mask, flat ground, off the creek banks, and the ground is wet
+  vec4 m2 = texture2D(uMask2Tex, (xz - uTerrainOrigin + 0.5) / uTerrainSize);
+  float dx = terrainH(xz + vec2(0.4, 0.0)) - terrainH(xz - vec2(0.4, 0.0));
+  float dz = terrainH(xz + vec2(0.0, 0.4)) - terrainH(xz - vec2(0.0, 0.4));
+  float flatG = 1.0 - smoothstep(0.05, 0.2, length(vec2(dx, dz)));
+  float water = smoothstep(0.55, 0.85, m2.b) * flatG * (1.0 - smoothstep(0.02, 0.2, m2.a)) * step(0.15, uWetness);
+  vWater = water;
+  float s = water > 0.5 ? (0.05 + life * 0.22) * (0.6 + aSeed.z) : 0.045 + life * 0.1;   // rings expand; dry bounces stay tiny
+  vec3 wp = vec3(xz.x + position.x * s, y + 0.05, xz.y + position.y * s);
+  vUv = position.xy + 0.5; vLife = life; vSeed = aSeed.x;
+  float rate = water > 0.5 ? 1.0 : 0.35;
+  vA = step(aSeed.z, uRain * rate) * (1.0 - life) * smoothstep(0.0, 0.08, life);
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
 }`;
 const SPLASH_FRAG = /* glsl */`
-varying vec2 vUv; varying float vLife; varying float vA;
+varying vec2 vUv; varying float vLife; varying float vA; varying float vWater; varying float vSeed;
 void main(){
-  float r = length(vUv - 0.5) * 2.0;
-  float ring = smoothstep(0.15, 0.0, abs(r - 0.8)) ;
-  gl_FragColor = vec4(vec3(0.5, 0.55, 0.6), ring * vA * 0.35);
+  vec2 p = vUv - 0.5;
+  float r = length(p) * 2.0;
+  if (vWater > 0.5) {
+    float ring = smoothstep(0.15, 0.0, abs(r - 0.8));
+    gl_FragColor = vec4(vec3(0.5, 0.55, 0.6), ring * vA * 0.35);
+  } else {
+    // a few droplets thrown outward, fading as they fall
+    float a = 0.0;
+    for (int k = 0; k < 5; k++) {
+      float ang = (float(k) + vSeed * 3.0) * 1.2566;
+      vec2 d = vec2(cos(ang), sin(ang)) * (0.25 + 0.55 * vLife);
+      a += smoothstep(0.1, 0.0, length(p * 2.0 - d));
+    }
+    gl_FragColor = vec4(vec3(0.55, 0.58, 0.62), clamp(a, 0.0, 1.0) * vA * 0.28);
+  }
 }`;
 
 export function createRain(count) {

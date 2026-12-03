@@ -12,8 +12,8 @@ export class Comms {
     this.chatter = [['net.a1', 'net.a2'], ['net.c1'], ['net.b1', 'net.b2'], ['net.d1', 'net.d2']];
     this.chatterT = 45;
     const ev = ctx.events;
-    // called the moment Wraith is made (the brief itself is given before control starts)
-    ev.on('playerSpotted', () => { if (this.m.phase === 'insertion') this.spotted = true; });
+    // Overwatch calls "you've been made" when an enemy actually opens fire on Wraith with eyes on, not when one merely notices
+    ev.on('enemyFiredOnPlayer', () => { if (this.m.phase === 'insertion') this.spotted = true; });
     ev.on('enemyKilled', ({ shooter }) => { if (shooter === 'player') this.onKill(); });
     ev.on('playerDamaged', ({ amount }) => this.onHurt(amount));
   }
