@@ -96,7 +96,7 @@ export function buildMill(S, M) {
     }
   }
   // ridge cap
-  for (const s of [-1, 1]) sheet(corrugated(W + 1.7, 0.32, 1 / 13, 0.004, false), new THREE.Matrix4().compose(V(sx, yE + 0.29 + RISE + 0.03, sz + s * 0.13), new THREE.Quaternion().setFromEuler(new THREE.Euler(s * 0.5, Math.PI / 2, 0, 'YXZ')), V(1, 1, 1)), 0.9);
+  for (const s of [-1, 1]) sheet(corrugated(W + 1.7, 0.32, 1 / 13, 0.004, false), new THREE.Matrix4().compose(V(sx, yE + 0.29 + RISE + 0.03, sz + s * 0.13), new THREE.Quaternion().setFromEuler(new THREE.Euler(s * PITCH, 0, 0)), V(1, 1, 1)), 0.9); // runs along the ridge (x), each half on its slope
   // north wall: upper corrugated cladding on girts (the log infeed passes under it), west gable clad
   for (const gy of [3.0, 4.4]) mem([sx - W / 2, fy + gy, sz - D / 2 - 0.2], [sx + W / 2, fy + gy, sz - D / 2 - 0.2], 0.075, 0.14, 'timber', 0.9);
   for (let i = 0; i < Math.ceil(W / 0.8); i++) {
@@ -270,7 +270,8 @@ export function buildMill(S, M) {
     }
     box(OW + 0.9, 0.18, 0.03, 'trim', [ox, FL + WH - 0.2, oz + s * (OD / 2 + 0.45)], null, 1, 1);
   }
-  sheet(corrugated(OW + 0.9, 0.3, 1 / 13, 0.004, false), new THREE.Matrix4().compose(V(ox, FL + WH + RR + 0.08, oz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)), V(1, 1, 1)), 0.85, 'roofPaint');
+  // ridge cap: two folded halves along the ridge (x), each lying on its slope
+  for (const s of [-1, 1]) sheet(corrugated(OW + 0.9, 0.34, 1 / 13, 0.004, false), new THREE.Matrix4().compose(V(ox, FL + WH + RR + 0.01, oz + s * 0.14), new THREE.Quaternion().setFromEuler(new THREE.Euler(s * RP, 0, 0)), V(1, 1, 1)), 0.85, 'roofPaint');
   phys.addBox(ox, FL + WH / 2, oz, OW / 2 + 0.1, WH / 2 + 0.55, OD / 2 + 0.1, 0, 'wood');
   // windows with interior-mapped rooms behind the glass, white trim and sills
   const windows = [];
