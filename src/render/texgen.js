@@ -436,8 +436,9 @@ export const RECIPES = {
       c = mix(c, vec3(0.22, 0.22, 0.22), fast);
       c = mix(c, vec3(0.75, 0.76, 0.76), scratch * (1.0 - rust));
       s.albedo = c; s.height = 0.55 - rust * 0.1 + fast * 0.2 - scratch * 0.05;
-      s.rough = mix(0.52 + 0.12 * spangle, 0.9, max(rust, white * 0.7));
-      s.ao = 1.0 - fast * 0.4; s.metal = mix(0.85, 0.05, max(rust, white)); s.alpha = 1.0;
+      // weathered zinc is dull: a matte grey with only a soft sheen, never a mirror
+      s.rough = mix(0.68 + 0.1 * spangle, 0.92, max(rust, white * 0.7));
+      s.ao = 1.0 - fast * 0.4; s.metal = mix(0.45, 0.02, max(rust, white)); s.alpha = 1.0;
       return s;
     }` },
   // Rough-sawn structural timber, tile 0.4 m x 2 m along the grain: band-saw arcs, raised grain, drying checks,

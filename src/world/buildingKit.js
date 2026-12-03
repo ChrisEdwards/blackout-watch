@@ -172,7 +172,8 @@ const sheetHook = fs => fs
     vec3 rc = mix(vec3(0.24, 0.10, 0.04), vec3(0.50, 0.26, 0.10), kF(wp.xz * 3.0 + vMapUv * 7.0));
     diffuseColor.rgb = mix(diffuseColor.rgb, rc, r2 * 0.85);
     roughnessFactor = mix(roughnessFactor, 0.92, r2); metalnessFactor = mix(metalnessFactor, 0.05, r2);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.62, 0.64), sheetNew * 0.55); roughnessFactor = mix(roughnessFactor, 0.32, sheetNew);
+    // a replacement sheet: a little less rust and a slightly cleaner zinc, but it has weathered outside too
+    diffuseColor.rgb *= 1.0 + sheetNew * 0.08; roughnessFactor = mix(roughnessFactor, max(roughnessFactor - 0.06, 0.5), sheetNew);
     vec3 wn = inverseTransformDirection(normalize(vFlatN), viewMatrix);
     float up = smoothstep(0.55, 0.9, wn.y) * (gl_FrontFacing ? 1.0 : 0.0);   // litter only on the weather side
     float deb = up * smoothstep(0.5, 0.75, kF(wp.xz * 1.1 + 5.0));

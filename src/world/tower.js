@@ -13,7 +13,7 @@ function mats(tex) {
   return {
     conc: kitMaterial(tex.get('castConcrete', 1024), 'kitConc', { params: { color: 0x9c9a94 } }, { splash: 0.3, moss: 0.8, streak: 0.7 }),
     timber: kitMaterial(tex.get('roughTimber', 256), 'kitTimber', { params: { color: 0xa39684 } }, { splash: 0.35, moss: 0.6, streak: 0.5 }),
-    board: kitMaterial(tex.get('roughTimber', 256), 'kitBoard', { params: { color: 0xe8d2b0 } }),
+    board: kitMaterial(tex.get('roughTimber', 256), 'kitBoard', { params: { color: 0xa89a86 } }, { splash: 0.25, moss: 0.4, streak: 0.6 }),
     galv: kitMaterial(tex.get('galvanized', 512), 'kitGalv', { metalMap: true, sheet: true, params: { side: THREE.DoubleSide } }, { splash: 0.0, moss: 0.0, streak: 0.6 }),
     steel: kitMaterial(null, 'kitSteel', { params: { color: 0x3c3f41, roughness: 0.5, metalness: 0.85 } }),
     zinc: kitMaterial(null, 'kitZinc', { params: { color: 0x8c9196, roughness: 0.42, metalness: 0.9 } }),

@@ -18,7 +18,9 @@ export function buildMill(S, M) {
   const conc = tex.get('castConcrete', 1024);
   const mats = {
     timber: kitMaterial(tex.get('roughTimber', 256), 'kitTimber', { params: { color: 0xa39684 } }, { splash: 0.35, moss: 0.6, streak: 0.5 }),
-    board: kitMaterial(tex.get('roughTimber', 256), 'kitBoard', { params: { color: 0xe8d2b0 } }),
+    board: kitMaterial(tex.get('roughTimber', 256), 'kitBoard', { params: { color: 0xbfae94 } }, { splash: 0.25, moss: 0.3, streak: 0.6 }),
+    // the office's roofing is painted steel: matte, no metal reflection; rust and dirt still vary sheet by sheet
+    roofPaint: kitMaterial(tex.get('galvanized', 512), 'kitRoofPaint', { sheet: true, params: { color: 0x6e4a3c, metalness: 0, side: THREE.DoubleSide } }, { splash: 0.0, moss: 0.0, streak: 0.7 }),
     galv: kitMaterial(tex.get('galvanized', 512), 'kitGalv', { metalMap: true, sheet: true, params: { side: THREE.DoubleSide } }, { splash: 0.0, moss: 0.0, streak: 0.6 }),
     conc: kitMaterial(conc, 'kitConc', {}, { splash: 0.25, moss: 0.8, streak: 0.4 }),
     siding: kitMaterial(tex.get('siding', 512), 'kitSiding', {}, { splash: 0.4, moss: 0.5, streak: 0.6 }),
@@ -29,14 +31,14 @@ export function buildMill(S, M) {
     green: kitMaterial(null, 'kitGreen', { params: { color: 0x4a5642, roughness: 0.6, metalness: 0.3 } }, { splash: 0.3, moss: 0.2, streak: 0.8 }),
     yellow: kitMaterial(tex.get('paintedMetal', 512), 'kitYellow', { params: { color: 0xd8b030, roughness: 0.6 } }),
     black: kitMaterial(null, 'kitBlack', { params: { color: 0x151515, roughness: 0.7 } }),
-    white: kitMaterial(null, 'kitWhite', { params: { color: 0xc9c6bc, roughness: 0.55 } }),
-    wrap: kitMaterial(null, 'kitWrap', { params: { color: 0x9c988c, roughness: 0.55 } }, { splash: 0.2, moss: 0.0, streak: 0.8 }),
-    trim: kitMaterial(null, 'kitTrim', { params: { color: 0xd8d2c2, roughness: 0.6 } }),
+    white: kitMaterial(null, 'kitWhite', { params: { color: 0xa9a69c, roughness: 0.65 } }, { splash: 0.3, moss: 0.3, streak: 0.8 }),
+    wrap: kitMaterial(null, 'kitWrap', { params: { color: 0x7d796f, roughness: 0.6 } }, { splash: 0.2, moss: 0.0, streak: 0.8 }),
+    trim: kitMaterial(tex.get('concrete', 512), 'kitTrim', { params: { color: 0x9e988a, roughness: 0.75 } }, { splash: 0.35, moss: 0.4, streak: 1.0 }),
     blade: kitMaterial(null, 'kitBlade', { params: { color: 0x5e6266, roughness: 0.38, metalness: 1 } }),
     bulb: new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 3.4, 1.6) }),
   };
   // a corrugated sheet's condition: tint, rustiness, and now and then a newer replacement sheet
-  const sheet = (g, m, tint) => kb.add(g, 'galv', m, 1, [tint, Math.pow(rng.float(0, 1), 1.6), rng.chance(0.12) ? 1 : 0]);
+  const sheet = (g, m, tint, key = 'galv') => kb.add(g, key, m, 1, [tint, Math.pow(rng.float(0, 1), 1.6), rng.chance(0.12) ? 1 : 0]);
   // eased edges only where they catch light at a distance; small parts are plain boxes (a quarter of the vertices)
   const box = (w, hh, d, key, pos, rot, tint = 1, su = 1, sv = su) => kb.at(projUV(Math.min(w, hh, d) > 0.08 ? rbox(w, hh, d, Math.min(w, hh, d) * 0.08, 1) : new THREE.BoxGeometry(w, hh, d), su, sv), key, pos, rot, tint);
   const mem = (a, b, w, d, key = 'timber', tint = null) => kb.add(member(a, b, w, d), key, null, tint ?? rng.float(0.82, 1.1));
@@ -251,11 +253,11 @@ export function buildMill(S, M) {
   for (const s of [-1, 1]) {
     const slopeL = (OD / 2 + 0.45) / Math.cos(RP);
     for (let i = 0; i < Math.ceil((OW + 0.9) / 0.8); i++) {
-      sheet(corrugated(0.84, slopeL), new THREE.Matrix4().compose(V(ox - OW / 2 - 0.45 + 0.42 + i * 0.8, FL + WH + RR / 2 + 0.06 - (0.45 * Math.tan(RP)) / 2, oz + s * (OD / 2 + 0.45) / 2), new THREE.Quaternion().setFromEuler(new THREE.Euler(s * RP, 0, 0)), V(1, 1, 1)), rng.float(0.55, 0.75));
+      sheet(corrugated(0.84, slopeL), new THREE.Matrix4().compose(V(ox - OW / 2 - 0.45 + 0.42 + i * 0.8, FL + WH + RR / 2 + 0.06 - (0.45 * Math.tan(RP)) / 2, oz + s * (OD / 2 + 0.45) / 2), new THREE.Quaternion().setFromEuler(new THREE.Euler(s * RP, 0, 0)), V(1, 1, 1)), rng.float(0.8, 1.05), 'roofPaint');
     }
     box(OW + 0.9, 0.18, 0.03, 'trim', [ox, FL + WH - 0.2, oz + s * (OD / 2 + 0.45)], null, 1, 1);
   }
-  sheet(corrugated(OW + 0.9, 0.3, 1 / 13, 0.004, false), new THREE.Matrix4().compose(V(ox, FL + WH + RR + 0.08, oz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)), V(1, 1, 1)), 0.6);
+  sheet(corrugated(OW + 0.9, 0.3, 1 / 13, 0.004, false), new THREE.Matrix4().compose(V(ox, FL + WH + RR + 0.08, oz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)), V(1, 1, 1)), 0.85, 'roofPaint');
   phys.addBox(ox, FL + WH / 2, oz, OW / 2 + 0.1, WH / 2 + 0.55, OD / 2 + 0.1, 0, 'wood');
   // windows with interior-mapped rooms behind the glass, white trim and sills
   const windows = [];
@@ -284,7 +286,7 @@ export function buildMill(S, M) {
   }
   for (const s of [-1, 1]) mem([ox + OW / 2 + PD - 0.1, oy, dzz + s * 1.5], [ox + OW / 2 + PD - 0.1, FL + 2.3, dzz + s * 1.5], 0.1, 0.1);
   mem([ox + OW / 2 + PD - 0.1, FL + 2.3, dzz - 1.6], [ox + OW / 2 + PD - 0.1, FL + 2.3, dzz + 1.6], 0.1, 0.18);
-  for (let i = 0; i < 4; i++) sheet(corrugated(0.84, PD + 0.3), new THREE.Matrix4().compose(V(ox + OW / 2 + (PD + 0.3) / 2 - 0.1, FL + 2.45 - 0.08, dzz - 1.25 + i * 0.84), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.16, Math.PI / 2, 0, 'YXZ')), V(1, 1, 1)), 0.6);
+  for (let i = 0; i < 4; i++) sheet(corrugated(0.84, PD + 0.3), new THREE.Matrix4().compose(V(ox + OW / 2 + (PD + 0.3) / 2 - 0.1, FL + 2.45 - 0.08, dzz - 1.25 + i * 0.84), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.16, Math.PI / 2, 0, 'YXZ')), V(1, 1, 1)), rng.float(0.8, 1.05), 'roofPaint');
   for (let i = 0; i < 3; i++) box(0.3, 0.05, 1.2, 'board', [ox + OW / 2 + PD + 0.15 + i * 0.28, FL - 0.14 - i * 0.16, dzz], null, 0.75, 0.4, 2);   // steps
   phys.addBox(ox + OW / 2 + PD / 2, (FL + oy) / 2 - 0.02, dzz, PD / 2, (FL - oy) / 2, 1.6, 0, 'wood', { walkable: true });
   const porchGlow = makeGlow(0xffb070, 0.4, 2.2); porchGlow.position.set(ox + OW / 2 + 0.15, FL + 2.3, dzz + 0.75); group.add(porchGlow);
