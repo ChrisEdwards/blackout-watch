@@ -118,6 +118,8 @@ function poseOf(name, t) {
   switch (name) {
     case 'aim': return { aim: 1, aimPitch: pitch };
     case 'walk': return { speed: 1.45, vz: -1.45, aim: 0 };
+    case 'sling': return { speed: 1.45, vz: -1.45, relax: 1 };
+    case 'slingidle': return { relax: 1 };
     case 'patrol': return { speed: 2.2, vz: -2.2, aim: 0.8, aimPitch: pitch };
     case 'run': return { speed: 3.2, vz: -3.2 };
     case 'strafe': return { speed: 2.2, vx: 2.2, aim: 1, aimPitch: pitch };
@@ -164,7 +166,7 @@ function frame() {
       const dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]], [hx, hz] = dirs[($('pose').value === 'hit' ? Math.floor(T / 1.2) : soldiers.indexOf(s) >> ($('compare').checked ? 1 : 0)) % 4];
       if (P.hit && T - (s.hitT ?? -1) > 0.5) { s.hitT = T; s.hit(hx, hz); }
       if (P.die && !s.dead) s.die(hx, hz, hz > 0);
-      s.animate(dt, { speed: P.speed || 0, crouch: P.crouch || 0, aim: P.aim || 0, aimPitch: P.aimPitch || 0, vx: wx, vz: wz, yaw: s.yaw });
+      s.animate(dt, { speed: P.speed || 0, crouch: P.crouch || 0, aim: P.aim || 0, relax: P.relax || 0, aimPitch: P.aimPitch || 0, vx: wx, vz: wz, yaw: s.yaw });
     }
   }
   // follow the focused soldier

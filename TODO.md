@@ -23,7 +23,7 @@
 - [x] The build failed to publish the last artifacts to github pages. Not sure why. Fix it if it's still an issue.
 - [x] The ragdoll when soldiers die let the limbs bend the wrong direction like a contortionist. I looks creepy. Set limits on the  way the joints can move.
 - [x] I killed a soldier in the tower and he fell out of the tower and stayed suspended in mid-air dead to the right of the tower. he should have fallen dead to the ground.
-- [ ] Soldiers always hold their gun out...that's not natural when they are normally walking...or even running. A soldier is running from me after I shot him with his gun out and it looked awkward.
+- [x] Soldiers always hold their gun out...that's not natural when they are normally walking...or even running. A soldier is running from me after I shot him with his gun out and it looked awkward.
 - [x] (S) The power lines go UNDER the 18-wheelr. Need a pylon in the right place or somthing. They also go THROUGH the building next to it.
 - [ ] Replace the people in the helicopter with actual soldier models (with differnt clothes since they aren't the enemy), and make the gunner actually move the gun when he shoots, and hoave the pilot and copilot move like they are flying.
 - [ ] The helath and ammo pickups re odd colors and not indicator of what they are. Make them obvious and how the best games show them. 

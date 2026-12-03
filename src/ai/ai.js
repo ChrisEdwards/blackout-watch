@@ -34,7 +34,7 @@ export class Enemy {
     this.know = { pos: null, time: -100, visible: false, seen: false };
     this.moveTarget = null; this.run = false;
     this.cover = null; this.inCover = false;
-    this.crouch = 0; this.aim = 0;
+    this.crouch = 0; this.aim = 0; this.relax = 1; this.firingT = -9;
     this.burstLeft = 0; this.fireCD = 1 + Math.random(); this.shotIdx = 0;
     this.suppression = 0;
     this.perceiveT = Math.random() * 0.2;
@@ -560,7 +560,7 @@ export class AIManager {
       const d2 = e.pos.distanceToSquared(P.pos);
       e.model.setDetail(d2 < 28 * 28 ? 0 : 1);
       const gnd = e.model.groundAt; if (d2 > 35 * 35) e.model.groundAt = null;
-      e.model.animate(dt, { speed: Math.hypot(e.vel.x, e.vel.z), crouch: e.crouch, aim: e.aim, aimPitch, firing: e.firingT > 0, vx: e.vel.x, vz: e.vel.z, yaw: e.yaw, wantX: e.wantX, wantZ: e.wantZ });
+      e.model.animate(dt, { speed: Math.hypot(e.vel.x, e.vel.z), crouch: e.crouch, aim: e.aim, relax: e.relax, aimPitch, firing: e.firingT > 0, vx: e.vel.x, vz: e.vel.z, yaw: e.yaw, wantX: e.wantX, wantZ: e.wantZ });
       e.model.groundAt = gnd;
       e._updateTransform();
       // shadows only for nearby soldiers
@@ -631,6 +631,7 @@ export class AIManager {
     if (e.reactT > 0) { e.reactT -= dt; }
     e.decideT -= dt;
     const now = ctx.time;
+    e.relax = e.state === 'patrol' ? 1 : 0; // weapon stance: sling carry on patrol (src/ai/soldier.js animate)
     if (e.state === 'patrol') {
       e.aim = 0; e.crouch = 0; e.run = false;
       if (e.guard || !e.route) {
@@ -648,7 +649,7 @@ export class AIManager {
       }
     } else if (e.state === 'suspicious') {
       e.suspT -= dt;
-      e.aim = 0.5; e.run = false;
+      e.aim = 0; e.run = false; // low ready: alert, rifle down, eyes up
       if (e.suspect) {
         const d = Math.hypot(e.suspect.x - e.pos.x, e.suspect.z - e.pos.z);
         e.moveTarget = d > 3 && e.suspT < 5 ? e.suspect : null;
@@ -659,7 +660,11 @@ export class AIManager {
       const age = now - e.know.time;
       const threat = e.know.pos || P.pos;
       const dist = e.pos.distanceTo(threat);
-      e.aim = 1;
+      // shoulder the rifle only to engage (seen target, a burst on, suppressing from cover, or just fired) and hold it
+      // up a moment after; otherwise low ready, and high port on the run. A rifle is never carried shouldered.
+      const engaging = e.burstLeft > 0 || (e.firingT ?? -9) > -1.2 || (e.know.visible && (!e.run || dist < 15)) || (e.inCover && e.know.seen && age < 3);
+      e.aimHold = engaging ? 1.4 : Math.max(0, (e.aimHold || 0) - dt);
+      e.aim = e.run && dist > 15 ? 0 : e.aimHold > 0 ? 1 : 0.1;
       if (age > 22 && !e.objective) { e.state = 'search'; e.searchT = 15; e.moveTarget = threat.clone(); e.run = false; this.barks.say(e, 'search', { squadCD: 15 }); }
       // decide movement (a breacher follows its own plan)
       if (e.breach) { this._breach(e, dt); if (e.breach) e.decideT = 0.5; }
@@ -714,7 +719,7 @@ export class AIManager {
       else if (!e.run) e.yaw = turnTo(e.yaw, ty, 7, dt, e);
       else if (dist < 25) e.faceYaw = ty; // running close by: _move leans the heading toward the threat
     } else if (e.state === 'search') {
-      e.searchT -= dt; e.aim = 0.8; e.crouch = 0.2;
+      e.searchT -= dt; e.aim = 0.5; e.crouch = 0.2; // high ready: rifle half up, sweeping
       if (e.moveTarget && e.pos.distanceTo(e.moveTarget) < 2) e.moveTarget = e.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 20, 0, (Math.random() - 0.5) * 20));
       if (e.searchT <= 0) { e.state = e.route ? 'patrol' : 'patrol'; e.moveTarget = null; }
     }
@@ -830,6 +835,7 @@ export class AIManager {
     if (e.run && d > 15) return;
     if (e.fireCD > 0) return;
     if (e.burstLeft <= 0) {
+      if (e.model.aim < 0.8) { e.aimHold = 1.4; return; } // the rifle comes up to the shoulder before the first round
       if (e.suppression > 0.75 && e.inCover && Math.random() < 0.6) { e.fireCD = 0.8; return; }
       // attack tokens: only so many hostiles may be shooting at you at once; the rest hold, then rotate in
       if (!this._token(e, D.attackers)) { e.fireCD = 0.35 + Math.random() * 0.5; return; }

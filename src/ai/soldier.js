@@ -122,6 +122,15 @@ const AX = {
 };
 const ELBOW = new THREE.Vector3(0, 0, 1), KNEE = new THREE.Vector3(0, 0, -1);
 
+// sling carry, root space: the muzzle points down, left and a little forward across the body (about 45 degrees), the
+// rifle's top faces out and up to the left. Built from directions, since Euler angles pinch near muzzle-down.
+const SLING_Q = (() => {
+  const back = new THREE.Vector3(0.55, 0.72, 0.42).normalize();                 // rifle +z (toward the butt)
+  const up = new THREE.Vector3(-0.45, 0.35, -0.82); up.addScaledVector(back, -up.dot(back)).normalize();
+  const x = new THREE.Vector3().crossVectors(up, back);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, up, back));
+})();
+
 // hand frames on the rifle (rifle space): fist hole on the pistol grip / handguard
 const HAND = (() => {
   const gUp = RIFLE.gripUp, fwd = new THREE.Vector3(0, 0, -1);
@@ -185,6 +194,7 @@ export class SoldierModel {
     this.dead = false; this.fall = 0; this.fallVel = 0; this.fallDir = 1; this.deathT = 0;
     this.groundAt = null;           // optional (x, z, yHint) => world ground height, for foot IK on slopes
     this.lookYaw = 0; this.lookPitch = 0;
+    this.relax = 0; this.freeL = 0; this.oneHand = rand() < 0.6 ? 1 : 0; // most carry one-handed on patrol
   }
 
   _mesh(D) {
@@ -204,8 +214,13 @@ export class SoldierModel {
     this.lod.forEach((m, i) => { if (m) m.visible = i === d; });
   }
 
-  // speed m/s, crouch 0..1, aim 0..1, aimPitch radians; vx/vz world velocity and yaw improve the gait
-  animate(dt, { speed = 0, crouch = 0, aim = 0, aimPitch = 0, firing = false, vx, vz, yaw, wantX, wantZ } = {}) {
+  // speed m/s, crouch 0..1, aimPitch radians; vx/vz world velocity and yaw improve the gait.
+  // Weapon stance, as soldiers really carry a rifle (and as Ghost Recon / ArmA / The Last of Us stage their NPCs):
+  //   relax 1: sling carry on patrol, muzzle well down across the body, support hand off the gun and swinging
+  //   aim 0, relax 0: low ready (alert), butt in the shoulder pocket, muzzle 35 degrees down
+  //   running (from speed): high port, rifle diagonal across the chest
+  //   aim 1: shouldered, only while actually engaging
+  animate(dt, { speed = 0, crouch = 0, aim = 0, relax = 0, aimPitch = 0, firing = false, vx, vz, yaw, wantX, wantZ } = {}) {
     dt = Math.min(dt, 0.05);
     const B = this.b;
     if (this.fire > this._lastFire + 0.5) this.recoil = 1;
@@ -228,6 +243,7 @@ export class SoldierModel {
     this.speed = damp(this.speed, speed, 8, dt);
     this.crouch = damp(this.crouch, crouch, 6, dt);
     this.aim = damp(this.aim, aim, 8, dt);
+    this.relax = damp(this.relax, relax, 3, dt);
     this.aimPitch = damp(this.aimPitch, aimPitch, 10, dt);
     this.flinch = damp(this.flinch, 0, 6, dt);
     this.recoil = damp(this.recoil, 0, 14, dt);
@@ -282,10 +298,14 @@ export class SoldierModel {
     const qAim = qe(this.aimPitch + swayY * (1 - a * 0.7) + this.recoil * 0.1, swayX * (1 - a * 0.7) + 0.02, 0, new THREE.Quaternion());
     const qLow = qe(-0.62 + this.aimPitch * 0.25 + swayY, 0.42 + swayX, 0.18, new THREE.Quaternion());
     const qRun = qe(0.55 + swayY, 0.95, -0.45 + swayX, new THREE.Quaternion());
-    const qR = qLow.clone().slerp(qRun, run * (1 - a)).slerp(qAim, a);
+    // sling carry: the rifle hangs muzzle-down across the belly, butt off the shoulder by the ribs, and swings a little
+    const rl = this.relax * (1 - a) * (1 - kn);
+    const qRelax = SLING_Q.clone().premultiply(qe(swayY * 1.2, swayX * 0.6, swayX * 0.5, _q));
+    const qR = qLow.clone().slerp(qRelax, rl).slerp(qRun, run * (1 - a)).slerp(qAim, a);
     const anchorLow = _s.copy(anchor).add(_t.set(0.0, -0.06, 0.02));
+    const anchorRelax = anchorLow.clone().add(_t.set(0.01, -0.1, -0.08));
     const anchorRun = _j.set(0.12, B.hips.position.y + 0.1, B.hips.position.z - 0.2);
-    const butt = anchorLow.clone().lerp(anchorRun, run * (1 - a)).lerp(anchor, a);
+    const butt = anchorLow.clone().lerp(anchorRelax, rl).lerp(anchorRun, run * (1 - a)).lerp(anchor, a);
     const rPos = butt.sub(RIFLE.butt.clone().applyQuaternion(qR)).addScaledVector(new THREE.Vector3(0, 0, 1).applyQuaternion(qR), this.recoil * 0.04);
     B.rifle.position.copy(rPos); B.rifle.quaternion.copy(qR);
     B.rifle.updateMatrixWorld(true);
@@ -370,6 +390,9 @@ export class SoldierModel {
 
     }
 
+    // ---- the support hand lets go in a sling carry and swings with the stride (opposite the left leg)
+    if (!this.old) this._freeArm(rl * this.oneHand, rootQ, mv, dt);
+
     // ---- sprung radio antenna
     this._antenna(dt);
   }
@@ -439,6 +462,27 @@ export class SoldierModel {
       setWorldQuat(B['foot' + s], q);
       B['toe' + s].quaternion.slerp(qe(s === 'R' ? 1.1 : 0, 0, 0, _qp), kn);
     }
+  }
+
+  _freeArm(k, rootQ, mv, dt) {
+    this.freeL = damp(this.freeL, k, 4, dt);
+    const f = smoothstep(0, 1, this.freeL);
+    if (f < 0.01) return;
+    const B = this.b, rootInv = _m.copy(this.root.matrixWorld).invert();
+    const fr = _s.setFromMatrixPosition(B.footR.matrixWorld).applyMatrix4(rootInv), fl = _d.setFromMatrixPosition(B.footL.matrixWorld).applyMatrix4(rootInv);
+    // fr.z - fl.z < 0 when the right foot leads (forward is -z): then the left arm swings forward
+    this.swing = damp(this.swing ?? 0, Math.max(-0.2, Math.min(0.2, (fr.z - fl.z) * 0.42)) * mv, 12, dt);
+    const sh = _p.setFromMatrixPosition(B.uArmL.matrixWorld);
+    const handNow = _j.setFromMatrixPosition(B.handL.matrixWorld);
+    const hang = _t.set(-0.07, -0.55, this.swing + 0.03 * (1 - mv)).applyQuaternion(rootQ).add(sh);
+    const target = handNow.clone().lerp(hang, f);
+    const pole = _a1.set(-0.25, -0.1, 1).normalize().applyQuaternion(rootQ).clone();
+    const qOld = B.handL.getWorldQuaternion(new THREE.Quaternion());
+    ik2(B.uArmL, B.fArmL, target, pole, LIMB.upper, LIMB.fore, AX.uArmL, AX.fArmL, ELBOW);
+    B.fArmL.updateMatrixWorld(true);
+    // relaxed hand: in line with the forearm, fingers curled a touch toward the thigh
+    const qRel = B.fArmL.getWorldQuaternion(new THREE.Quaternion()).multiply(qe(0.25, 0, 0, _q));
+    setWorldQuat(B.handL, qOld.slerp(qRel, f));
   }
 
   // keep the handguard inside the support arm's reach: roll that shoulder toward it, then tuck the rifle in
