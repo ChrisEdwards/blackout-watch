@@ -49,6 +49,55 @@ function stumpRayRadius(S, h) {
   return S.rb + (S.rt - S.rb) * Math.min(1, h / S.h);
 }
 
+// Boulder for bullets: Moller-Trumbore against the mesh triangles in rock-local space (props.js buildRockTris)
+function rockLocal(R, x, y, z, out) { // world offset from rock origin -> local (undo yaw, scale)
+  const lx = x * R.c - z * R.sn, lz = x * R.sn + z * R.c, k = 1 / R.s;
+  out[0] = lx * k; out[1] = y * k; out[2] = lz * k;
+}
+const _rl = [0, 0, 0];
+let _rockN = null; // local normal of the last hit triangle
+function rayRockMesh(o, d, R, maxT) {
+  const P = R.prof, T = P.tris;
+  rockLocal(R, o.x - R.ox, o.y - R.oy, o.z - R.oz, _rl);
+  const px = _rl[0], py = _rl[1], pz = _rl[2];
+  rockLocal(R, d.x, d.y, d.z, _rl);
+  const dx = _rl[0] * R.s, dy = _rl[1] * R.s, dz = _rl[2] * R.s; // unit direction in local units
+  const b = px * dx + py * dy + pz * dz, cc = px * px + py * py + pz * pz - P.rmax * P.rmax;
+  const disc = b * b - cc;
+  if (disc < 0 || -b + Math.sqrt(disc) < 0) return -1;
+  let best = maxT / R.s, hit = -1;
+  for (let i = 0; i < T.length; i += 9) {
+    const e1x = T[i + 3] - T[i], e1y = T[i + 4] - T[i + 1], e1z = T[i + 5] - T[i + 2];
+    const e2x = T[i + 6] - T[i], e2y = T[i + 7] - T[i + 1], e2z = T[i + 8] - T[i + 2];
+    const hx = dy * e2z - dz * e2y, hy = dz * e2x - dx * e2z, hz = dx * e2y - dy * e2x;
+    const det = e1x * hx + e1y * hy + e1z * hz;
+    if (Math.abs(det) < 1e-12) continue;
+    const inv = 1 / det, sx = px - T[i], sy = py - T[i + 1], sz = pz - T[i + 2];
+    const u = (sx * hx + sy * hy + sz * hz) * inv;
+    if (u < 0 || u > 1) continue;
+    const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+    const v = (dx * qx + dy * qy + dz * qz) * inv;
+    if (v < 0 || u + v > 1) continue;
+    const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+    if (t >= 0 && t < best) { best = t; hit = i; }
+  }
+  if (hit < 0) return -1;
+  const i = hit;
+  const e1x = T[i + 3] - T[i], e1y = T[i + 4] - T[i + 1], e1z = T[i + 5] - T[i + 2];
+  const e2x = T[i + 6] - T[i], e2y = T[i + 7] - T[i + 1], e2z = T[i + 8] - T[i + 2];
+  _rockN = [e1y * e2z - e1z * e2y, e1z * e2x - e1x * e2z, e1x * e2y - e1y * e2x];
+  return best * R.s;
+}
+const _ro = { x: 0, y: 0, z: 0 };
+function rockNormal(R, p, d, n) {
+  // re-cast from just before the hit point so the normal belongs to this rock, not the last one tested
+  _ro.x = p.x - d.x * 0.05; _ro.y = p.y - d.y * 0.05; _ro.z = p.z - d.z * 0.05;
+  rayRockMesh(_ro, d, R, 0.2);
+  const g = _rockN || [0, 1, 0];
+  // local -> world (re-apply yaw); outward = away from rock origin
+  n.set(g[0] * R.c + g[2] * R.sn, g[1], -g[0] * R.sn + g[2] * R.c).normalize();
+}
+
 export class PhysicsWorld {
   constructor(terrain) {
     this.terrain = terrain;
@@ -201,6 +250,7 @@ export class PhysicsWorld {
       if (y < c.y0 || y > c.y1) return -1;
       return t;
     }
+    if (c.type === SPH && c.rayRock) return rayRockMesh(o, d, c.rayRock, maxT);
     if (c.type === SPH) {
       const ox = o.x - c.x, oy = o.y - c.y, oz = o.z - c.z;
       const b = ox * d.x + oy * d.y + oz * d.z;
@@ -234,6 +284,8 @@ export class PhysicsWorld {
     const n = new THREE.Vector3();
     if (c.type === CYL) {
       n.set(p.x - c.x, 0, p.z - c.z).normalize();
+    } else if (c.type === SPH && c.rayRock) {
+      rockNormal(c.rayRock, p, d, n);
     } else if (c.type === SPH) {
       n.set(p.x - c.x, p.y - c.y, p.z - c.z).normalize();
     } else if (c.rayCyl) {

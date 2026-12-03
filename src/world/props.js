@@ -28,6 +28,18 @@ export function makeBoulderGeometry(seed, detail = 4) {
   return g;
 }
 
+// Boulder triangles (local space) so bullets hit the visible rock surface, not a fitted sphere
+function buildRockTris(geo) {
+  const p = geo.attributes.position, tris = new Float32Array(p.count * 3);
+  let rmax = 0;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    tris[i * 3] = x; tris[i * 3 + 1] = y; tris[i * 3 + 2] = z;
+    rmax = Math.max(rmax, Math.hypot(x, y, z));
+  }
+  return { tris, rmax };
+}
+
 function triplanarRockMaterial(tex) {
   const rock = tex.get('granite', 1024), moss = tex.get('moss', 512);
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, color: 0xffffff });
@@ -92,6 +104,7 @@ export class Props {
     const rng = new RNG(4242);
     this.rockMat = triplanarRockMaterial(tex);
     const geos = [0, 1, 2, 3, 4, 5].map(i => makeBoulderGeometry(i + 1, 4));
+    const profiles = geos.map(g => buildRockTris(g));
     const rocks = [];
     const S = this.ctx.sitesExclusion;
     const addRock = (x, z, s, opts = {}) => {
@@ -101,7 +114,11 @@ export class Props {
       const it = { x, y: y - s * sink, z, s, rot: rng.float(0, 6.28), g: gi };
       rocks.push(it);
       // colliders: main sphere + a squat lower sphere for footprint
-      physics.addSphere(x, it.y + s * 0.05, z, s * 0.82, 'rock');
+      const prof = profiles[gi];
+      physics.addSphere(x, it.y + s * 0.05, z, s * 0.82, 'rock', {
+        bound: prof.rmax * s + 0.1, // grid cells must cover the whole visible rock, not just the walking sphere
+        rayRock: { prof, s, ox: x, oy: it.y, oz: z, c: Math.cos(it.rot), sn: Math.sin(it.rot) },
+      });
       if (s > 0.9) this._coverAround(x, z, s * 0.9 + 0.55, s * 0.7, 'rock');
       return it;
     };
