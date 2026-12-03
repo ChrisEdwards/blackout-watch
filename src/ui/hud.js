@@ -135,6 +135,7 @@ export class HUD {
     this.hpSegs.forEach((s, i) => s.classList.toggle('off', i >= on));
     $('#hpBar').classList.toggle('low', P.hp < 35);
     $('#stam i').style.width = (P.stamina / P.staminaMax * 100) + '%';
+    $('#stam').classList.toggle('winded', !!P.winded);
     $('#classTag').textContent = `${P.cls.name} · ${P.cls.tier}`;
     // weapon
     const wp = W.w, def = wp.def;

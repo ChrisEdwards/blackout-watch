@@ -90,4 +90,14 @@ export function smoothstep(a, b, x) {
 }
 export const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 export const lerp = (a, b, t) => a + (b - a) * t;
+/** |sin(x)| with the footfall cusp rounded off (eps sets how soft): a step lands with weight but no one-frame snap */
+export const softAbsSin = (x, eps = 0.18) => (Math.sqrt(Math.sin(x) ** 2 + eps * eps) - eps) / (Math.sqrt(1 + eps * eps) - eps);
 export const damp = (a, b, lambda, dt) => lerp(a, b, 1 - Math.exp(-lambda * dt));
+/** Exact critically damped spring (Daniel Holden, "Spring-It-On"). Unlike damp() it starts and settles with zero
+ *  velocity, so a changing target never pops. s = { x, v }; goalVel lets it track a moving goal without lag. */
+export function spring(s, goal, omega, dt, goalVel = 0) {
+  const c = goal + (2 * goalVel) / omega; // goal shifted so a constant goal velocity is matched exactly
+  const j0 = s.x - c, j1 = s.v + j0 * omega, e = Math.exp(-omega * dt);
+  s.x = e * (j0 + j1 * dt) + c; s.v = e * (s.v - j1 * omega * dt);
+  return s.x;
+}

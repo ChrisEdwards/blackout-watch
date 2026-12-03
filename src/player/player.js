@@ -1,11 +1,13 @@
 // First-person controller: ~0.13s acceleration, tactical sprint + combat slide, generous step-up,
 // 100ms coyote time + jump buffering, slope sliding, camera choreography, finite health & healing.
 import * as THREE from 'three';
-import { damp, clamp, lerp } from '../core/noise.js';
+import { damp, clamp, lerp, spring, softAbsSin } from '../core/noise.js';
 import { HP_MAX, MED, difficultyOf } from '../rules/rules.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const STAND = 1.64, CROUCH = 1.08, SLIDE = 0.78;
+const WIND_RECOVER = 0.3, REGEN_DELAY = 0.5, WIND_DELAY = 1.0; // stamina fraction to shake off winded; seconds before regen
+
 
 export class Player {
   constructor(ctx, cls) {
@@ -21,9 +23,14 @@ export class Player {
     this.stance = 'stand'; // stand | crouch | slide
     this.eye = STAND; this.eyeSmooth = STAND;
     this.stepSmooth = 0;
+    this.camY = { x: 0, v: 0 }; this._footY = null; // ground follow spring for the eye (smooths terrain kinks)
     this.slideT = 0;
     this.stamina = cls.move.stamina; this.staminaMax = cls.move.stamina;
     this.sprinting = false;
+    // winded: an emptied stamina bar locks sprint until it refills past WIND_RECOVER (hysteresis, as Apex / Battlefield do),
+    // so a held sprint key can't flicker sprint on and off every few frames at empty stamina
+    this.winded = false; this.regenWait = 0; this.sprintBlock = 0;
+    this.sprintK = 0; // smoothed 0..1 sprint amount: everything visual reads this, never the boolean
     this.hp = HP_MAX;
     this.meds = cls.meds + (difficultyOf(ctx.settings).meds || 0);
     this.lastHighT = -10; // last time Wraith was healthy (see the death's-door gate in takeDamage)
@@ -55,6 +62,7 @@ export class Player {
     this.vel.set(0, 0, 0);
     this.yaw = yaw; this.pitch = 0;
     this.onGround = true;
+    this._footY = null;
   }
 
   get eyePos() { return this.camera.position; }
@@ -160,11 +168,21 @@ export class Player {
     this.eye = this.stance === 'stand' ? STAND : this.stance === 'crouch' ? CROUCH : SLIDE;
 
     // ---- stamina / sprint ----
-    this.sprinting = wantsSprint && this.stance === 'stand' && this.stamina > 0.05 && this.onGround && wishLen > 0;
-    if (this.sprinting) this.stamina = Math.max(0, this.stamina - dt);
-    else this.stamina = Math.min(this.staminaMax, this.stamina + dt * M.staminaRegen * (this.speed < 0.5 ? 1.4 : 1));
-    if (this.stamina <= 0.05 && !this._exhaustedBreath) { this._exhaustedBreath = true; ctx.audio?.play('breath', { volume: 0.45 }); }
-    if (this.stamina > this.staminaMax * 0.5) this._exhaustedBreath = false;
+    // a one-frame hop off a crest (coyote time) keeps the sprint; firing blocks it for a moment (sprintBlock)
+    this.sprintBlock = Math.max(0, this.sprintBlock - dt);
+    const wasSprinting = this.sprinting;
+    this.sprinting = wantsSprint && !this.winded && this.sprintBlock <= 0 && this.stance === 'stand' && this.stamina > 0 && (this.onGround || this.coyote > 0) && wishLen > 0;
+    if (this.sprinting) {
+      this.stamina = Math.max(0, this.stamina - dt);
+      if (this.stamina <= 0) { this.winded = true; ctx.audio?.play('breath', { volume: 0.45 }); }
+    } else {
+      // regen waits a beat after a sprint (longer when winded), then refills
+      if (wasSprinting) this.regenWait = this.winded ? WIND_DELAY : REGEN_DELAY;
+      this.regenWait = Math.max(0, this.regenWait - dt);
+      if (this.regenWait <= 0) this.stamina = Math.min(this.staminaMax, this.stamina + dt * M.staminaRegen * (this.speed < 0.5 ? 1.4 : 1));
+    }
+    if (this.winded && this.stamina >= this.staminaMax * WIND_RECOVER) this.winded = false;
+    this.sprintK = damp(this.sprintK, this.sprinting ? 1 : 0, 9, dt);
 
     // ---- target speed ----
     let speed = M.walk;
@@ -286,9 +304,9 @@ export class Player {
     // head bob
     const sp = this.onGround ? this.speed : 0;
     this.bobAmt = damp(this.bobAmt, Math.min(1, sp / 7), 8, dt);
-    this.bobPhase += sp * dt * (this.sprinting ? 1.45 : 1.75);
+    this.bobPhase += sp * dt * lerp(1.75, 1.45, this.sprintK);
     const bobK = s.headBob * this.bobAmt * (1 - this.ads * 0.85) * (this.stance === 'slide' ? 0 : 1);
-    const bobY = Math.abs(Math.sin(this.bobPhase)) * 0.045 * bobK * (this.sprinting ? 1.6 : 1) - 0.02 * bobK;
+    const bobY = softAbsSin(this.bobPhase) * 0.045 * bobK * lerp(1, 1.6, this.sprintK) - 0.02 * bobK;
     const bobX = Math.cos(this.bobPhase) * 0.028 * bobK;
     // strafe roll
     const lx = this.vel.x * Math.cos(this.yaw) - this.vel.z * Math.sin(this.yaw);
@@ -303,15 +321,21 @@ export class Player {
     const shr = Math.sin(t * 29.3) * 0.02 * sh;
     // FOV
     this.fovKick = Math.max(0, this.fovKick - dt * 1.5);
-    let fov = s.fov + (this.sprinting ? 7 : 0) * (1 - this.ads) + (this.stance === 'slide' ? 9 : 0);
+    let fov = s.fov + 7 * this.sprintK * (1 - this.ads) + (this.stance === 'slide' ? 9 : 0);
     fov = fov / lerp(1, this.adsZoom, this.ads);
     this.camera.fov = damp(this.camera.fov, fov, this.ads > 0.05 ? 18 : 9, dt);
     this.camera.updateProjectionMatrix();
     const c = this.camera;
     const cosY = Math.cos(this.yaw), sinY = Math.sin(this.yaw);
+    // the eye follows the feet through a velocity-matched spring: no lag on a steady slope, but each terrain
+    // facet edge or root the capsule rides over at a sprint is rounded off instead of jolting the view and gun
+    const fy = this.pos.y, cy = this.camY;
+    if (this._footY == null || Math.abs(fy - cy.x) > 0.6 || dt <= 0) { cy.x = fy; cy.v = 0; }
+    else spring(cy, fy, 22, dt, this.onGround ? (fy - this._footY) / dt : this.vel.y);
+    this._footY = fy;
     c.position.set(
       this.pos.x + bobX * cosY,
-      this.pos.y + this.eyeSmooth + this.stepSmooth + bobY + this.dip,
+      cy.x + this.eyeSmooth + this.stepSmooth + bobY + this.dip,
       this.pos.z - bobX * sinY,
     );
     c.rotation.set(this.pitch + shy, this.yaw + shx, this.roll + shr);

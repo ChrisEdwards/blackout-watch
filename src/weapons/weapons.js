@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { WEAPONS, recoilKick } from '../rules/rules.js';
 import { buildWeaponModel, initWeaponMaterials, setScopeAim } from './models.js';
 import { buildReloadScript, poseReload, poseDrop, ramp } from './reloadAnims.js';
-import { damp, clamp, lerp } from '../core/noise.js';
+import { damp, clamp, lerp, spring, softAbsSin } from '../core/noise.js';
 
 // which recorded valley echo follows each weapon's shot
 const TAILS = { rifle: 'tailRifle', lmg: 'tailRifle', carbineSup: 'tailRifle', sniper: 'tailSniper', shotgun: 'tailShotgun', pistol: 'tailPistol' };
@@ -130,7 +130,9 @@ export class WeaponSystem {
     const trigger = canAct && input.act('fire');
     const trigHit = canAct && input.actHit('fire');
     const mode = def.modes[w.mode];
-    if (P.sprinting && trigHit) P.sprinting = false;
+    // firing out of a sprint ends it for a moment (instead of for one frame, which made the view flicker)
+    if (P.sprinting && trigHit) { P.sprinting = false; P.sprintBlock = 0.45; }
+    if (trigger && !P.sprinting) P.sprintBlock = Math.max(P.sprintBlock, 0.3);
     if (trigger && (this.state === 'idle' || (this.state === 'reload' && def.perShell && w.mag > 0)) && this.cooldown <= 0 && !P.sprinting) {
       if (this.state === 'reload') this._setState('idle', 0);
       const auto = mode === 'auto';
@@ -339,8 +341,9 @@ export class WeaponSystem {
     const a = ease(this.ads);
     const pos = hip.clone().lerp(adsPos, a);
     let rx = 0, ry = 0, rz = 0;
-    this.sprintPose = damp(this.sprintPose, P.sprinting && this.state !== 'reload' ? 1 : 0, 10, dt);
-    this.lowered = damp(this.lowered, P.healing > 0 || this.state === 'throw' ? 1 : 0, 10, dt);
+    // pose blends ride critically damped springs: they ease in and out, so a sprint ending (or a throw) never pops the gun
+    this.sprintPose = spring(this._sprS ??= { x: 0, v: 0 }, P.sprinting && this.state !== 'reload' ? 1 : 0, 13, dt);
+    this.lowered = spring(this._lowS ??= { x: 0, v: 0 }, P.healing > 0 || this.state === 'throw' ? 1 : 0, 13, dt);
     const sp = this.sprintPose;
     pos.x += -0.06 * sp; pos.y += -0.05 * sp; rx += -0.35 * sp; ry += 0.75 * sp; rz += 0.25 * sp;
     // state animations
@@ -377,7 +380,7 @@ export class WeaponSystem {
     // movement bob
     const bob = P.bobAmt * (1 - a * 0.8);
     pos.x += Math.cos(P.bobPhase) * 0.008 * bob * (1 + sp);
-    pos.y += -Math.abs(Math.sin(P.bobPhase)) * 0.01 * bob * (1 + sp);
+    pos.y += -softAbsSin(P.bobPhase) * 0.01 * bob * (1 + sp);
     // sway & kick
     pos.x += this.swayX + bx * 0.6; pos.y += this.swayY + by * 0.6;
     pos.z += this.kick * 0.035 * (1 - a * 0.4);

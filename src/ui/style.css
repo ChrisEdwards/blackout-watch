@@ -150,6 +150,8 @@ canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
 #hpBar.low i.off { background: rgba(255,75,58,0.12); }
 #stam { height: 2px; background: rgba(143,227,255,0.12); margin-top: 6px; }
 #stam i { display: block; height: 100%; width: 100%; background: var(--cyan); opacity: 0.8; }
+#stam.winded i { background: #ffb347; animation: winded 0.9s ease-in-out infinite; }
+@keyframes winded { 50% { opacity: 0.35; } }
 #meds { margin-top: 10px; font-size: 14px; letter-spacing: 0.18em; color: var(--dim); display: flex; gap: 18px; }
 #meds b { color: var(--text); font-family: var(--mono); font-size: 16px; margin-left: 4px; }
 #meds .k, #gadgets .k { font-family: var(--mono); font-size: 10px; color: var(--amber); border: 1px solid rgba(255,179,71,0.4); padding: 0 4px; margin-right: 4px; letter-spacing: 0.05em; }
