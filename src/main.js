@@ -61,6 +61,10 @@ if (import.meta.env.DEV) window.__dev = {
     P.spawn(d.x + (d.x - h.group.position.x) * 0.6, d.z + (d.z - h.group.position.z) * 0.6, 0);
     P.yaw = Math.atan2(-(d.x - P.pos.x), -(d.z - P.pos.z)); P.pitch = -0.05;
   },
+  // ground height: __dev.h(x, z); free look from ground level: __dev.lookG([x,dy,z], [tx,dy,tz]) (dy added to terrain height)
+  h: (x, z) => game.ctx.terrain.heightAt(x, z),
+  wires: () => game.ctx.structures.wireVerts,
+  lookG(f, t, fov) { const h = this.h; return this.look([f[0], h(f[0], f[2]) + f[1], f[2]], [t[0], h(t[0], t[2]) + t[1], t[2]], fov); },
   // free camera: __dev.look([x,y,z], [tx,ty,tz]); __dev.tree(i, dist, eyeH, lookH) frames a forest tree; __dev.look() resets
   look(from, to, fov = 50) {
     if (!from) { game.debugView = null; return; }

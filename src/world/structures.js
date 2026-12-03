@@ -544,31 +544,58 @@ export class Structures {
       const path = smoothPoly(r, 6);
       const L = polyLength(path);
       const poles = [];
+      const place = (x, z, yaw) => {
+        const y = this.h(x, z);
+        this.batch.add(cylGeo(0.14, 0.18, 10, 8, 1.5), 'planks', [x, y + 5, z]);
+        this.batch.add(boxGeo(2.4, 0.14, 0.14, 1), 'planks', [x, y + 9.2, z], [0, yaw, 0]);
+        this.ctx.physics.addCylinder(x, z, 0.18, y - 1, y + 10, 'wood');
+        return { x, y: y + 9.3, z, yaw };
+      };
       for (let s = 4; s < L; s += 34) {
         const p = polyAt(path, s);
         const x = p.x - p.tz * 7.5, z = p.z + p.tx * 7.5;
         if (this.ctx.sitesExclusion(x, z, -10)) continue;
-        const y = this.h(x, z);
-        const yaw = -Math.atan2(p.tz, p.tx) + Math.PI / 2;
-        this.batch.add(cylGeo(0.14, 0.18, 10, 8, 1.5), 'planks', [x, y + 5, z]);
-        this.batch.add(boxGeo(2.4, 0.14, 0.14, 1), 'planks', [x, y + 9.2, z], [0, yaw, 0]);
-        this.ctx.physics.addCylinder(x, z, 0.18, y - 1, y + 10, 'wood');
-        poles.push({ x, y: y + 9.3, z, yaw });
+        poles.push(place(x, z, -Math.atan2(p.tz, p.tx) + Math.PI / 2));
+      }
+      // a wire must clear whatever it crosses: where a span would dip below the ground (a hill between two poles)
+      // add a pole at the worst spot, so a line never runs under a truck or through the hill
+      const CLEAR = 6.5, SAMPLES = 24;
+      for (let pass = 0; pass < 6; pass++) {
+        let added = false;
+        for (let i = 0; i < poles.length - 1; i++) {
+          const a = poles[i], b = poles[i + 1];
+          let worst = null;
+          for (let k = 1; k < SAMPLES; k++) {
+            const t = k / SAMPLES, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+            const clr = a.y + (b.y - a.y) * t - 0.9 * 4 * t * (1 - t) - this.h(x, z);
+            if (clr < CLEAR && (!worst || clr < worst.clr)) worst = { clr, x, z };
+          }
+          if (worst && !this.ctx.sitesExclusion(worst.x, worst.z, -10)) {
+            poles.splice(i + 1, 0, place(worst.x, worst.z, a.yaw));
+            added = true; i++;
+          }
+        }
+        if (!added) break;
       }
       for (let i = 0; i < poles.length - 1; i++) {
         const a = poles[i], b = poles[i + 1];
         for (const off of [-1.0, 0, 1.0]) {
           const ax = a.x + Math.cos(-a.yaw) * off, az = a.z + Math.sin(-a.yaw) * off;
           const bx = b.x + Math.cos(-b.yaw) * off, bz = b.z + Math.sin(-b.yaw) * off;
-          for (let k = 0; k < 12; k++) {
-            const t0 = k / 12, t1 = (k + 1) / 12;
-            const sag = (t) => -4 * 0.9 * t * (1 - t);
-            lines.push(ax + (bx - ax) * t0, a.y + (b.y - a.y) * t0 + sag(t0), az + (bz - az) * t0);
-            lines.push(ax + (bx - ax) * t1, a.y + (b.y - a.y) * t1 + sag(t1), az + (bz - az) * t1);
+          // sampled catenary, lifted over terrain and over compounds (roofs, trucks), then smoothed so it drapes
+          const N = 12, ys = [], xs = [], zs = [];
+          for (let k = 0; k <= N; k++) {
+            const t = k / N, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+            const y = a.y + (b.y - a.y) * t - 0.9 * 4 * t * (1 - t);
+            const need = this.h(x, z) + (this.ctx.sitesExclusion(x, z, 4) ? 12 : CLEAR);
+            xs.push(x); zs.push(z); ys.push(Math.max(y, need));
           }
+          for (let it = 0; it < 3; it++) for (let k = 1; k < N; k++) ys[k] = Math.max(ys[k], (ys[k - 1] + ys[k] * 2 + ys[k + 1]) / 4);
+          for (let k = 0; k < N; k++) lines.push(xs[k], ys[k], zs[k], xs[k + 1], ys[k + 1], zs[k + 1]);
         }
       }
     }
+    this.wireVerts = lines;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
     const seg = new THREE.LineSegments(g, this.mats.wire);

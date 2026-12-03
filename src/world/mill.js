@@ -231,8 +231,21 @@ export function buildMill(S, M) {
   for (const t of [0.3, 0.65]) { const x = THREE.MathUtils.lerp(sx - W / 2 - 1.5, px + 1.5, t), z = THREE.MathUtils.lerp(sz + 5.2, pz - 0.3, t); mem([x, h(x, z), z], [x, yE - 0.1 + (1 - t) * 0.4, z], 0.14, 0.14, 'timber', 0.8); }
 
   // ===================== SITE OFFICE =====================
-  const ox = M.x + 12, oz = M.z + 10, oy = h(ox, oz), OW = 6, OD = 5, FL = oy + 0.55, WH = 2.5;
-  for (const ax of [-2.8, 0, 2.8]) for (const az of [-2.3, 0, 2.3]) box(0.4, 0.6, 0.4, 'conc', [ox + ax, oy + 0.25, oz + az], null, rng.float(0.85, 1), 0.4);
+  const ox = M.x + 12, oz = M.z + 10, OW = 6, OD = 5, WH = 2.5;
+  // the lot slopes: the floor sits above the HIGHEST ground under the footprint and every pier runs down to the ground it stands on
+  let oy = -1e9;
+  for (let ax = -OW / 2; ax <= OW / 2 + 0.01; ax += 1.5) for (let az = -OD / 2; az <= OD / 2 + 0.01; az += 1.25) oy = Math.max(oy, h(ox + ax, oz + az));
+  const FL = oy + 0.55;
+  for (const ax of [-2.8, 0, 2.8]) for (const az of [-2.3, 0, 2.3]) {
+    const gy = h(ox + ax, oz + az) - 0.12, top = FL - 0.25;   // top: under the floor frame
+    box(0.4, top - gy, 0.4, 'conc', [ox + ax, (gy + top) / 2, oz + az], null, rng.float(0.85, 1), 0.4);
+  }
+  // skirt boards hide the gap on the low side
+  for (const s of [-1, 1]) {
+    const lo = Math.min(h(ox - OW / 2, oz + s * OD / 2), h(ox + OW / 2, oz + s * OD / 2)) - 0.1;
+    box(OW + 0.1, FL - 0.25 - lo, 0.05, 'timber', [ox, (lo + FL - 0.25) / 2, oz + s * (OD / 2 - 0.1)], null, 0.55, 0.4, 2);
+  }
+  { const lo = Math.min(h(ox - OW / 2, oz - OD / 2), h(ox - OW / 2, oz + OD / 2)) - 0.1; box(0.05, FL - 0.25 - lo, OD - 0.2, 'timber', [ox - OW / 2 + 0.1, (lo + FL - 0.25) / 2, oz], null, 0.55, 0.4, 2); }
   box(OW + 0.1, 0.25, OD + 0.1, 'timber', [ox, FL - 0.12, oz], null, 0.8, 0.4, 2);
   // walls: board-and-batten skins (texture carries boards and battens), trim at corners
   const wall = (w, hh, pos, rot) => kb.at(projUV(new THREE.BoxGeometry(w, hh, 0.12), 1.2, 2.4, -w / 2, -hh / 2, 0), 'siding', pos, rot, rng.float(0.9, 1.05));
@@ -284,7 +297,7 @@ export function buildMill(S, M) {
     const x = ox + OW / 2 + 0.1 + i * 0.145, z0 = dzz - 1.6, z1 = dzz + 1.6, cut = z0 + 0.4 + Math.floor(rng.float(0, 6)) * 0.4;
     for (const [a, b] of [[z0, cut], [cut, z1]]) if (b - a > 0.1) box(0.14, 0.03, b - a - 0.004, 'board', [x, FL + 0.015 + rng.float(-0.002, 0.002), (a + b) / 2], [0, rng.float(-0.004, 0.004), 0], rng.float(0.55, 0.9), 0.4, 2);
   }
-  for (const s of [-1, 1]) mem([ox + OW / 2 + PD - 0.1, oy, dzz + s * 1.5], [ox + OW / 2 + PD - 0.1, FL + 2.3, dzz + s * 1.5], 0.1, 0.1);
+  for (const s of [-1, 1]) mem([ox + OW / 2 + PD - 0.1, h(ox + OW / 2 + PD - 0.1, dzz + s * 1.5) - 0.1, dzz + s * 1.5], [ox + OW / 2 + PD - 0.1, FL + 2.3, dzz + s * 1.5], 0.1, 0.1);
   mem([ox + OW / 2 + PD - 0.1, FL + 2.3, dzz - 1.6], [ox + OW / 2 + PD - 0.1, FL + 2.3, dzz + 1.6], 0.1, 0.18);
   for (let i = 0; i < 4; i++) sheet(corrugated(0.84, PD + 0.3), new THREE.Matrix4().compose(V(ox + OW / 2 + (PD + 0.3) / 2 - 0.1, FL + 2.45 - 0.08, dzz - 1.25 + i * 0.84), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.16, Math.PI / 2, 0, 'YXZ')), V(1, 1, 1)), rng.float(0.8, 1.05), 'roofPaint');
   for (let i = 0; i < 3; i++) box(0.3, 0.05, 1.2, 'board', [ox + OW / 2 + PD + 0.15 + i * 0.28, FL - 0.14 - i * 0.16, dzz], null, 0.75, 0.4, 2);   // steps
@@ -302,9 +315,11 @@ export function buildMill(S, M) {
   sheet(new THREE.CylinderGeometry(0.08, 0.08, 1.4, 12), new THREE.Matrix4().makeTranslation(ox - 1.6, FL + WH + RR * 0.5 + 0.5, oz - 0.8), 0.7);
   sheet(new THREE.ConeGeometry(0.2, 0.15, 12), new THREE.Matrix4().makeTranslation(ox - 1.6, FL + WH + RR * 0.5 + 1.3, oz - 0.8), 0.7);
   const tank = new THREE.CapsuleGeometry(0.38, 1.4, 6, 16); tank.rotateZ(Math.PI / 2);
-  kb.at(tank, 'white', [ox - OW / 2 - 1.0, oy + 0.62, oz - 1.4], [0, Math.PI / 2, 0]);
-  for (const s of [-1, 1]) box(0.12, 0.35, 0.6, 'conc', [ox - OW / 2 - 1.0, oy + 0.17, oz - 1.4 + s * 0.5]);
-  box(0.2, 0.28, 0.12, 'steel', [ox - OW / 2 - 1.0, oy + 1.1, oz - 1.4]);
+  const tx = ox - OW / 2 - 1.0, tz = oz - 1.4;
+  const ty = Math.max(h(tx, tz), h(tx, tz - 0.5), h(tx, tz + 0.5), h(tx - 0.4, tz), h(tx + 0.4, tz));   // rests on the high side of its pad, saddles sunk into the ground
+  kb.at(tank, 'white', [tx, ty + 0.55, tz], [0, Math.PI / 2, 0]);
+  for (const s of [-1, 1]) box(0.12, 0.35, 0.6, 'conc', [tx, ty + 0.1, tz + s * 0.5]);
+  box(0.2, 0.28, 0.12, 'steel', [tx, ty + 1.03, tz]);
   box(0.18, 0.28, 0.1, 'steel', [ox + 1.8, FL + 1.3, oz - OD / 2 - 0.1]);
   kb.add(cable([[ox + 1.8, FL + 1.15, oz - OD / 2 - 0.1], [ox + 1.8, oy + 0.1, oz - OD / 2 - 0.12], [ox + 1.8, oy - 0.3, oz - OD / 2 - 0.5]], 0.018, 8), 'steel');
 
