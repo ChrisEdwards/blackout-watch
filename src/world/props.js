@@ -259,7 +259,7 @@ export class Props {
       const s = rng.float(0.6, 1.4), h = rng.float(0.5, 1.3);
       const y = terrain.heightAt(x, z);
       items.push({ x, y: y - 0.1, z, s, h, rot: rng.float(0, 6.28) });
-      physics.addCylinder(x, z, 0.55 * s, y - 0.5, y - 0.1 + h, 'wood', { stand: true });
+      physics.addCylinder(x, z, 0.55 * s, y - 0.5, y - 0.1 + h, 'wood', { stand: true, rayStump: { rb: 0.62 * s, rt: 0.5 * s, y0: y - 0.1, h } });
     }
     const im = new THREE.InstancedMesh(geo, mat, items.length);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pp = new THREE.Vector3();

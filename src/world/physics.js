@@ -44,6 +44,11 @@ function rayLogCyl(o, d, c, maxT) {
   return best >= 0 && best <= maxT ? best : -1;
 }
 
+// Stump: the mesh is a cone frustum, wider at the base
+function stumpRayRadius(S, h) {
+  return S.rb + (S.rt - S.rb) * Math.min(1, h / S.h);
+}
+
 export class PhysicsWorld {
   constructor(terrain) {
     this.terrain = terrain;
@@ -179,7 +184,7 @@ export class PhysicsWorld {
       const b = ox * d.x + oz * d.z;
       // trees: bullets test the real tapered trunk, not the fat movement cylinder
       let R = c.r, t = -1;
-      for (let pass = c.rayR0 ? 0 : 3; pass < 4; pass++) {
+      for (let pass = c.rayR0 || c.rayStump ? 0 : 3; pass < 4; pass++) {
         const cc = ox * ox + oz * oz - R * R;
         const disc = b * b - a * cc;
         if (disc < 0) return -1;
@@ -188,8 +193,8 @@ export class PhysicsWorld {
         if (t < 0) t = cc < 0 ? 0 : (-b + sq) / a;
         if (t < 0 || t > maxT) return -1;
         if (pass < 3) {
-          const h = Math.max(0, o.y + d.y * t - c.rayY0);
-          R = treeRayRadius(c, h);
+          const h = Math.max(0, o.y + d.y * t - (c.rayStump ? c.rayStump.y0 : c.rayY0));
+          R = c.rayStump ? stumpRayRadius(c.rayStump, h) : treeRayRadius(c, h);
         }
       }
       const y = o.y + d.y * t;
