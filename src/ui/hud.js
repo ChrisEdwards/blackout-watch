@@ -111,6 +111,11 @@ export class HUD {
   damageIndicator(from) { this.dmgList.push({ pos: from.clone(), t: 1.6 }); }
   grenadeWarning(pos) { this.grenades.push({ pos: pos.clone(), t: 3.6 }); }
   pulse(pos) { this.pulses.push({ t: 0.6 }); }
+  // the counter that just went up flashes in the pickup's colour
+  pickupFlash(kind) {
+    const el = document.getElementById(kind === 'med' ? 'meds' : 'ammo'), c = kind === 'med' ? '#5dff95' : '#ffc040';
+    el?.animate?.([{ color: c, textShadow: `0 0 14px ${c}`, transform: 'scale(1.15)' }, { transform: 'scale(1)' }], { duration: 600, easing: 'ease-out' });
+  }
 
   _project(p, cam, w, hgt) {
     const v = this._v.copy(p).project(cam);
@@ -205,6 +210,23 @@ export class HUD {
       m.style.left = Math.max(30, Math.min(w - 30, pr.x)) + 'px'; m.style.top = Math.max(30, Math.min(hh - 30, pr.y)) + 'px';
       m.querySelector('.lbl').textContent = `${Math.round(d)}m`;
       m.style.opacity = W.ads > 0.5 ? 0.35 : 0.9;
+    }
+    // pickups: a colour-coded icon over each in line of sight, fading in from 30 m
+    const picks = this._picks || (this._picks = []); picks.length = 0;
+    for (const l of ctx.ai.loot) if (!l.pull) picks.push(l.kind, l.pos, 0.4);
+    for (const it of ctx.interactables) if (it.pickup && it.uses > 0) picks.push(it.pickup, it.pos, 0.55);
+    for (let k = 0; k < picks.length; k += 3) {
+      const kind = picks[k], pos = picks[k + 1], d = pos.distanceTo(cam.position);
+      if (d > 30) continue;
+      const at = (this._pp || (this._pp = new THREE.Vector3())).copy(pos); at.y += picks[k + 2];
+      if (d > 2.5 && ctx.physics.segmentBlocked(cam.position, at)) continue;
+      const pr = this._project(at, cam, w, hh);
+      if (pr.behind) continue;
+      const m = this._marker(mi++);
+      m.className = 'marker pick ' + kind;
+      m.style.left = pr.x + 'px'; m.style.top = pr.y + 'px';
+      m.querySelector('.lbl').textContent = d > 3.5 ? `${Math.round(d)}m` : '';
+      m.style.opacity = (1 - THREE.MathUtils.smoothstep(d, 22, 30)) * (W.ads > 0.5 ? 0.25 : 0.95);
     }
     // revealed enemies (pulse sensor)
     const fireMarkers = ctx.settings.fireMarkers;

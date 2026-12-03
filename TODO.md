@@ -26,7 +26,7 @@
 - [x] Soldiers always hold their gun out...that's not natural when they are normally walking...or even running. A soldier is running from me after I shot him with his gun out and it looked awkward.
 - [x] (S) The power lines go UNDER the 18-wheelr. Need a pylon in the right place or somthing. They also go THROUGH the building next to it.
 - [ ] Replace the people in the helicopter with actual soldier models (with differnt clothes since they aren't the enemy), and make the gunner actually move the gun when he shoots, and hoave the pilot and copilot move like they are flying.
-- [ ] The helath and ammo pickups re odd colors and not indicator of what they are. Make them obvious and how the best games show them. 
+- [x] The helath and ammo pickups re odd colors and not indicator of what they are. Make them obvious and how the best games show them. 
 - [x] (S) The "Wraith, you've been maade, weapons free!" comm often comes before an enemy really sees me. I think it should only happen if they fire on me. Do what is most expected by the user. 
 - [x] The Support gunner's gun sounds bad. I don't think we improved all the weapons when we improved the sound of the assault or sniper weapon. One of them sounds awesome after the layered sounds we added. Update them all to have the layers.
 - [x] (S) The cabin near the truck is actuall off the ground when you stand in the road downhill and look up at it. Also it has some weird board hanging off the roof. The propane tank is also off the ground. Just make the pylons for the house go down to the ground and lower the tank.

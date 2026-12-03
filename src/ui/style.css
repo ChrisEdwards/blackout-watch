@@ -201,6 +201,13 @@ canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
 .marker.fire .sil, .marker.fire .g, .marker.fire .lbl { display: none; }
 .marker.enemy .dia { border-color: #ff7a2a; background: rgba(255,122,42,0.25); width: 10px; height: 10px; }
 .marker.enemy .sil { width: 4px; height: 26px; background: rgba(255,122,42,0.55); margin: 2px auto 0; border-radius: 2px; box-shadow: 0 0 10px rgba(255,122,42,0.8); }
+/* pickups: the first-aid sign and a row of cartridges, each in its world highlight colour */
+.marker.pick .dia, .marker.pick .sil { display: none; }
+.marker.pick .g { width: 22px; height: 22px; margin: 0 auto; background-size: contain; filter: drop-shadow(0 0 4px rgba(0,0,0,0.85)); }
+.marker.pick.med .g { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='1' y='1' width='22' height='22' rx='4' fill='%230f7a43' stroke='%23e8ffe8' stroke-width='1.5'/%3E%3Cpath d='M9.5 4.5h5v5h5v5h-5v5h-5v-5h-5v-5h5z' fill='%23f2f2ea'/%3E%3C/svg%3E"); }
+.marker.pick.ammo .g { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='1' y='1' width='22' height='22' rx='4' fill='%23504d1e' stroke='%23ffd27a' stroke-width='1.5'/%3E%3Cg fill='%23ffc040'%3E%3Cpath d='M5 19v-9l1.5-4 1.5 4v9z'/%3E%3Cpath d='M10.5 19v-9l1.5-4 1.5 4v9z'/%3E%3Cpath d='M16 19v-9l1.5-4 1.5 4v9z'/%3E%3C/g%3E%3C/svg%3E"); }
+.marker.pick .lbl { margin-top: 3px; font-size: 10px; text-shadow: 0 0 3px #000; }
+.marker.pick.med .lbl { color: #8dffb5; }
 .marker.grenade { color: var(--red); font-family: var(--mono); font-size: 12px; }
 .marker.grenade .g { width: 22px; height: 22px; border: 2px solid var(--red); border-radius: 50%; margin: 0 auto; background: rgba(255,75,58,0.2); animation: blink 0.4s infinite; }
 .dmg { position: absolute; left: 50%; top: 50%; width: 220px; height: 220px; margin: -110px 0 0 -110px; border-radius: 50%; border-top: 4px solid rgba(255, 60, 40, 0.85); filter: blur(0.5px); transition: opacity 0.2s; }

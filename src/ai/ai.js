@@ -1,6 +1,7 @@
 // Enemy squads: weather-aware perception (vision shrinks in fog, hearing in rain), cover-to-cover
 // bounding, flanking when suppressed, frag/smoke grenades, suppressive fire, loot drops.
 import * as THREE from 'three';
+import { buildPickup, Drop, Beacon, LOOT_SCALE } from '../world/pickups.js';
 import { SoldierModel } from './soldier.js';
 import { WEAPONS, HP_MAX, difficultyOf, SPAWN_SAFETY } from '../rules/rules.js';
 import { raySphere, rayCapsule, segPointDist } from '../weapons/ballistics.js';
@@ -257,7 +258,7 @@ export class AIManager {
     for (const e of this.enemies) this.ctx.scene.remove(e.model.root);
     this.enemies = []; this.squads = [];
     for (const c of this.cover) c.taken = null;
-    for (const l of this.loot) this.ctx.scene.remove(l.mesh);
+    for (const l of this.loot) { this.ctx.scene.remove(l.mesh); l.beacon.dispose(); }
     this.loot = [];
     this.safe = null;
   }
@@ -376,15 +377,13 @@ export class AIManager {
     else if (r < 0.85) this._dropLoot(e.pos, 'ammo');
   }
 
+  // an IFAK or an ammo can, tossed from the body as it falls (src/world/pickups.js)
   _dropLoot(pos, kind) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.15), new THREE.MeshStandardMaterial({ color: kind === 'med' ? 0x6a2a20 : 0x4a5230, roughness: 0.7 }));
-    const p = pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.06, (Math.random() - 0.5) * 0.8));
-    p.y = this.ctx.physics.groundAt(p.x, p.z, pos.y + 0.5, 1).y + 0.05;
-    mesh.position.copy(p); mesh.castShadow = true;
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.03), new THREE.MeshBasicMaterial({ color: kind === 'med' ? new THREE.Color(4, 0.4, 0.3) : new THREE.Color(3, 2.2, 0.4) }));
-    glow.position.y = 0.08; mesh.add(glow);
+    const mesh = buildPickup(kind); mesh.scale.setScalar(LOOT_SCALE);
+    const ph = this.ctx.physics;
+    const drop = new Drop(kind, mesh, pos.clone().add(new THREE.Vector3(0, 0.95, 0)), (x, z, yh) => ph.groundAt(x, z, yh, 1).y);
     this.ctx.scene.add(mesh);
-    this.loot.push({ kind, mesh, pos: p });
+    this.loot.push({ kind, mesh, drop, pos: drop.pos, beacon: new Beacon(kind, this.ctx.scene), pull: 0 });
   }
 
   // ---------------- the terminal assault: a node graph into the bunker, and breachers ----------------
@@ -576,13 +575,26 @@ export class AIManager {
     // loot pickup
     for (let i = 0; i < this.loot.length; i++) {
       const l = this.loot[i];
-      l.mesh.rotation.y += dt * 1.5;
-      if (P.alive && l.pos.distanceTo(P.pos) < 1.6) {
-        if (l.kind === 'med') { P.meds++; ctx.hud?.toast('+1 MED-POUCH'); }
-        else { ctx.weapons.addAmmo(0.35); ctx.hud?.toast('+ AMMO'); }
-        ctx.audio.play('velcro', { volume: 0.5 });
-        ctx.scene.remove(l.mesh); this.loot.splice(i--, 1);
+      if (l.pull > 0) {
+        // magnet: once taken, it flies up into Wraith's hands and shrinks away
+        l.pull = Math.min(1, l.pull + dt / 0.2);
+        const to = P.camera.position.clone().add(new THREE.Vector3(0, -0.45, 0)), k = l.pull * l.pull;
+        l.mesh.position.lerpVectors(l.from, to, k); l.mesh.scale.setScalar(LOOT_SCALE * (1 - 0.8 * k));
+        l.beacon.group.visible = false;
+        if (l.pull >= 1) { ctx.scene.remove(l.mesh); l.beacon.dispose(); this.loot.splice(i--, 1); }
+        continue;
       }
+      l.drop.update(dt);
+      l.beacon.update(dt, l.pos, P.camera.position, ctx.time);
+      if (!P.alive || l.drop.t < 0.3 || l.pos.distanceTo(P.pos) > 2.0) continue;
+      if (l.kind === 'med') { P.meds++; ctx.hud?.toast('+1 MED-POUCH'); ctx.audio.play('velcro', { volume: 0.55 }); }
+      else {
+        // with every reserve full the can stays on the ground for later, as in Halo and Doom
+        if (!ctx.weapons.addAmmo(0.35)) { if (ctx.time - (this._fullT ?? -9) > 4) { this._fullT = ctx.time; ctx.hud?.toast('AMMO FULL'); } continue; }
+        ctx.hud?.toast('+ AMMO'); ctx.audio.play('magIn', { volume: 0.6 }); ctx.audio.play('casingHard', { volume: 0.35, delay: 0.05 });
+      }
+      ctx.hud?.pickupFlash?.(l.kind);
+      l.pull = 1e-4; l.from = l.mesh.position.clone();
     }
   }
 

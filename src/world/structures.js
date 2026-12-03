@@ -1,6 +1,7 @@
 // Man-made landmarks: Forward Outpost, 120ft comms tower with aviation beacon, Western Lumber Mill
 // with fuel tanker, Southern Helipad, power lines, log bridge, vehicles.
 import * as THREE from 'three';
+import { crateDecal, stockCrate } from './pickups.js';
 import { RNG } from '../core/noise.js';
 import { patchMaterial } from '../render/shared.js';
 import { Batcher, boxGeo, cylGeo, makeGlow, Floodlight } from './kit.js';
@@ -379,15 +380,17 @@ export class Structures {
     }
   }
 
+  // a supply point that shows its stock: the crate is marked for what it holds, and one IFAK or ammo can per use
+  // sits on the lid, so you can see from across the compound what's left (src/world/pickups.js)
   supplyCrate(x, z, kind) {
-    const y = this.h(x, z);
+    const y = this.h(x, z), uses = kind === 'med' ? 2 : 3;
     this.box(x, y, z, 1.4, 0.7, 0.9, 0.3, kind === 'med' ? 'olive' : 'darkMetal', 'metal');
-    const stripe = new THREE.Mesh(boxGeo(1.42, 0.12, 0.92), new THREE.MeshBasicMaterial({ color: kind === 'med' ? new THREE.Color(1.5, 1.5, 1.5) : new THREE.Color(1.6, 1.0, 0.2) }));
-    stripe.position.set(x, y + 0.45, z); stripe.rotation.y = 0.3;
-    this.group.add(stripe);
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = 0.3; this.group.add(g);
+    for (const s of [1, -1]) { const d = crateDecal(kind, 0.9, 0.36); d.position.set(0, 0.38, s * 0.452); d.rotation.y = s > 0 ? 0 : Math.PI; g.add(d); }
+    const stock = stockCrate(g, kind, uses, 1.4, 0.9, 0.7);
     this.interactables.push({
-      kind: kind === 'med' ? 'medCrate' : 'ammoCrate', pos: new THREE.Vector3(x, y + 0.7, z), radius: 2.2, uses: kind === 'med' ? 2 : 3,
-      prompt: kind === 'med' ? 'Take Med-Pouch' : 'Resupply Ammo', time: 0.8, stripe,
+      kind: kind === 'med' ? 'medCrate' : 'ammoCrate', pos: new THREE.Vector3(x, y + 0.7, z), radius: 2.2, uses,
+      prompt: kind === 'med' ? 'Take Med-Pouch' : 'Resupply Ammo', time: 0.8, stock, pickup: kind,
     });
   }
 

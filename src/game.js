@@ -1,5 +1,6 @@
 // Orchestrates world construction, the title cinematic, deployment, the frame loop and menus.
 import * as THREE from 'three';
+import { updatePickupHighlight, Beacon } from './world/pickups.js';
 import { Events } from './core/events.js';
 import { Input, Settings, QUALITY } from './core/input.js';
 import { Bindings } from './core/bindings.js';
@@ -88,6 +89,7 @@ export class Game {
     await step(0.5, 'Raising the forward outpost and comms tower');
     const st = this.structures = ctx.structures = new Structures(ctx);
     scene.add(st.build());
+    ctx.interactables.push(...st.interactables); // the outpost's supply crates (they were built but never registered)
     await step(0.58, 'Blending terrain layers');
     const dt = makeDataTextures(terrain);
     U.uHeightTex.value = dt.height; U.uMaskTex.value = dt.mask; U.uMask2Tex.value = dt.mask2;
@@ -341,7 +343,8 @@ export class Game {
     ctx.camera = this.player.camera;
     this.player.camera.aspect = innerWidth / innerHeight;
     this.weapons = ctx.weapons = new WeaponSystem(ctx, this.player, cls, primaryId);
-    this.weapons.addAmmo = (frac) => { for (const w of this.weapons.weapons) w.reserve = Math.min(w.def.reserve * 1.5, w.reserve + Math.ceil(w.def.mag * frac * 2)); };
+    // returns whether any reserve took ammo (a full loadout leaves the can on the ground)
+    this.weapons.addAmmo = (frac) => { let took = false; for (const w of this.weapons.weapons) { const r = Math.min(w.def.reserve * 1.5, w.reserve + Math.ceil(w.def.mag * frac * 2)); if (r > w.reserve) took = true; w.reserve = Math.max(w.reserve, r); } return took; };
     this.weapons.resize(innerWidth / innerHeight);
     this.mission = ctx.mission = new Mission01(ctx);
     this.mission.start();
@@ -521,6 +524,14 @@ export class Game {
     }
     if (import.meta.env.DEV && this.debugView) cam = this.debugView(cam) || cam; // dev: look at anything from anywhere
     this.forest.updateLod(cam.position);
+    updatePickupHighlight(cam.position);
+    // supply crates carry a beacon while they still hold stock, so resupply points read across the compound
+    for (const it of this.ctx.interactables) {
+      if (!it.pickup) continue;
+      it.beacon ??= new Beacon(it.pickup, this.scene);
+      it.beacon.group.visible = it.uses > 0;
+      if (it.uses > 0) it.beacon.update(dt || 0.016, it.pos, cam.position, this.time);
+    }
     const vm = this.player && this.mode === 'play' && this.player.alive && !this.player.ride ? this.weapons : null;
     this.post.render(this.scene, cam, this.fxScene, vm ? vm.scene : null, vm ? vm.cam : null, U.uSunDir.value);
     input.endFrame();
@@ -632,8 +643,9 @@ export class Game {
 
   _useInteractable(it) {
     const ctx = this.ctx, P = this.player;
-    if (it.kind === 'medCrate') { P.meds++; it.uses--; this.hud.toast('+1 MED-POUCH'); audio.play('velcro', { volume: 0.6 }); }
-    else if (it.kind === 'ammoCrate') { this.weapons.refill(); if (it.uses < 90) it.uses--; this.hud.toast('AMMO RESUPPLIED'); audio.play('magIn', { volume: 0.7 }); }
+    if (it.kind === 'medCrate') { P.meds++; it.uses--; this.hud.toast('+1 MED-POUCH'); audio.play('velcro', { volume: 0.6 }); this.hud.pickupFlash('med'); }
+    else if (it.kind === 'ammoCrate') { this.weapons.refill(); if (it.uses < 90) it.uses--; this.hud.toast('AMMO RESUPPLIED'); audio.play('magIn', { volume: 0.7 }); this.hud.pickupFlash('ammo'); }
+    if (it.stock && it.uses < 90) while (it.stock.length > Math.max(0, it.uses)) it.stock.shift().removeFromParent(); // the pile shrinks as it's used
     else if (it.onUse) it.onUse();
     if (it.uses !== undefined && it.uses <= 0 && it.stripe) it.stripe.material.color.setRGB(0.1, 0.1, 0.1);
     ctx.interaction.target = null;
