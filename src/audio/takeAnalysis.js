@@ -4,7 +4,7 @@
 // take by hand (trim to the transient, cut at the next shot, match the EQ); this does the same, measured:
 //   off:    where the blast starts (the first 2.5 ms window within 6 dB of peak, minus 2 ms of pre-roll), so the body
 //           lines up with the synthesized crack instead of with whatever rustle precedes it
-//   end:    where a second shot begins (a >9 dB jump to within 7 dB of peak, at least 60 ms after a first blast
+//   end:    where a second shot begins (from below -13 dB back to within 6 dB of peak, at least 100 ms after a first blast
 //           that itself reached within 4 dB of peak), or null
 //   lowDb / highDb: band energy (<160 Hz, >2.8 kHz) relative to the full band over the first 140 ms
 export function analyzeTake(x, sr) {
@@ -18,10 +18,10 @@ export function analyzeTake(x, sr) {
   // a second shot: a sharp rise back to near the peak after the first blast has decayed a little
   const db = env.map((e) => 20 * Math.log10(e / pk + 1e-9));
   let end = null;
-  const minGap = Math.round(0.06 * sr / w), look = Math.round(0.02 * sr / w);
+  const minGap = Math.round(0.1 * sr / w), look = Math.round(0.02 * sr / w);
   for (let j = on + minGap; j < db.length; j++) {
     let m = 0; for (let k = 1; k <= look; k++) m = Math.min(m, db[j - k]);
-    if (db[j] > -7 && db[j] - m > 9) {
+    if (db[j] > -6 && m < -13 && db[j] - m > 10) { // a real gap, then a blast near peak: not the body's own flutter
       let first = -99; for (let k = on; k < j - look; k++) first = Math.max(first, db[k]);
       if (first > -4) end = Math.max(off + 0.03, (j - look * 0.5) * w / sr); // only if the first shot was the full blast
       break;

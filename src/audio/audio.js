@@ -66,20 +66,21 @@ function metal(freqs, decay = 0.15, len = 0.5) { const x = N(len); freqs.forEach
 //          the pistol slide), panned toward the ejection port. Synthesized, four variants each.
 //   shape: [hold s, decay s, floor] a transient shaper on the body: the recorded takes hold near peak for 100-200 ms,
 //          which at 750 rpm smears a burst into one long roar. The shaper keeps the blast and lets the tail carry
-//          the space. auto: the tighter shape for every shot after the first of a burst.
+//          the space. Semi-autos keep most of their body (a single shot should ring); auto: the tighter shape for
+//          every shot after the first of a burst.
 //   choke: s, how fast a shot's body is released when the next one fires (voice stealing with a release).
 //   room:  extra gain (dB) inside a building, where the blast is trapped and the sub pressure builds.
 export const SHOT_PROFILES = {
   sniper:     { vol: 1.0,  low: [95, 4], pres: [3200, 5], air: [5000, 9], drive: 2.0, crack: 1.0, sub: [62, 36, 0.2, 0.4], slap: 0.34, duck: 9, release: 0.55, tail: 1.15,
-                mech: null, shape: [0.02, 0.14, 0.5], auto: null, choke: 0.06, room: 3 },
+                mech: null, shape: [0.04, 0.3, 0.65], auto: null, choke: 0.06, room: 3 },
   rifle:      { vol: 0.92, low: [110, 2.5], pres: [2800, 3], air: [6000, 5], drive: 1.4, crack: 0.55, sub: [78, 48, 0.1, 0.25], slap: 0.2, duck: 3.5, release: 0.22, tail: 1,
                 mech: [0.3, 0.004, 0.35], shape: [0.012, 0.07, 0.35], auto: [0.008, 0.034, 0.15], choke: 0.022, room: 2.5 },
   lmg:        { vol: 0.95, low: [100, 3.5], pres: [2600, 3], air: [6000, 4.5], drive: 1.6, crack: 0.62, sub: [70, 42, 0.11, 0.34], slap: 0.22, duck: 4.5, release: 0.25, tail: 1,
                 mech: [0.36, 0.003, 0.3], shape: [0.012, 0.075, 0.35], auto: [0.008, 0.032, 0.14], choke: 0.022, room: 2.5 },
   shotgun:    { vol: 1.0,  low: [85, 4], pres: [2400, 3], air: [6000, 4], drive: 1.7, crack: 0.5, sub: [58, 34, 0.18, 0.45], slap: 0.3, duck: 6.5, release: 0.4, tail: 1,
-                mech: [0.42, 0.038, 0.3], shape: [0.02, 0.12, 0.45], auto: null, choke: 0.05, room: 3 },
+                mech: [0.42, 0.038, 0.3], shape: [0.035, 0.24, 0.62], auto: null, choke: 0.05, room: 3 },
   pistol:     { vol: 0.9,  low: [120, 2], pres: [3000, 3.5], air: [6500, 4], drive: 1.3, crack: 0.45, sub: [90, 55, 0.08, 0.2], slap: 0.2, duck: 3, release: 0.18, tail: 1,
-                mech: [0.34, 0.002, 0.25], shape: [0.01, 0.055, 0.3], auto: null, choke: 0.04, room: 3 },
+                mech: [0.34, 0.002, 0.25], shape: [0.04, 0.2, 0.62], auto: null, choke: 0.04, room: 3 },
   carbineSup: { vol: 0.6,  low: [120, 2.5], pres: [2000, 0], air: [6000, -3], drive: 1.0, crack: 0, sub: [85, 55, 0.06, 0.15], slap: 0.08, duck: 1, release: 0.12, tail: 0.25,
                 mech: [0.6, 0.003, 0.35], shape: [0.01, 0.05, 0.3], auto: [0.006, 0.03, 0.15], choke: 0.022, room: 2 },
 };

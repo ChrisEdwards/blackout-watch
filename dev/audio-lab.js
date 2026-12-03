@@ -145,6 +145,7 @@ async function measure(name, { shots = 20, jitter = 0 } = {}) {
     peakSpreadDb: +(Math.max(...peaks.slice(1)) - Math.min(...peaks.slice(1))).toFixed(1), clipped: x.some((v) => Math.abs(v) >= 0.999),
 
     onsetLagMs: onsets.map((o, k) => o - at[k]).join(' '),
+    ringMs: db.length - [...db].reverse().findIndex((d) => d > -24) - onsets.at(-1), // last shot to -24 dB
   };
   shotLog = null;
   return r;
