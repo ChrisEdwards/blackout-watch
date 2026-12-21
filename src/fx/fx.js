@@ -292,17 +292,19 @@ class LightPool {
     }
     this.k = 0;
   }
-  flash(pos, color, intensity, range, life) {
+  flash(pos, color, intensity, range, life, keep = false) {
     // pick the weakest light
-    let best = this.lights[0];
-    for (const l of this.lights) if (l.intensity < best.intensity) best = l;
+    // (a burning fire keeps its light: flashes share what's left, and a new fire always leaves one free)
+    const burning = l => l.userData.sustain && l.userData.max > 0, free = this.lights.filter(l => !burning(l)), pool = free.length > (keep ? 1 : 0) ? free : this.lights.filter(burning);
+    let best = pool[0];
+    for (const l of pool) if (l.intensity < best.intensity) best = l;
     best.position.copy(pos); best.color.set(color); best.distance = range;
     best.userData = { life: 0, max: life, i0: intensity, flicker: false };
     best.intensity = intensity;
     return best;
   }
   sustain(pos, color, intensity, range, duration) {
-    const l = this.flash(pos, color, intensity, range, duration);
+    const l = this.flash(pos, color, intensity, range, duration, true);
     l.userData.flicker = true; l.userData.sustain = true;
     return l;
   }
@@ -331,7 +333,7 @@ export class FX {
     scene.add(this.decals.mesh);
     this.casings = new Casings();
     scene.add(this.casings.mesh);
-    this.lights = new LightPool(scene, 2);
+    this.lights = new LightPool(scene, ctx.level?.fxLights ?? 2);
     this.smokes = []; // active smoke emitters (for AI vision blocking)
     this.fires = [];
     this.bullets = []; // projectile tracers attached
@@ -403,7 +405,7 @@ export class FX {
   // ---------- explosions ----------
   explosion(pos, size = 1, opts = {}) {
     const fireCol = new THREE.Color(4.2, 1.6, 0.42);
-    this.lights.flash(pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xff7a2a, 2200 * size, 45 * size, 0.6 + size * 0.35);
+    this.lights.flash(pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xff7a2a, 2200 * size * (opts.light ?? 1), 45 * size, 0.6 + size * 0.35);
     // core flash
     this.add.spawn({ pos: pos.clone().add(new THREE.Vector3(0, 0.8 * size, 0)), life: 0.18, size: 3 * size, size1: 7 * size, color: new THREE.Color(6, 4, 2), alpha: 1, alpha1: 0, type: 1, soft: 2 });
     // rolling fireball
@@ -467,7 +469,7 @@ export class FX {
   // low-lying mist banks that cling to the creek bed and drift with the wind
   _updateMist(dt) {
     const ctx = this.ctx, T = ctx.terrain, cam = ctx.camera;
-    if (!cam || !T) return;
+    if (!cam || !T?.creekPts) return; // mist banks belong to a creek
     const k = Math.min(1.6, 0.35 + ctx.weather.cur.mist * 12) * (1 - ctx.weather.rainAmount * 0.5);
     this._mistAcc = (this._mistAcc || 0) + dt * 7 * k;
     while (this._mistAcc > 1) {

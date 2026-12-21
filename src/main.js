@@ -2,25 +2,36 @@ import './ui/style.css';
 import * as THREE from 'three';
 import { Game } from './game.js';
 import { Bindings, withKeys } from './core/bindings.js';
+import { LEVELS, currentLevelId, switchLevel } from './levels/index.js';
 
+// tips that hold in any mission; each level adds its own (src/levels/<id>/index.js)
 const TIPS = [
-  'Rain masks sprinting footsteps — storms are the Recon archetype\'s best friend.',
   'Beyond 40 meters your rounds become physical projectiles. Lead moving targets and hold into the wind.',
   'There is no health regeneration. Apply a med-pouch with {heal} when you have cover — it takes three seconds.',
-  'Shoot out the outpost floodlights to deny enemy sightlines during the hold.',
-  'Dense ridge fog compresses sightlines to ~30m. Shotguns and pulse darts shine.',
-  'Destroying the fuel tanker at the lumber mill stops the enemy convoy from reinforcing the outpost.',
-  'The blinking red beacon on the 120ft comms tower always marks north.',
-  'Crouch in ferns and grass to stay concealed. Sprinting makes you easier to spot.',
+  'Every control can be rebound under Controls: primary and alternate keys, mouse buttons, hold or toggle aim, crouch and sprint.',
 ];
 
 const bar = document.getElementById('loadBar');
 const stepEl = document.getElementById('loadStep');
 const tipEl = document.getElementById('loadTip');
-TIPS.push('Every control can be rebound under Controls: primary and alternate keys, mouse buttons, hold or toggle aim, crouch and sprint.');
-tipEl.textContent = withKeys(new Bindings(), TIPS[Math.floor(Math.random() * TIPS.length)]);
 
-const game = new Game(document.getElementById('game'));
+// which mission: its strings go on the loading screen straight away, before any of its code has arrived
+const levelId = currentLevelId(), meta = LEVELS[levelId];
+const paint = o => { for (const [k, v] of Object.entries(o)) for (const el of document.querySelectorAll(`[data-lvl="${k}"]`)) el.textContent = v; };
+paint({ line: `MISSION ${meta.num} · ${meta.name}`, title: `MISSION ${meta.num} — ${meta.name}`, place: `DELIVERABLE ${meta.num} · ${meta.place}` });
+document.title = `Blackout Watch — ${meta.name}`;
+document.body.dataset.level = levelId;
+const picker = document.getElementById('missions');
+picker.innerHTML = '<div class="lbl">SELECT MISSION</div>' + Object.entries(LEVELS).map(([id, l]) => `<button data-level="${id}" class="${id === levelId ? 'on' : ''}"><i>${l.num}</i><b>${l.name}</b><span>${l.place}</span></button>`).join('');
+picker.addEventListener('click', e => { const id = e.target.closest('button')?.dataset.level; if (id && id !== levelId) switchLevel(id); });
+
+const { default: level } = await meta.load();
+paint({ endsub: level.endsub, mapCaption: level.mapCaption });
+{ const all = [...TIPS, ...level.tips]; tipEl.textContent = withKeys(new Bindings(), all[Math.floor(Math.random() * all.length)]); }
+
+// ?playtest: no frame loop and no recordings; scripts/playtest.mjs steps the game by hand (src/dev/playtest.js)
+const manual = import.meta.env.DEV && new URLSearchParams(location.search).has('playtest');
+const game = new Game(document.getElementById('game'), level, { manual });
 window.__game = game;
 // the bar only ever moves forward, and snaps to full at "Ready" (a width transition caught mid-way read as 95 %)
 let shown = 0;
@@ -29,7 +40,8 @@ game.load((k, label) => {
   if (shown >= 1) bar.style.transition = 'none';
   bar.style.width = (shown * 100).toFixed(1) + '%'; stepEl.textContent = label;
 })
-  .then(() => {
+  .then(async () => {
+    if (manual) { const { installPlaytest } = await import('./dev/playtest.js'); window.__play = installPlaytest(game); return; }
     const auto = sessionStorage.getItem('bw.autodeploy');
     if (auto) {
       sessionStorage.removeItem('bw.autodeploy');

@@ -2,12 +2,13 @@
   "name": "blackout-watch",
   "version": "0.1.0",
   "private": true,
-  "description": "Blackout Watch - Mission 01: Timberline Blackout. A semi-tactical FPS built with three.js.",
+  "description": "Blackout Watch. A semi-tactical FPS built with three.js. Mission 01: Timberline Blackout. Mission 02: Dead Water.",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "playtest": "node scripts/playtest.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

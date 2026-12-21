@@ -1,11 +1,16 @@
 ![Blackout Watch: first-person view of the Cascade valley at dusk, with the HUD, compass and an M4A1](docs/screenshot.jpg)
 
-# Blackout Watch — Mission 01: *Timberline Blackout*
+# Blackout Watch
 
 **[▶ Play in your browser](https://chrisedwards.github.io/blackout-watch/)** (desktop, keyboard and mouse)
 
-A grounded, semi-tactical first-person shooter set in a Pacific Northwest rainforest at dusk, built with three.js (r187).
+A grounded, semi-tactical first-person shooter with two missions, built with three.js (r187).
 Every texture, mesh, tree, weapon and soldier is generated in code at load time. The audio (field recordings, a voiced cast and the score) is generated with ElevenLabs. Procedural synth versions remain as a fallback.
+
+- **Mission 01, *Timberline Blackout*:** a Pacific Northwest rainforest at dusk.
+- **Mission 02, *Dead Water*:** a drained inland sea. Cross the seabed to a stranded freighter, copy the enemy network from its bridge, and get home by lighthouse and channel buoys once the sandstorm on the horizon arrives.
+
+Pick one on the title screen, or open `?level=timberline` or `?level=drysea`.
 
 ```sh
 npm install
@@ -45,6 +50,10 @@ npm run build    # production bundle in dist/
   The crew are the game's own skinned soldiers in sage flight suits, ranger-green gear and comms helmets, bare-faced, posed every frame by IK onto real things in the aircraft (`src/mission/heliCrew.js`, `SoldierModel.poseCrew`). The cockpit's flight controls are dual and linked, as on the real aircraft, and driven by the flight model. The cyclic leads attitude changes and sits near centre once trimmed. The collective rises with lift and climb, the pedals slide with the yaw rate, and there's always a little closed-loop correction in them, more in the hover. The pilot flying has his fists on the cyclic and collective and his feet on the pedals, so what his hands do is what the aircraft does. He watches the flight path, looks down onto the pad in the flare, glances at the panel and checks over his shoulder as Wraith boards. The co-pilot works a pilot-not-flying task list: he scans out his side, checks the MFDs, reaches up to the overhead panel and down to the radio console, points out the LZ on the approach, and guards the controls in the flare. Two door gunners sit on the gunner seats with both fists on the M134 spade grips and their fingers curled round them. Their torsos turn and lean with the gun, they look down the barrels, and they shake when it fires. An idle gun sweeps its sector. On the pad, the crew chief leans out and beckons Wraith in, watches him climb aboard and gives him a thumbs-up. `__dev.ride()` jumps to the LZ and boards. The model is `src/mission/heliModel.js`, and the flight and boarding are in `src/mission/helicopter.js`.
 
 ## Code map
+Each mission is a folder in `src/levels/`: its terrain, buildings, weather, script and briefing. The engine (`src/game.js`) knows no particular place. The details below describe Mission 01; Mission 02's design is in `docs/dead-water.md`.
+
+`npm run -s playtest -- drysea walk` drives the real game in headless Chrome: it walks routes, takes screenshots, profiles and runs scripts (`scripts/playtest.mjs`).
+
 `src/rules` holds rendering-free match data: weapons, classes, damage, timings. It is shared with the future Control / Sabotage modes, and the map's multiplayer metadata lives in `src/world/layout.js`.
 The other folders are `world/` (terrain, forest, structures, weather, physics), `render/` (texture generation, sky, post-processing, shared shader patches), `player/`, `weapons/`, `ai/`, `mission/`, `ui/`, `audio/` and `fx/`.
 

@@ -2,7 +2,7 @@
 // command net heard from a soldier's handheld radio. Each soldier keeps one of five voices; squad leaders
 // get the command voice. Rate limits keep a firefight readable: one shout at a time across the map,
 // a cooldown per soldier, and per-squad cooldowns so a squad calls "contact" once, not five times.
-import { BARKS, MERCS, barkId } from '../audio/dialogue.js';
+import { BARKS, LINES, MERCS, barkId } from '../audio/dialogue.js';
 
 const QUIET = new Set(['suspicious', 'clear']);
 
@@ -28,8 +28,10 @@ export class Barks {
     if (opts.squadCD && e.squad) { const k = e.squad.id + cat; if ((this.squadT.get(k) ?? -99) > now) return false; this.squadT.set(k, now + opts.squadCD); }
     if (e.pos.distanceTo(ctx.player.pos) > 90) return false;
     const voice = this.voiceOf(e);
+    const skip = ctx.level?.barkSkip?.[cat] ?? []; // lines that make no sense here ("in the trees!" on a seabed)
     let i = Math.floor(Math.random() * list.length);
-    if (list.length > 1 && i === this.last[cat]) i = (i + 1) % list.length;
+    while (skip.includes(i)) i = (i + 1) % list.length;
+    if (list.length - skip.length > 1 && i === this.last[cat]) do i = (i + 1) % list.length; while (skip.includes(i));
     const id = barkId(voice, cat, i), buf = a.voices[id];
     if (!buf) return false;
     this.last[cat] = i;
@@ -44,7 +46,11 @@ export class Barks {
   /** a line from the hostiles' own net, played through soldier e's handheld radio */
   radio(e, id, delay = 0) {
     const a = this.ctx.audio, c = a.ctx, buf = a.voices?.[id];
-    if (!buf || !e || e.dead) return false;
+    if (!e || e.dead) return false;
+    if (!buf) { // not recorded yet: a subtitle, if you're close enough to have heard the handset
+      const line = LINES[id]; if (!line || e.pos.distanceTo(this.ctx.player.pos) > 45) return false;
+      this.ctx.hud?.radio('HOSTILE NET', line[1], Math.max(2.4, line[1].length * 0.062), false, 'net'); return true;
+    }
     const pos = e.pos.clone(); pos.y += 1.3;
     const chain = (src) => {
       const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 600;

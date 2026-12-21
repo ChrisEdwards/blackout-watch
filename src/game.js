@@ -9,15 +9,8 @@ import { U } from './render/shared.js';
 import { TexGen } from './render/texgen.js';
 import { Sky, SKY_U } from './render/sky.js';
 import { Post } from './render/post.js';
-import { Terrain } from './world/terrain.js';
-import { createTerrainMesh, makeDataTextures, TERRAIN_LAYERS } from './world/terrainMesh.js';
-import { PhysicsWorld } from './world/physics.js';
-import { Forest, createGrass } from './world/vegetation.js';
-import { Props } from './world/props.js';
-import { Structures } from './world/structures.js';
-import { createCreek } from './world/water.js';
+import { AmbientOcclusion } from './render/ao.js';
 import { Weather, createRain } from './world/weather.js';
-import { SITES } from './world/layout.js';
 import { FX } from './fx/fx.js';
 import { audio } from './audio/audio.js';
 import { Radio } from './audio/radio.js';
@@ -27,7 +20,6 @@ import { Ballistics } from './weapons/ballistics.js';
 import { AIManager } from './ai/ai.js';
 import { prewarmSoldiers } from './ai/soldier.js';
 import { loadLocomotion } from './ai/locomotion.js';
-import { Mission01 } from './mission/mission01.js';
 import { Briefing } from './mission/briefing.js';
 import { HUD, buildMapCanvas } from './ui/hud.js';
 import { Armory } from './ui/armory.js';
@@ -37,8 +29,9 @@ const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(
 const $ = s => document.querySelector(s);
 
 export class Game {
-  constructor(canvas) {
-    this.canvas = canvas;
+  /** level: a descriptor from src/levels/<id>/index.js; manual: no frame loop, src/dev/playtest.js steps it by hand */
+  constructor(canvas, level, { manual = false } = {}) {
+    this.canvas = canvas; this.level = level; this.manual = manual;
     this.settings = new Settings();
     this.quality = QUALITY[this.settings.quality] || QUALITY.high;
     this.events = new Events();
@@ -47,15 +40,11 @@ export class Game {
     this.mode = 'loading';
     this.time = 0;
     this.ctx = {
-      settings: this.settings, bindings: this.bindings, quality: this.quality, events: this.events, cover: [], interactables: [], uniforms: U, audio,
+      settings: this.settings, level, bindings: this.bindings, quality: this.quality, events: this.events, cover: [], interactables: [], uniforms: U, audio,
       time: 0, hearingLoss: 0,
       noGrass: [], // [cx, cz, hx, hz] footprints (slabs, floors) the grass field must stay out of
     };
-    this.ctx.sitesExclusion = (x, z, m = 0) => {
-      const S = SITES;
-      const near = (s, r) => (x - s.x) ** 2 + (z - s.z) ** 2 < (r + m) ** 2;
-      return near(S.outpost, 40) || near(S.mill, 34) || near(S.helipad, 23) || near(S.tower, 12) || near(S.insertion, 10);
-    };
+    this.ctx.sitesExclusion = level.exclusion; // (x, z, margin) => keep scattered nature out of built sites
   }
 
   async load(progress) {
@@ -75,62 +64,36 @@ export class Game {
 
     await step(0.06, 'Synthesizing PBR materials');
     const tex = ctx.tex = new TexGen(r);
-    for (const n of ['bark', 'firBranch', 'fernFrond', 'granite', 'moss', 'concrete', 'paintedMetal', 'rustSteel', 'container', 'hesco', 'sandbag', 'planks', 'grating', 'camo', 'polymer', 'gunmetal', 'fde']) tex.get(n, n === 'granite' ? 1024 : n === 'fernFrond' ? 256 : 512);
-    await step(0.16, 'Sculpting Timberline valley');
-    const terrain = ctx.terrain = new Terrain();
-    terrain.build();
-    const physics = ctx.physics = new PhysicsWorld(terrain);
-    await step(0.3, 'Growing Douglas firs and western red cedars');
-    const forest = this.forest = new Forest(ctx);
-    scene.add(forest.build());
-    await step(0.42, 'Placing granite boulders and deadfall');
-    const props = new Props(ctx);
-    scene.add(props.build());
-    await step(0.5, 'Raising the forward outpost and comms tower');
-    const st = this.structures = ctx.structures = new Structures(ctx);
-    scene.add(st.build());
-    ctx.interactables.push(...st.interactables); // the outpost's supply crates (they were built but never registered)
-    await step(0.58, 'Blending terrain layers');
-    const dt = makeDataTextures(terrain);
-    U.uHeightTex.value = dt.height; U.uMaskTex.value = dt.mask; U.uMask2Tex.value = dt.mask2;
-    const arrays = tex.getArray(TERRAIN_LAYERS, 1024);
-    scene.add(createTerrainMesh(terrain, arrays));
-    scene.add(createCreek(terrain));
-    await step(0.66, 'Seeding grass and ground mist');
-    this.grass = createGrass(ctx);
-    scene.add(this.grass);
-    {
-      const M = SITES.mill, T = SITES.tower;
-      ctx.noGrass.push([M.x - 12, M.z - 2, 10.2, 6.2], [M.x + 12, M.z + 10, 3.1, 2.6], [T.x + 4.5, T.z + 3, 2.3, 2.1]);
-      ctx.noGrass.slice(0, U.uNoGrass.value.length).forEach((r, i) => U.uNoGrass.value[i].set(...r));
-    }
-    await step(0.72, 'Painting the dusk sky');
+    for (const n of this.level.textures) tex.get(n, n === 'granite' ? 1024 : n === 'fernFrond' ? 256 : 512);
+    await this.level.build(this, step); // terrain, physics, structures, vegetation: ctx.terrain, ctx.physics, ctx.structures, this.roofs
+    const terrain = ctx.terrain;
+    ctx.noGrass.slice(0, U.uNoGrass.value.length).forEach((r, i) => U.uNoGrass.value[i].set(...r));
     this.sky = new Sky(r, scene);
-    this.weather = ctx.weather = new Weather(ctx);
-    const rain = createRain(q.rain);
+    this.weather = ctx.weather = new Weather(ctx, this.level.weather);
+    const rain = (this.level.createPrecipitation ?? createRain)(q.rain);
     this.rain = rain;
     this.fxScene.add(rain.mesh, rain.splash);
     const roofs = rain.mesh.userData.roofs;
-    const O = SITES.outpost, M = SITES.mill;
-    this.roofs = [[O.x - 3, O.z - 6, 5.3, 3.8], [M.x - 12, M.z - 2, 11, 7], [M.x + 12, M.z + 10, 3.4, 2.9]];
-    this.roofs.forEach((rf, i) => roofs[i].set(...rf));
+    if (roofs) this.roofs.forEach((rf, i) => roofs[i].set(...rf));
     await step(0.78, 'Lighting');
     this._setupLights();
     await step(0.84, 'Building effects');
     this.fx = ctx.fx = new FX(ctx, scene, this.fxScene);
     this.post = new Post(r, { msaa: q.msaa, bloom: q.bloom, godrays: q.godrays });
+    if (this.level.ao && q.msaa) this.post.ao = new AmbientOcclusion(this.level.ao);
     this.post.setSize(innerWidth, innerHeight);
     this.fx.setDepth(this.post.depthTexture, this.post.samples > 0, 0.08, 4500);
     await step(0.88, 'Loading field recordings and radio traffic');
-    await audio.init({ onProgress: (k) => progress(0.88 + k * 0.06, `Loading field recordings and radio traffic  ${Math.round(k * 100)}%`) });
+    await audio.init({ recordings: !this.manual, onProgress: (k) => progress(0.88 + k * 0.06, `Loading field recordings and radio traffic  ${Math.round(k * 100)}%`) });
     audio.setVolume(this.settings.volume);
-    audio.attachCreek(terrain.creekPts);
+    if (terrain.creekPts) audio.attachCreek(terrain.creekPts);
+    audio.setBiome(this.level.beds);
     this.ballistics = ctx.ballistics = new Ballistics(ctx);
     this.throwables = ctx.throwables = new Throwables(ctx);
     this.ai = ctx.ai = new AIManager(ctx);
     this.hud = ctx.hud = new HUD(ctx);
     this.radio = ctx.radio = new Radio(ctx);
-    this.map = buildMapCanvas(terrain);
+    this.map = buildMapCanvas(terrain, this.level.map);
     // cinematic camera for the title screen
     this.cineCam = ctx.camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 4500);
     await step(0.95, 'Compiling shaders');
@@ -152,16 +115,16 @@ export class Game {
       try { if (r.compileAsync) await r.compileAsync(scene, this.cineCam); else r.compile(scene, this.cineCam); } finally { live = false; }
     }
     this.armory = new Armory(r, tex);
-    this.armory.prewarm();
+    if (!this.manual) this.armory.prewarm();
     scene.remove(warm.root);
     this._bindUI();
     addEventListener('resize', () => this._resize());
     this.input.onLockChange = locked => this._onLock(locked);
     document.addEventListener('wheel', e => { if (this.mode === 'play' && this.input.locked && this.weapons) this.weapons.onWheel(Math.sign(e.deltaY)); }, { passive: true });
     progress(1, 'Ready');
-    await new Promise((res) => setTimeout(res, 350)); // let the full bar and "Ready" be seen before the title
+    if (!this.manual) await new Promise((res) => setTimeout(res, 350)); // let the full bar and "Ready" be seen before the title
     this.clock = new THREE.Clock();
-    r.setAnimationLoop(() => this._frame());
+    if (!this.manual) r.setAnimationLoop(() => this._frame());
   }
 
   _setupLights() {
@@ -185,8 +148,10 @@ export class Game {
     const flash = this.weather.flash;
     this.sun.color.copy(w.sunColor);
     this.sun.intensity = w.sun;
-    this.hemi.color.setRGB(0.42, 0.52, 0.74).lerp(new THREE.Color(0.25, 0.27, 0.3), w.cloud * 0.5).multiplyScalar(1 + flash * 6);
-    this.hemi.groundColor.setRGB(0.1, 0.085, 0.065);
+    // a level's weather may carry its own ambient colours (dust turns the whole sky amber); the default is a cool dusk
+    if (w.hemiSky) this.hemi.color.copy(w.hemiSky); else this.hemi.color.setRGB(0.42, 0.52, 0.74).lerp(new THREE.Color(0.25, 0.27, 0.3), w.cloud * 0.5);
+    this.hemi.color.multiplyScalar(1 + flash * 6);
+    if (w.hemiGround) this.hemi.groundColor.copy(w.hemiGround); else this.hemi.groundColor.setRGB(0.1, 0.085, 0.065);
     this.hemi.intensity = w.hemi * (1 + flash * 3);
     this.scene.environmentIntensity = w.env * (1 + flash * 2);
     this.post.finalU.uExposure.value = w.exposure;
@@ -353,7 +318,7 @@ export class Game {
     // returns whether any reserve took ammo (a full loadout leaves the can on the ground)
     this.weapons.addAmmo = (frac) => { let took = false; for (const w of this.weapons.weapons) { const r = Math.min(w.def.reserve * 1.5, w.reserve + Math.ceil(w.def.mag * frac * 2)); if (r > w.reserve) took = true; w.reserve = Math.max(w.reserve, r); } return took; };
     this.weapons.resize(innerWidth / innerHeight);
-    this.mission = ctx.mission = new Mission01(ctx);
+    this.mission = ctx.mission = this.level.createMission(ctx);
     this.mission.start();
     this.hud.show(true);
     this.paused = false;
@@ -361,7 +326,7 @@ export class Game {
     // the briefing flyover plays first (skippable); restarts go straight in
     const begin = () => { this.mode = 'play'; this.mission.beginInsertion(); };
     if (briefing) { this.mode = 'briefing'; (this.briefing ||= new Briefing(this)).start(begin); }
-    else { this.radio.say('wr.insert', { delay: 1 }); begin(); }
+    else { this.radio.say(this.level.briefing.line, { delay: 1 }); begin(); }
     this.renderer.compile(this.scene, this.player.camera);
     this.renderer.compile(this.weapons.scene, this.weapons.cam);
     $('#fade').style.opacity = 1;
@@ -421,11 +386,12 @@ export class Game {
   _onComplete(s) {
     this.completing = true;
     this.summaryStats = s;
-    this.radio.say('wr.board', { priority: true, delay: 1.2 });
+    this.radio.say(this.level.radio.boarded, { priority: true, delay: 1.2 });
   }
 
   _onLiftoff() {
-    this.radio.say('df.board', { delay: 0.6 }).say('ow.complete', { delay: 2.5 });
+    const [crew, tower] = this.level.radio.liftoff;
+    this.radio.say(crew, { delay: 0.6 }).say(tower, { delay: 2.5 });
     audio.playMusic('debrief', { fade: 6, loop: false });
     this.hud.cinematicSkip(`PRESS ${this.bindings.labelFor('jump').toUpperCase()} TO SKIP`);
   }
@@ -439,12 +405,13 @@ export class Game {
       this.mode = 'debrief';
       this.input.unlock();
       const mm = Math.floor(s.time / 60), ss = Math.floor(s.time % 60);
-      let score = s.kills * 10 + s.headshots * 8 + s.accuracy * 120 - s.damage * 0.4 + (s.tanker ? 60 : 0) - s.time * 0.05;
+      const bonus = this.level.bonus(s);
+      let score = s.kills * 10 + s.headshots * 8 + s.accuracy * 120 - s.damage * 0.4 + bonus.score - s.time * 0.05;
       const grade = score > 260 ? 'S' : score > 190 ? 'A' : score > 130 ? 'B' : score > 70 ? 'C' : 'D';
       $('#grade').textContent = grade;
       $('#stats').innerHTML = [
         [`${mm}:${String(ss).padStart(2, '0')}`, 'MISSION TIME'], [s.kills, 'HOSTILES NEUTRALIZED'], [s.headshots, 'HEADSHOTS'],
-        [`${Math.round(s.accuracy * 100)}%`, 'ACCURACY'], [Math.round(s.damage), 'DAMAGE TAKEN'], [s.tanker ? 'DESTROYED' : 'INTACT', 'FUEL CACHE'],
+        [`${Math.round(s.accuracy * 100)}%`, 'ACCURACY'], [Math.round(s.damage), 'DAMAGE TAKEN'], bonus.stat,
       ].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
       $('#debrief').classList.remove('hidden');
       $('#fade').style.opacity = 0;
@@ -461,8 +428,9 @@ export class Game {
   }
 
   // ---------------- frame ----------------
-  _frame() {
-    let dt = Math.min(0.05, this.clock.getDelta());
+  /** one frame; the playtest harness passes its own dt, and draw = false to simulate without rendering */
+  _frame(fixedDt, draw = true) {
+    let dt = fixedDt ?? Math.min(0.05, this.clock.getDelta());
     const ctx = this.ctx;
     const input = this.input;
     const playing = this.mode === 'play' && !this.paused;
@@ -488,6 +456,7 @@ export class Game {
     this.weather.update(dt, this.time);
     this._applyLighting();
     this.structures.update(dt, this.time);
+    this.level.update?.(this, dt);
     this.sky.update(cam);
     if (this.weather.t < 1 || this.weather.flash > 0.01 || !this._envInit) { this.sky.updateEnvironment(this.scene, false, this.time); this._envInit = true; }
     const focus = this.player && this.mode !== 'briefing' ? this.player.pos : this.cineFocus || new THREE.Vector3();
@@ -530,7 +499,7 @@ export class Game {
       audio.updateListener(cam, this.weather, {});
     }
     if (import.meta.env.DEV && this.debugView) cam = this.debugView(cam) || cam; // dev: look at anything from anywhere
-    this.forest.updateLod(cam.position);
+    this.forest?.updateLod(cam.position);
     updatePickupHighlight(cam.position);
     // supply crates carry a beacon while they still hold stock, so resupply points read across the compound
     for (const it of this.ctx.interactables) {
@@ -539,20 +508,21 @@ export class Game {
       it.beacon.group.visible = it.uses > 0;
       if (it.uses > 0) it.beacon.update(dt || 0.016, it.pos, cam.position, this.time);
     }
-    const vm = this.player && this.mode === 'play' && this.player.alive && !this.player.ride ? this.weapons : null;
-    this.post.render(this.scene, cam, this.fxScene, vm ? vm.scene : null, vm ? vm.cam : null, U.uSunDir.value);
+    const vm = !this.debugView && this.player && this.mode === 'play' && this.player.alive && !this.player.ride ? this.weapons : null;
+    if (draw) this.post.render(this.scene, cam, this.fxScene, vm ? vm.scene : null, vm ? vm.cam : null, U.uSunDir.value);
     input.endFrame();
   }
 
-  // how enclosed the acoustic space is: the concrete TOC is a closed room, the site office nearly so, and the mill
-  // is an open-sided shed (src/audio/audio.js setRoom)
+  // how enclosed the acoustic space is, 0 (open air) to 1 (a closed concrete room): src/audio/audio.js setRoom
   _enclosure(p) {
-    const k = [1, 0.4, 0.85];
+    if (this.level.enclosure) return this.level.enclosure(p);
+    const k = this.level.roofRooms;
     for (let i = 0; i < this.roofs.length; i++) { const [x, z, hx, hz] = this.roofs[i]; if (Math.abs(p.x - x) < hx && Math.abs(p.z - z) < hz) return k[i] ?? 0.5; }
     return 0;
   }
 
   _sheltered(p) {
+    if (this.level.sheltered) return this.level.sheltered(p);
     for (const [x, z, hx, hz] of this.roofs) if (Math.abs(p.x - x) < hx && Math.abs(p.z - z) < hz) return true;
     return false;
   }
@@ -668,15 +638,7 @@ export class Game {
       this.cineFocus = this.cineCam.position.clone();
       return;
     }
-    // curated, slow dolly shots across the valley (heights are relative to the ground)
-    const shots = this._shots || (this._shots = [
-      { a: [-46, 2.0, -47], b: [-58, 2.4, -47], look: [-140, 8, -36] },     // logging road into the sunset
-      { a: [12, 1.5, 42], b: [15, 1.9, 30], look: [34, 0.2, -60] },        // creek mirror
-      { a: [-31, 1.7, -6], b: [-25, 2.6, -13], look: [-6, 2.5, -40] },      // outpost floodlights
-      { a: [-112, 1.7, 44], b: [-116, 2.2, 34], look: [-104, 2.5, 2] },     // lumber mill
-      { a: [24, 1.8, -128], b: [20, 1.6, -138], look: [14, 30, -168] },     // comms tower beacon
-      { a: [44, 2.4, 162], b: [40, 2.8, 158], look: [0, 12, -40] },         // insertion overlook
-    ]);
+    const shots = this.level.shots; // slow dolly moves, heights relative to the ground
     const DUR = 11;
     const idx = Math.floor(this.time / DUR) % shots.length;
     const f = (this.time % DUR) / DUR;

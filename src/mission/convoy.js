@@ -11,12 +11,13 @@ const v3 = () => new THREE.Vector3();
 const _w = v3(), _q = new THREE.Quaternion();
 
 export class Convoy {
-  constructor(ctx) {
-    this.ctx = ctx;
+  /** path: the way it drives, [{x, z}…]; objective: where its squad is sent. Defaults: Mission 01's logging road and outpost */
+  constructor(ctx, { path = null, objective = null, color = 0xd4d1c8, vmax = 11.5 } = {}) {
+    this.ctx = ctx; this.objective = objective; this.vmax = vmax;
     // the carved road's own centreline from the yard to the bend below the outpost, stopping short of its
     // barrier wall: the squad covers the last 30 m on foot
-    this.path = ctx.terrain.roadPts.filter(([x, z]) => z < 40 && x < -44).map(([x, z]) => ({ x, z }));
-    this.truck = buildHilux(ctx.terrain, { color: 0xd4d1c8, spot: true });
+    this.path = path ?? ctx.terrain.roadPts.filter(([x, z]) => z < 40 && x < -44).map(([x, z]) => ({ x, z }));
+    this.truck = buildHilux(ctx.terrain, { color, spot: true });
     this.truck.onClank = k => ctx.audio.play3D('impMetal', this.truck.root.position, { volume: Math.min(1, 0.3 + k * 0.3), rate: 0.6, maxDist: 80 });
     ctx.scene.add(this.truck.root);
     // the collider moves with the truck (bullets ring off it, riders take cover behind it)
@@ -27,7 +28,7 @@ export class Convoy {
   /** parked at the head of the logging road, engine off, lights out */
   reset() {
     this.sound?.stop(); this.sound = null;
-    this.driver = new PathDriver(this.truck.rig, this.path, { vmax: 11.5, aLat: 2.8, accel: 2.2, brake: 3.4 });
+    this.driver = new PathDriver(this.truck.rig, this.path, { vmax: this.vmax, aLat: 2.8, accel: 2.2, brake: 3.4 });
     this.driver.onShift = () => { this.shiftPuff = 6; };
     const p = this.driver.at(0);
     this.truck.rig.place(p.x, p.z, Math.atan2(-p.tz, p.tx));
@@ -47,7 +48,7 @@ export class Convoy {
     T.setLights(true);
     this.sound = ctx.audio.loop('truckLoop', { pos: T.root.position, volume: 0, ref: 9, reverb: 0.15 });
     T.root.updateMatrixWorld(true);
-    const objective = new THREE.Vector3(SITES.terminal.x, 0, SITES.terminal.z);
+    const objective = this.objective?.clone() ?? new THREE.Vector3(SITES.terminal.x, SITES.terminal.y ?? T.rig.y, SITES.terminal.z);
     const members = T.seats.map((s, i) => { const w = this._seatWorld(i, _w); return { x: w.x, z: w.z, y: w.y, state: 'combat', heavy: i < 2, objective: objective.clone() }; });
     const sq = ctx.ai.squad(members, { tag: 'convoy', exempt: true });
     this.riders = sq.members.map((e, i) => {

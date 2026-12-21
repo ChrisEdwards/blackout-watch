@@ -25,13 +25,13 @@ export function prewarmSoldiers(tex) {
 // Enemy-readability shading, appended after fog: a cool rim light that strengthens with distance, plus a warm
 // self-lit pulse (uFire) for a moment after the soldier shoots.
 const RIM_HOOK = fs => fs
-  .replace('uniform float uWetness;', 'uniform float uFire; uniform float uWetness;')
+  .replace('uniform float uWetness;', 'uniform float uFire; uniform vec3 uRim; uniform float uWetness;')
   .replace('gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vFogWorld);', `gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vFogWorld);
     {
       float sd = length(vFogWorld - cameraPosition);
       float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.5);
       float k = 0.10 + 0.22 * smoothstep(12.0, 70.0, sd) + uFire * 0.9;
-      gl_FragColor.rgb += vec3(0.50, 0.60, 0.80) * rim * k;
+      gl_FragColor.rgb += uRim * rim * k;
       gl_FragColor.rgb += diffuseColor.rgb * vec3(1.0, 0.78, 0.5) * uFire * 0.7;
     }`);
 

@@ -323,7 +323,7 @@ export class Audio {
 
   // Builds the graph and the synth fallbacks, then decodes the ElevenLabs recordings in public/audio
   // (scripts/audio) over them by name, then starts the ambience beds. Missing files just keep the synth.
-  async init({ base = import.meta.env.BASE_URL, onProgress, beds = true } = {}) {
+  async init({ base = import.meta.env.BASE_URL, onProgress, beds = true, recordings = true } = {}) {
     if (this.ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     this.ctx = new AC({ latencyHint: 'interactive' });
@@ -368,7 +368,7 @@ export class Audio {
     const toBuf = (arr) => { const b = c.createBuffer(1, arr.length, SR); b.copyToChannel(arr, 0); return b; };
     for (const [k, v] of Object.entries(raw)) this.buffers[k] = Array.isArray(v) ? v.map(toBuf) : toBuf(v);
     this.ready = true;
-    try { await this._loadRecorded(new URL('audio/', new URL(base, location.href)).href, onProgress); } catch (e) { console.warn('[audio] recordings unavailable, using synth', e); }
+    if (recordings) try { await this._loadRecorded(new URL('audio/', new URL(base, location.href)).href, onProgress); } catch (e) { console.warn('[audio] recordings unavailable, using synth', e); }
     if (beds) this._startBeds();
   }
 
@@ -692,6 +692,9 @@ export class Audio {
     this.creekPts = points;
   }
 
+  /** ambience for the place: { forest: insects and birds, wind: how loud it blows } (defaults are the Cascades') */
+  setBiome({ forest = 0.12, wind = 0.32 } = {}) { this.biome = { forest, wind }; }
+
   updateListener(camera, weather, extra = {}) {
     if (!this.ready) return;
     const l = this.ctx.listener;
@@ -708,11 +711,12 @@ export class Audio {
       const shelter = extra.sheltered ? 0.35 : 1;
       this.loops.rain?.set(rain * 0.55 * shelter, 0.5);
       this.loops.rain2?.set(rain * 0.4, 0.5);
-      this.loops.wind?.set(0.06 + wind * 0.32 * shelter, 0.3);
+      const B = this.biome ?? { forest: 0.12, wind: 0.32 };
+      this.loops.wind?.set(0.06 + wind * B.wind * shelter, 0.3);
       // the synth wind is shaped by its filter; the recorded one only gets darker in a lull
       if (this.loops.wind) this.loops.wind.filt.frequency.setTargetAtTime(this.recordedBeds ? 1500 + wind * 9000 : 400 + wind * 1400, t, 0.4);
       const fog = weather.state === 'fog' ? 1 : 0;
-      this.loops.forest?.set(0.12 * (1 - rain * 0.85) * (fog ? 0.35 : 1), 1.0);
+      this.loops.forest?.set(B.forest * (1 - rain * 0.85) * (fog ? 0.35 : 1), 1.0);
       this.loops.fog?.set(fog * 0.2 * (1 - rain * 0.7), 2.0);
     }
     if (this.creekSrc && this.creekPts) {

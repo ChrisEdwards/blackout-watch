@@ -103,7 +103,8 @@ export class Player {
     const D = difficultyOf(this.ctx.settings);
     if (this.hp < 35) dmg *= 1 - D.mercy;
     // death's door: one burst can't take a healthy Wraith straight to dead; it leaves them on 1 HP to react
-    if (D.gate && this.hp - dmg <= 0 && this.ctx.time - this.lastHighT < 1.2) dmg = Math.max(0, this.hp - 1);
+    // (a certain death, 1e4, such as a ship going up under you, is exempt)
+    if (D.gate && amount < 1e4 && this.hp - dmg <= 0 && this.ctx.time - this.lastHighT < 1.2) dmg = Math.max(0, this.hp - 1);
     this.hp -= dmg;
     this.stats.damageTaken += dmg;
     this.damageFlash = Math.min(1, this.damageFlash + 0.35 + dmg / 60);
@@ -192,7 +193,8 @@ export class Player {
     if (this.healing > 0) speed *= 0.5;
     if (this.inWater) speed *= 0.78;
     const n = ctx.terrain.normalAt(this.pos.x, this.pos.z, this._n);
-    const steep = n.y < 0.72;
+    // (a deck or floor over the slope is level ground, whatever the hill under it does)
+    const steep = (n.y < 0.72) && this.pos.y < ctx.terrain.heightAt(this.pos.x, this.pos.z) + 0.12;
     // ---- horizontal velocity ----
     if (this.stance === 'slide') {
       const fr = 2.0;

@@ -30,6 +30,9 @@ export const U = {
   uNoGrass: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) },
   // camera-occluder dither: xyz subject the camera must see, w strength; radii (core, soft) round the sight line
   uOccl: { value: new THREE.Vector4(0, 0, 0, 0) },
+  // the closed space the camera stands in (a hull, a wheelhouse): weather fog starts where the view leaves it. min > max = none
+  uRim: { value: new THREE.Vector3(0.50, 0.60, 0.80) }, // soldiers' readability rim light: a level keys it to its own air
+  uFogIn0: { value: new THREE.Vector3(1, 1, 1) }, uFogIn1: { value: new THREE.Vector3(-1, -1, -1) },
   uOcclR: { value: new THREE.Vector3(6, 11, 7) },  // x core, y soft edge, z clearance round the camera
 };
 
@@ -42,10 +45,18 @@ float fogIntegral(float density, float falloff, float base, vec3 ro, vec3 rd, fl
   if (abs(b) < 1e-4) return a * dist;
   return a * (1.0 - exp(-b * dist)) / b;
 }
+uniform vec3 uFogIn0; uniform vec3 uFogIn1;
+float fogAmount(vec3 rd, float dist){
+  vec3 ro = cameraPosition; float indoor = 0.0;
+  if (all(greaterThan(ro, uFogIn0)) && all(lessThan(ro, uFogIn1))) {
+    vec3 t = max((uFogIn0 - ro) / rd, (uFogIn1 - ro) / rd); float ex = min(min(t.x, min(t.y, t.z)), dist);
+    indoor = uFogDensity * 0.10 * ex; ro += rd * ex; dist -= ex;
+  }
+  return indoor + fogIntegral(uFogDensity, uFogFalloff, uFogBase, ro, rd, dist) + fogIntegral(uMistDensity, uMistFalloff, uMistBase, ro, rd, dist);
+}
 vec3 applyFog(vec3 col, vec3 wp){
   vec3 v = wp - cameraPosition; float dist = length(v); vec3 rd = v / max(dist, 1e-4);
-  float amt = fogIntegral(uFogDensity, uFogFalloff, uFogBase, cameraPosition, rd, dist)
-            + fogIntegral(uMistDensity, uMistFalloff, uMistBase, cameraPosition, rd, dist);
+  float amt = fogAmount(rd, dist);
   float f = 1.0 - exp(-amt);
   float sunAmt = pow(max(dot(rd, uSunDir), 0.0), 5.0);
   vec3 fc = mix(uFogColor, uFogSunColor, sunAmt);
@@ -53,9 +64,7 @@ vec3 applyFog(vec3 col, vec3 wp){
 }
 float fogFactorAt(vec3 wp){
   vec3 v = wp - cameraPosition; float dist = length(v); vec3 rd = v / max(dist, 1e-4);
-  float amt = fogIntegral(uFogDensity, uFogFalloff, uFogBase, cameraPosition, rd, dist)
-            + fogIntegral(uMistDensity, uMistFalloff, uMistBase, cameraPosition, rd, dist);
-  return 1.0 - exp(-amt);
+  return 1.0 - exp(-fogAmount(rd, dist));
 }
 `;
 
@@ -139,6 +148,15 @@ const TREE_VERTEX = /* glsl */`
         transformed += transpose(bwIm) * treeWind(tOrg, tRel, sqrt(s2), aSway, aBranch) / s2;
       #endif`;
 
+// Ambient light inside big structures: a level may supply GLSL `float ambientAt(vec3 wp, vec3 n)` (0 dark .. 1 open sky),
+// applied to every patched material, so hulls, crates and soldiers all darken together below decks. Set it before
+// anything compiles; without one, nothing changes.
+let AMBIENT = null;
+/** Steel stops lamps too. GLSL `float lightPass(vec3 wp, vec3 lw)`: how much of a point light at lw reaches wp (world; just off the lit face). */
+let LIGHTPASS = null;
+export function setLightWalls(glsl) { LIGHTPASS = glsl; }
+export function setAmbientVolume(glsl, uniforms = {}) { AMBIENT = { glsl, uniforms }; }
+
 const VARY_V = `varying vec3 vFogWorld;\n`;
 // Camera-occluder fade for instanced trees (cinematics): a tree whose trunk stands near the camera -> subject
 // sight line, and is tall enough to reach it, dissolves with an interleaved-gradient-noise dither. Computed
@@ -207,6 +225,17 @@ export function patchMaterial(mat, opts = {}) {
     if (fog) fs = fs.replace('#include <fog_fragment>', 'gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vFogWorld);');
     else fs = fs.replace('#include <fog_fragment>', '');
     if (opts.fragHook) fs = opts.fragHook(fs);
+    if (AMBIENT && opts.ambient !== false && fs.includes('reflectedLight')) {
+      Object.assign(shader.uniforms, AMBIENT.uniforms);
+      fs = fs.replace('void main() {', AMBIENT.glsl + '\nvoid main() {').replace('vec3 totalDiffuse =', '{ float amb = ambientAt(vFogWorld, normalize((vec4(normal, 0.0) * viewMatrix).xyz)); reflectedLight.indirectDiffuse *= amb; reflectedLight.indirectSpecular *= amb; }\n\tvec3 totalDiffuse =');
+    }
+    if (LIGHTPASS && fs.includes('#include <lights_fragment_begin>')) {
+      const call = 'getPointLightInfo( pointLight, geometryPosition, directLight );';
+      fs = fs.replace('void main() {', LIGHTPASS + '\nvoid main() {').replace('#include <lights_fragment_begin>', 'vec3 lpAt = vFogWorld + normalize(cross(dFdx(vFogWorld), dFdy(vFogWorld))) * 0.14;\n' + (() => { // lamps out of range, or behind steel, skip the whole lighting sum
+        const c = THREE.ShaderChunk.lights_fragment_begin, i = c.indexOf(call) + call.length, j = c.indexOf('RE_Direct(', i);
+        return c.slice(0, i) + '\n if (directLight.visible) { directLight.color *= lightPass(lpAt, cameraPosition + pointLight.position * mat3(viewMatrix)); directLight.visible = directLight.color != vec3(0.0); }' + c.slice(i, j) + 'if (directLight.visible) ' + c.slice(j);
+      })());
+    }
     if (opts.vertHook) vs = opts.vertHook(vs);
     shader.vertexShader = vs; shader.fragmentShader = fs;
     if (opts.uniforms) Object.assign(shader.uniforms, opts.uniforms);

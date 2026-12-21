@@ -6,45 +6,18 @@
 // forest before it plays (keep the camera clear of every trunk and crown, keep the subject in sight,
 // stay close to the authored move), and any tree left between lens and subject dissolves with a dither.
 import * as THREE from 'three';
-import { SITES } from '../world/layout.js';
 import { U } from '../render/shared.js';
 
 const ease = t => t * t * (3 - 2 * t);
 
-// a: camera start, b: camera end, look: target; each [x, height above ground, z]
-const BEATS = [
-  {
-    line: 'ow.insert1', a: [52, 26, 200], b: [30, 72, 112], look: [-8, 6, -46], fov: 48,
-    labels: [['YOU ARE HERE', SITES.insertion, 2], ['FORWARD OUTPOST', SITES.outpost, 14], ['COMMS RELAY', SITES.terminal, 4]],
-    objective: { tag: 'PRIMARY', title: 'Neutralize the comms relay', sub: 'Plant the decryption spike at the Forward Outpost, then hold it for the 60 s upload', at: 0.45 },
-  },
-  {
-    line: 'ow.clear', a: [78, 20, 150], b: [62, 26, 196], look: [42, 2, 168], fov: 52,
-    labels: [['INSERTION OVERLOOK · CLEAR', SITES.insertion, 3], ['NEAREST SENTRIES ~100 M', { x: 2, z: 78 }, 3]],
-  },
-  {
-    line: 'ow.insert2', a: [70, 150, 205], b: [10, 175, 150], look: [0, 0, 45], fov: 56,
-    labels: [['RIDGE TRAIL', { x: 112, z: 92 }, 3], ['CREEK BED', { x: 4, z: 88 }, 2], ['LOGGING ROAD', { x: -108, z: 118 }, 3]],
-  },
-  {
-    line: 'ow.insert3', a: [-58, 42, 52], b: [-76, 26, 34], look: [-104, 3, 2], fov: 50,
-    labels: [['FUEL TANKER', SITES.tanker, 5], ['WESTERN LUMBER MILL', SITES.mill, 12]],
-    objective: { tag: 'OPTIONAL', title: 'Sabotage the fuel cache', sub: 'Blow the tanker and their reinforcement convoy never leaves the mill', at: 0.4 },
-  },
-  {
-    line: 'ow.insert4', a: [-36, 42, 156], b: [-54, 22, 138], look: [-78, 2, 112], fov: 50,
-    labels: [['SOUTHERN HELIPAD · LZ', SITES.helipad, 3]],
-    objective: { tag: 'EXTRACT', title: 'Board Shadow 2-1', sub: 'Push uphill to the Southern Helipad, pop green smoke and hold until wheels down', at: 0.45 },
-  },
-];
-
 export class Briefing {
   constructor(game) {
     this.g = game;
+    this.def = game.level.briefing; // { head, beats, descent, landing, line }
     this.cam = game.cineCam;
     const el = this.el = document.createElement('div');
     el.id = 'briefing';
-    el.innerHTML = `<div class="head"><b>OPERATION BRIEFING</b><span>MISSION 01 · TIMBERLINE BLACKOUT · CASCADE RANGE</span></div>
+    el.innerHTML = `<div class="head"><b>OPERATION BRIEFING</b><span>${this.def.head}</span></div>
       <div class="objs"></div><div class="labels"></div>`;
     document.body.appendChild(el);
     this.objsEl = el.querySelector('.objs');
@@ -58,7 +31,7 @@ export class Briefing {
     this.onDone = onDone;
     this.t = 0; this.i = -1; this.ending = false;
     const P = (p) => new THREE.Vector3(p[0], T.heightAt(p[0], p[2]) + p[1], p[2]);
-    this.beats = BEATS.map(b => {
+    this.beats = this.def.beats.map(b => {
       const voice = A.voices?.[b.line]?.duration ?? 4;
       const beat = { ...b, A: P(b.a), B: P(b.b), L: P(b.look), dur: Math.max(4.6, voice + 1.1) };
       this._solveShot(beat);
@@ -68,7 +41,7 @@ export class Briefing {
     // the last move: down out of the sky to Wraith's eyes on the overlook
     const P0 = g.player.camera;
     g.player.update(0, g.input, true); // seats the camera at the spawn
-    this.final = { A: P([70, 70, 222]), B: P0.position.clone(), q: P0.quaternion.clone(), dur: 3.2 };
+    this.final = { A: P(this.def.descent), B: P0.position.clone(), q: P0.quaternion.clone(), dur: 3.2 };
     this.objsEl.innerHTML = ''; this.labelsEl.innerHTML = '';
     this.labels = [];
     this.el.classList.add('on');
@@ -230,10 +203,10 @@ export class Briefing {
       // final descent to the overlook, then hand over
       const F = this.final;
       F.t = (F.t || 0) + dt;
-      if (F.t < dt * 1.5) g.radio.say('wr.insert', { delay: 1.2 });
+      if (F.t < dt * 1.5) g.radio.say(this.def.line, { delay: 1.2 });
       const k = Math.min(1, F.t / F.dur), s = 1 - Math.pow(1 - k, 3);
       c.position.lerpVectors(F.A, F.B, s);
-      const look = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(F.A, new THREE.Vector3(SITES.insertion.x, F.B.y - 6, SITES.insertion.z - 40), new THREE.Vector3(0, 1, 0)));
+      const look = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(F.A, new THREE.Vector3(this.def.landing.x, F.B.y - 6, this.def.landing.z - 40), new THREE.Vector3(0, 1, 0)));
       c.quaternion.copy(look).slerp(F.q, ease(Math.min(1, k * 1.2)));
       c.fov = THREE.MathUtils.lerp(50, g.player.camera.fov, s); c.updateProjectionMatrix();
       document.getElementById('fade').style.opacity = 0;

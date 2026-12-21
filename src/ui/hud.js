@@ -1,7 +1,7 @@
 // Minimal-clutter tactical HUD: compass strip (objectives + tower beacon), vitals, ammo/gadgets,
 // world markers, hit/kill markers, damage + detection indicators, radio subtitles, scope, prompts, map.
 import * as THREE from 'three';
-import { SITES, ROAD, CREEK, RIDGE_TRAIL, CREEK_TRAIL, HELI_TRAIL } from '../world/layout.js';
+import { LEVELS } from '../levels/index.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -96,7 +96,8 @@ export class HUD {
       el.appendChild(d);
     }
     const m = this.ctx.mission;
-    $('#phaseTitle').textContent = m ? `MISSION 01 · ${({ insertion: 'INSERTION & RECON', hold: 'PHASE B · HOLD', extract: 'EXTRACTION', lz: 'EXTRACTION · LZ', board: 'EXTRACTION', complete: 'COMPLETE' })[m.phase] || ''}` : '';
+    const L = this.ctx.level;
+    $('#phaseTitle').textContent = m ? `MISSION ${LEVELS[L.id].num} · ${L.phases[m.phase] || ''}` : '';
   }
 
   setProgress(k, label, blocked) {
@@ -358,8 +359,7 @@ export class HUD {
       else if (shape === 'dot') { c.beginPath(); c.arc(x, 70, 6, 0, Math.PI * 2); c.fill(); }
       else { c.save(); c.translate(x, 70); c.rotate(Math.PI / 4); c.fillRect(-7, -7, 14, 14); c.restore(); }
     };
-    const T = SITES.tower;
-    mark({ x: T.x, z: T.z }, '#ff3a2a', 'dot');
+    mark(this.ctx.level.landmark, '#ff3a2a', 'dot');
     if (this.ctx.settings.fireMarkers) for (const e of this.ctx.ai.alive) if (e.markT > 0) mark(e.pos, '#ff5a2a', 'tick', Math.min(1, e.markT * 1.5));
     for (const o of this.objectives) if (o.pos && o.state !== 'done') mark(o.pos, o.state === 'optional' ? '#8fe3ff' : '#ffb347', 'dia');
     c.restore();
@@ -368,7 +368,8 @@ export class HUD {
 }
 
 // Tactical map (M): shaded relief + contours + lanes + objectives.
-export function buildMapCanvas(terrain) {
+/** def: the level's { lines: [points, colour, width, dash], sites: [site, label, colour], ground(shade, x, z) } */
+export function buildMapCanvas(terrain, def) {
   const S = 640, cv = document.createElement('canvas'); cv.width = cv.height = S;
   const c = cv.getContext('2d');
   const img = c.createImageData(S, S);
@@ -379,7 +380,7 @@ export function buildMapCanvas(terrain) {
     const hx = terrain.heightAt(x + 1, z) - hgt, hz = terrain.heightAt(x, z + 1) - hgt;
     const shade = Math.max(0, Math.min(1, 0.6 - hx * 0.5 - hz * 0.35));
     const canopy = terrain.canopyAt(x, z);
-    let r = 22 + shade * 40, g = 30 + shade * 50 + (1 - canopy) * 10, b = 26 + shade * 30;
+    let [r, g, b] = def.ground ? def.ground(shade, x, z) : [22 + shade * 40, 30 + shade * 50 + (1 - canopy) * 10, 26 + shade * 30];
     const contour = Math.abs((hgt % 5 + 5) % 5) < 0.35 ? 1 : 0;
     if (contour) { r += 22; g += 22; b += 22; }
     if (terrain.waterLevelAt(x, z) > hgt) { r = 40; g = 80; b = 110; }
@@ -389,18 +390,10 @@ export function buildMapCanvas(terrain) {
   c.putImageData(img, 0, 0);
   const tp = (x, z) => [((x + half) / (half * 2)) * S, ((z + half) / (half * 2)) * S];
   const line = (pts, col, w, dash) => { c.strokeStyle = col; c.lineWidth = w; c.setLineDash(dash || []); c.beginPath(); pts.forEach(([x, z], i) => { const [a, b] = tp(x, z); i ? c.lineTo(a, b) : c.moveTo(a, b); }); c.stroke(); c.setLineDash([]); };
-  line(CREEK, 'rgba(90,160,210,0.9)', 2.5);
-  line(ROAD, 'rgba(200,170,120,0.9)', 3);
-  line(RIDGE_TRAIL, 'rgba(230,220,200,0.6)', 1.5, [5, 4]);
-  line(CREEK_TRAIL, 'rgba(230,220,200,0.6)', 1.5, [5, 4]);
-  line(HELI_TRAIL, 'rgba(230,220,200,0.6)', 1.5, [5, 4]);
+  for (const l of def.lines) line(...l);
   c.font = '600 13px Rajdhani, sans-serif'; c.textAlign = 'center';
   const site = (s, label, col) => { const [a, b] = tp(s.x, s.z); c.fillStyle = col; c.beginPath(); c.arc(a, b, 5, 0, Math.PI * 2); c.fill(); c.fillStyle = '#e9eef2'; c.fillText(label, a, b - 10); };
-  site(SITES.outpost, 'FORWARD OUTPOST', '#ffb347');
-  site(SITES.mill, 'LUMBER MILL', '#8fe3ff');
-  site(SITES.helipad, 'HELIPAD', '#7dff9a');
-  site(SITES.tower, 'COMMS TOWER', '#ff3a2a');
-  site(SITES.insertion, 'INSERTION', '#e9eef2');
+  for (const a of def.sites) site(...a);
   c.strokeStyle = 'rgba(255,75,58,0.5)'; c.lineWidth = 2; c.strokeRect(tp(-200, -200)[0], tp(-200, -200)[1], tp(200, 200)[0] - tp(-200, -200)[0], tp(200, 200)[1] - tp(-200, -200)[1]);
   return { canvas: cv, tp, base: c.getImageData(0, 0, S, S) };
 }

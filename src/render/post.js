@@ -278,6 +278,7 @@ export class Post {
     this.lensRT.setSize(Math.max(1, W >> 1), Math.max(1, H >> 1));
     this.lensU.uRes.value.set(Math.max(1, W >> 1), Math.max(1, H >> 1));
     this.finalU.uRes.value.set(W, H);
+    this.ao?.setSize(W, H);
     this.W = W; this.H = H;
   }
 
@@ -287,6 +288,7 @@ export class Post {
     r.setRenderTarget(this.sceneRT);
     r.clear(true, true, true);
     r.render(scene, camera);
+    if (this.ao && this.samples) this.ao.render(r, this.sceneRT, camera); // before particles and hands
     if (fxScene) r.render(fxScene, camera);
     if (vmScene) { r.clearDepth(); r.render(vmScene, vmCam); }
 

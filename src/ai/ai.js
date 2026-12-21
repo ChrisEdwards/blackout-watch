@@ -29,6 +29,9 @@ export class Enemy {
     this.state = opts.state || 'patrol';
     this.route = opts.route || null; this.routeIdx = 0;
     this.guard = opts.guard || false;
+    // inside a multi-storey place the straight-line AI can't use the stairs, so a level can give it either of these:
+    this.post = !!opts.post;                 // holds this spot: turns, crouches behind what's there, stands to shoot; never leaves
+    this.path = opts.path || null; this.pathI = 0; // walks these [x, y, z] feet points in order (stairs and doors), stopping to fight
     this.squad = opts.squad || null;
     this.role = opts.role || 'rifleman';
     this.alert = 0;
@@ -493,6 +496,19 @@ export class AIManager {
     }
   }
 
+  // Fighting along a fixed route (the freighter's stairs): press on while Wraith is out of sight, plant the feet and
+  // shoot when they aren't, then push again. The end of the path is the objective.
+  _followPath(e, dist, dt) {
+    const wp = e.path[e.pathI];
+    e.holdT = Math.max(0, (e.holdT || 0) - dt);
+    if (!wp) { e.moveTarget = null; e.run = false; return; }
+    if (Math.hypot(e.pos.x - wp[0], e.pos.z - wp[2]) < 0.75 && Math.abs(e.pos.y - wp[1]) < 1.1) { e.pathI++; return; }
+    if (e.know.visible && !e._sawT) { e._sawT = true; e.holdT = 0.9 + Math.random() * 1.6; } else if (!e.know.visible) e._sawT = false;
+    if (e.know.visible && e.holdT <= 0 && Math.random() < dt * 0.35) e.holdT = 0.8 + Math.random() * 1.2;
+    if (e.holdT > 0 && e.know.visible) { e.moveTarget = null; e.run = false; return; }
+    e.moveTarget = new THREE.Vector3(wp[0], 0, wp[2]); e.run = dist > 9 || !e.know.visible;
+  }
+
   // ---------------- cover selection ----------------
   findCover(e, threat, opts = {}) {
     let best = null, bestS = -1e9;
@@ -638,6 +654,7 @@ export class AIManager {
 
   _think(e, dt) {
     const ctx = this.ctx, P = ctx.player;
+    if (e.path && e.state !== 'combat') e._learn(P.pos, false);
     e.perceiveT -= dt;
     if (e.perceiveT <= 0) { e.perceiveT = 0.15 + Math.random() * 0.08; this._perceive(e); }
     if (e.reactT > 0) { e.reactT -= dt; }
@@ -664,7 +681,7 @@ export class AIManager {
       e.aim = 0; e.run = false; // low ready: alert, rifle down, eyes up
       if (e.suspect) {
         const d = Math.hypot(e.suspect.x - e.pos.x, e.suspect.z - e.pos.z);
-        e.moveTarget = d > 3 && e.suspT < 5 ? e.suspect : null;
+        e.moveTarget = d > 3 && e.suspT < 5 && !e.post ? e.suspect : null;
         e.yaw = turnTo(e.yaw, Math.atan2(-(e.suspect.x - e.pos.x), -(e.suspect.z - e.pos.z)), 3, dt, e);
       }
       if (e.suspT <= 0) { e.state = 'patrol'; e.moveTarget = null; e.alert = 0.3; this.barks.say(e, 'clear', { chance: 0.5, cd: 12 }); }
@@ -677,9 +694,12 @@ export class AIManager {
       const engaging = e.burstLeft > 0 || (e.firingT ?? -9) > -1.2 || (e.know.visible && (!e.run || dist < 15)) || (e.inCover && e.know.seen && age < 3);
       e.aimHold = engaging ? 1.4 : Math.max(0, (e.aimHold || 0) - dt);
       e.aim = e.run && dist > 15 ? 0 : e.aimHold > 0 ? 1 : 0.1;
-      if (age > 22 && !e.objective) { e.state = 'search'; e.searchT = 15; e.moveTarget = threat.clone(); e.run = false; this.barks.say(e, 'search', { squadCD: 15 }); }
+      if (age > 22 && !e.objective && e.post) { e.state = 'patrol'; e.alert = 0.4; e.baseYaw = e.yaw; }
+      else if (age > 22 && !e.objective) { e.state = 'search'; e.searchT = 15; e.moveTarget = threat.clone(); e.run = false; this.barks.say(e, 'search', { squadCD: 15 }); }
       // decide movement (a breacher follows its own plan)
       if (e.breach) { this._breach(e, dt); if (e.breach) e.decideT = 0.5; }
+      else if (e.path) this._followPath(e, dist, dt);
+      else if (e.post) { e.moveTarget = null; e.run = false; e.inCover = true; }
       else if (e.decideT <= 0) {
         e.decideT = 0.6 + Math.random() * 0.9;
         const sq = e.squad;
@@ -754,16 +774,16 @@ export class AIManager {
     e.moving = false;
     if (e.moveTarget && e.reactT <= 0) {
       const dx = e.moveTarget.x - e.pos.x, dz = e.moveTarget.z - e.pos.z, d = Math.hypot(dx, dz);
-      if (d > 0.6) {
+      if (d > (e.path ? 0.15 : 0.6)) {
         tx = dx / d; tz = dz / d;
         speed = e.run ? (e.suppression > 0.5 ? 2.8 : 3.2) : (e.state === 'combat' ? 2.2 : 1.45);
         if (e.crouch > 0.6) speed *= 0.55;
-        if (e.state === 'combat' && !e.breach) speed = Math.min(speed, 0.5 + Math.sqrt(2 * 3.5 * (d - 0.6))); // brake into cover
+        if (e.state === 'combat' && !e.breach && !e.path) speed = Math.min(speed, 0.5 + Math.sqrt(2 * 3.5 * (d - 0.6))); // brake into cover
         if (e.breach && this.inRoom(e.pos)) speed = Math.min(speed, 2.4); // inside: rifle up, no sprinting
         e.moving = true;
         // obstacle avoidance + separation
         let ax = 0, az = 0;
-        if (!e.breach || e.breach.stage === 'move') ctx.physics.forEachNear(e.pos.x, e.pos.z, 2.5, c => {
+        if (!e.path && (!e.breach || e.breach.stage === 'move')) ctx.physics.forEachNear(e.pos.x, e.pos.z, 2.5, c => {
           if (c.type === 1 && c.top < e.pos.y + 0.5) return;
           const ox = e.pos.x - c.x, oz = e.pos.z - c.z, od = Math.hypot(ox, oz);
           const rr = (c.type === 2 ? Math.max(c.hx, c.hz) : c.r) + 1.0;
@@ -802,7 +822,8 @@ export class AIManager {
     if (e.stuckT > 1.5) {
       if (e.moving && e.pos.distanceTo(e.lastPos) < 0.5) {
         const side = Math.random() < 0.5 ? 1 : -1;
-        e.moveTarget = e.pos.clone().add(new THREE.Vector3(-tz * side * 4 - tx * 2, 0, tx * side * 4 - tz * 2));
+        if (e.path) { e.pos.x += -tz * side * 0.25; e.pos.z += tx * side * 0.25; } // on the stairs: a shoulder past whoever is in the way
+        else e.moveTarget = e.pos.clone().add(new THREE.Vector3(-tz * side * 4 - tx * 2, 0, tx * side * 4 - tz * 2));
         if (e.cover) { e.cover.taken = null; e.cover = null; }
       }
       e.stuckT = 0; e.lastPos.copy(e.pos);
@@ -815,14 +836,14 @@ export class AIManager {
         const d = e.pos.distanceTo(ctx.player.pos);
         if (d < 32) {
           const s = ctx.terrain.surfaceAt(e.pos.x, e.pos.z);
-          const name = { mud: 'stepMud', gravel: 'stepGravel', grass: 'stepGrass', water: 'stepWater', rock: 'stepRock', dirt: 'stepDirt' }[s] || 'stepForest';
+          const name = { mud: 'stepMud', gravel: 'stepGravel', sand: 'stepDirt', concrete: 'stepRock', grass: 'stepGrass', water: 'stepWater', rock: 'stepRock', dirt: 'stepDirt' }[s] || 'stepForest';
           ctx.audio.play3D(name, e.pos, { volume: (e.run ? 0.8 : 0.45) * (1 - ctx.weather.rainAmount * 0.6), maxDist: 32, ref: 2, noDelay: true, reverb: 0.05 });
         }
       }
     }
     // reach objective (hold-phase interruption)
     // (inside the room and at the desk: pressed against the outside wall no longer counts)
-    if (e.objective) { const g = this._nav(); e.atObjective = g ? this.inRoom(e.pos) && Math.hypot(e.pos.x - g.n.desk.x, e.pos.z - g.n.desk.z) < 1.6 : Math.hypot(e.pos.x - e.objective.x, e.pos.z - e.objective.z) < 3.2; }
+    if (e.objective) { const g = this._nav(); e.atObjective = g ? this.inRoom(e.pos) && Math.hypot(e.pos.x - g.n.desk.x, e.pos.z - g.n.desk.z) < 1.6 : Math.hypot(e.pos.x - e.objective.x, e.pos.z - e.objective.z) < 3.2 && Math.abs(e.pos.y - e.objective.y) < 2.2; }
   }
 
   _shoot(e, dt) {

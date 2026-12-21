@@ -17,8 +17,9 @@ const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a
 const M134 = { id: 'M134', damage: 34, head: 2.5, limb: 0.8, falloff: [80, 400, 0.8], rpm: 3000, velocity: 850 };
 
 export class Helicopter {
-  constructor(ctx) {
-    this.ctx = ctx;
+  /** search: searchlight brightness (pale ground needs far less than dark forest) */
+  constructor(ctx, { search = 1 } = {}) {
+    this.ctx = ctx; this.searchK = search;
     const m = this.model = buildHeliModel(ctx);
     const g = this.group = m.group;
     g.rotation.order = 'YXZ';
@@ -62,7 +63,7 @@ export class Helicopter {
     this.yaw = Math.atan2(-d.x, -d.z);
     this.vel.copy(d).normalize().multiplyScalar(40);
     this.sound = ctx.audio.loop('heliLoop', { pos: this.group.position, volume: 1.6, ref: 25, rolloff: 0.9, reverb: 0.4 });
-    this.spot.intensity = 3200;
+    this.spot.intensity = 3200 * this.searchK;
     this.search.material.uniforms.uIntensity.value = 0.35;
   }
 
@@ -347,7 +348,7 @@ export class Helicopter {
     const on = this.state === 'inbound' || this.state === 'landing';
     this.spot.position.set(0, 0.45, -4.2).applyMatrix4(g.matrixWorld);
     this.spotTarget.position.set(0, -30, -18).applyMatrix4(g.matrixWorld);
-    this.spot.intensity = THREE.MathUtils.damp(this.spot.intensity, on ? 3200 : this.state === 'landed' || this.state === 'boarding' ? 900 : 0, 2, 0.016);
+    this.spot.intensity = THREE.MathUtils.damp(this.spot.intensity, (on ? 3200 : this.state === 'landed' || this.state === 'boarding' ? 900 : 0) * this.searchK, 2, 0.016);
     this.search.material.uniforms.uIntensity.value = on ? 0.35 : 0.1;
     this.cabinLight.position.set(0, 2.05, -0.2).applyMatrix4(g.matrixWorld);
     this.cabinLight.intensity = this.state === 'idle' ? 0 : 2.2;

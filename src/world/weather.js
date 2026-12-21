@@ -30,41 +30,46 @@ export const WEATHER = {
   },
 };
 const ORDER = ['overcast', 'rain', 'fog'];
-const NUM_KEYS = ['vis', 'hearing', 'fogDensity', 'fogFalloff', 'mist', 'mistFalloff', 'rain', 'wind', 'gust', 'cloud', 'cloudDark', 'sun', 'hemi', 'env', 'stars', 'wet', 'exposure', 'rays'];
 const COL_KEYS = ['fogColor', 'fogSun', 'zenith', 'horizon', 'sunGlow', 'sunColor'];
 
-function cloneState(s) {
-  const o = {};
-  for (const k of NUM_KEYS) o[k] = s[k];
-  for (const k of COL_KEYS) o[k] = s[k].clone();
-  return o;
-}
-
 export class Weather {
-  constructor(ctx) {
+  /** set: a level's own { table, order }; the default is Mission 01's overcast -> rain -> fog cycle */
+  constructor(ctx, { table = WEATHER, order = ORDER, windAngle = Math.atan2(0.38, 0.92) } = {}) {
     this.ctx = ctx;
-    this.cur = cloneState(WEATHER.overcast);
-    this.from = cloneState(WEATHER.overcast);
-    this.to = WEATHER.overcast;
-    this.state = 'overcast';
+    this.table = table; this.order = order;
+    const first = table[order[0]];
+    this.numKeys = Object.keys(first).filter(k => typeof first[k] === 'number'); // a level may add its own numbers (sand, sun height)
+    this.colKeys = [...COL_KEYS, ...['hemiSky', 'hemiGround'].filter(k => first[k])];
+    this.cur = this._clone(first);
+    this.from = this._clone(first);
+    this.to = first;
+    this.state = order[0];
     this.t = 1; this.dur = 1;
     this.timer = 200;
     this.locked = false;
-    this.windDir = new THREE.Vector2(0.92, 0.38).normalize();
-    this.windAngle = Math.atan2(0.38, 0.92);
+    this.windAngle = windAngle;
+    this.windDir = new THREE.Vector2(Math.cos(windAngle), Math.sin(windAngle));
     this.windStrength = 0.3;
     this.gustLevel = 0;
     this.wetness = 0;
     this.flash = 0;
+    this.flashK = ctx.level?.weather?.flash ?? 1; // how hard lightning hits: pale places and thick dust need far less
     this.nextLightning = 12;
     this.lightningSeq = [];
     this.listeners = [];
   }
 
+  _clone(s) {
+    const o = {};
+    for (const k of this.numKeys) o[k] = s[k];
+    for (const k of this.colKeys) o[k] = s[k].clone();
+    return o;
+  }
+
   get visibility() { return this.cur.vis; }
   get hearing() { return this.cur.hearing; }
   get rainAmount() { return this.cur.rain; }
-  get name() { return WEATHER[this.state].name; }
+  get name() { return this.table[this.state].name; }
   // wind velocity in m/s on the XZ plane (for ballistics / smoke)
   windVelocity(out = new THREE.Vector3()) {
     const sp = this.windStrength * 13 + this.gustLevel * 5;
@@ -73,9 +78,9 @@ export class Weather {
   windSpeed() { return this.windStrength * 13 + this.gustLevel * 5; }
 
   set(state, duration = 25, lock = false) {
-    if (!WEATHER[state]) return;
-    this.from = cloneState(this.cur);
-    this.to = WEATHER[state];
+    if (!this.table[state]) return;
+    this.from = this._clone(this.cur);
+    this.to = this.table[state];
     this.state = state;
     this.t = 0; this.dur = Math.max(0.01, duration);
     this.locked = lock;
@@ -87,13 +92,13 @@ export class Weather {
   update(dt, time) {
     if (!this.locked) {
       this.timer -= dt;
-      if (this.timer <= 0) this.set(ORDER[(ORDER.indexOf(this.state) + 1) % ORDER.length], 30);
+      if (this.timer <= 0) this.set(this.order[(this.order.indexOf(this.state) + 1) % this.order.length], 30);
     }
     if (this.t < 1) {
       this.t = Math.min(1, this.t + dt / this.dur);
       const k = this.t * this.t * (3 - 2 * this.t);
-      for (const key of NUM_KEYS) this.cur[key] = this.from[key] + (this.to[key] - this.from[key]) * k;
-      for (const key of COL_KEYS) this.cur[key].copy(this.from[key]).lerp(this.to[key], k);
+      for (const key of this.numKeys) this.cur[key] = this.from[key] + (this.to[key] - this.from[key]) * k;
+      for (const key of this.colKeys) this.cur[key].copy(this.from[key]).lerp(this.to[key], k);
     }
     const c = this.cur;
     // wind: slowly veering direction + gust noise
@@ -108,7 +113,7 @@ export class Weather {
     this.wetness += Math.sign(target - this.wetness) * Math.min(Math.abs(target - this.wetness), rate * dt);
     // lightning during heavy rain
     this.flash = Math.max(0, this.flash - dt * 6);
-    if (c.rain > 0.7) {
+    if (c.rain > 0.7 || this.to.lightning) {
       this.nextLightning -= dt;
       if (this.nextLightning <= 0) {
         this.nextLightning = 9 + Math.random() * 18;
@@ -117,7 +122,7 @@ export class Weather {
         this.ctx.audio?.thunder(dist / 343 * 0.35 + 0.4, 1 - dist / 2600);
       }
     }
-    while (this.lightningSeq.length && this.lightningSeq[0] <= time) { this.lightningSeq.shift(); this.flash = 0.7 + Math.random() * 0.6; }
+    while (this.lightningSeq.length && this.lightningSeq[0] <= time) { this.lightningSeq.shift(); this.flash = (0.7 + Math.random() * 0.6) * this.flashK; }
 
     // ---- push to shared uniforms ----
     U.uWindDir.value.copy(this.windDir);

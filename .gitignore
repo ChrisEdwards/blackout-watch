@@ -7,3 +7,6 @@ audio-raw
 
 # Downloaded animation sources (scripts/anim)
 anim-raw
+
+# Playtest screenshots and results (scripts/playtest.mjs)
+playtest-out

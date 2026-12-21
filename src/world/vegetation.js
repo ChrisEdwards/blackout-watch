@@ -677,7 +677,9 @@ export class Forest {
 }
 
 // ---------------- Grass field ----------------
-export function createGrass(ctx) {
+/** look: { dry, lush: [r, g, b] blade colours, density, height } for other climates */
+export function createGrass(ctx, look = {}) {
+  const { dry = [0.42, 0.40, 0.18], lush = [0.13, 0.22, 0.06], density = 1.15, height = 1 } = look, v3 = c => `vec3(${c.map(x => x.toFixed(3)).join(', ')})`;
   const T = 64;           // tile size (m)
   const COUNT = ctx.quality.grass;
   const blade = new THREE.InstancedBufferGeometry();
@@ -703,7 +705,7 @@ export function createGrass(ctx) {
 
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, metalness: 0, side: THREE.DoubleSide });
   patchMaterial(mat, {
-    key: 'grass', wet: 0.8,
+    key: 'grass' + (look.dry ? 'Dry' : ''), wet: 0.8,
     vertHook: vs => vs
       .replace('#include <common>', `#include <common>
         attribute vec4 aOff; varying float vGT; varying vec3 vGCol;
@@ -724,10 +726,10 @@ export function createGrass(ctx) {
         float d = length(wxz - cam);
         vec2 muv = (wxz - uTerrainOrigin + 0.5) / uTerrainSize;
         float g = texture2D(uMaskTex, muv).a;
-        float keep = step(aOff.z, g * 1.15) * step(abs(wxz.x), 214.0) * step(abs(wxz.y), 214.0);
+        float keep = step(aOff.z, g * ${density.toFixed(3)}) * step(abs(wxz.x), 214.0) * step(abs(wxz.y), 214.0);
         for (int i = 0; i < 8; i++) { vec4 r = uNoGrass[i]; if (abs(wxz.x - r.x) < r.z && abs(wxz.y - r.y) < r.w) keep = 0.0; }
         float fade = 1.0 - smoothstep(${(T / 2 - 8).toFixed(1)}, ${(T / 2 - 1).toFixed(1)}, d);
-        float hgt = (0.28 + 0.55 * aOff.w) * (0.55 + 0.65 * g) * fade * keep;
+        float hgt = ${height.toFixed(3)} * (0.28 + 0.55 * aOff.w) * (0.55 + 0.65 * g) * fade * keep;
         float gHide = step(hgt, 0.004);
         float yaw = aOff.z * 47.0;
         float t = position.y;
@@ -744,7 +746,7 @@ export function createGrass(ctx) {
         vec3 gTransformed = base + bp + vec3(0.0, t * hgt, 0.0) + bend;
         gTransformed.y -= length(bend) * 0.3 * t;
         vGT = t;
-        vec3 dry = vec3(0.42, 0.40, 0.18), lush = vec3(0.13, 0.22, 0.06);
+        vec3 dry = ${v3(dry)}, lush = ${v3(lush)};
         vGCol = mix(lush, dry, fract(aOff.w * 7.3) * 0.55) * (0.6 + 0.4 * t) * (0.8 + 0.4 * fract(aOff.z * 13.1));
         vec3 objectNormal = normalize(vec3(bend.x, 1.0, bend.z) + vec3(cos(yaw), 0.0, sin(yaw)) * 0.4);
       `),

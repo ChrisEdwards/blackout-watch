@@ -87,6 +87,310 @@
   "score": 0.33,
   "heard": "MilTeam, report. MilTeam, respond"
  },
+ "k.aboard": {
+  "file": "k.aboard.mp3",
+  "role": "overwatch",
+  "dur": 4.7,
+  "sig": "f486e5bcfc",
+  "score": 1,
+  "heard": "You're aboard. The engine room has the only stairwell to the bridge. Work your way aft"
+ },
+ "k.adeck": {
+  "file": "k.adeck.mp3",
+  "role": "overwatch",
+  "dur": 2.45,
+  "sig": "c5ae7a8c4a",
+  "score": 1,
+  "heard": "They're through on A deck. More on the stairs"
+ },
+ "k.blown": {
+  "file": "k.blown.mp3",
+  "role": "overwatch",
+  "dur": 5.46,
+  "sig": "b7159703ea",
+  "score": 1,
+  "heard": "Meridian Star is gone. I've lost you on every sensor I have. Follow the light, Wraith"
+ },
+ "k.bridge": {
+  "file": "k.bridge.mp3",
+  "role": "overwatch",
+  "dur": 3.02,
+  "sig": "4c32a7ec65",
+  "score": 1,
+  "heard": "The bridge is above you. Look north when you get there"
+ },
+ "k.brief1": {
+  "file": "k.brief1.mp3",
+  "role": "overwatch",
+  "dur": 8.86,
+  "sig": "ffa0721caf",
+  "score": 0.96,
+  "heard": "Karasu Basin, wraith. This was an inland sea until somebody upstream stole the rivers. The Meridian Star has been aground here for 40 years"
+ },
+ "k.brief2": {
+  "file": "k.brief2.mp3",
+  "role": "overwatch",
+  "dur": 8.49,
+  "sig": "a2c409875e",
+  "score": 1,
+  "heard": "The data you pulled out of the Cascades leads here. Their whole network runs from her bridge. Go in through the break in the hull or walk up the sand and take the deck"
+ },
+ "k.brief3": {
+  "file": "k.brief3.mp3",
+  "role": "overwatch",
+  "dur": 7.38,
+  "sig": "e338c086d8",
+  "score": 1,
+  "heard": "Three ways across: the trawlers to the west, the old shipping channel, or the dunes to the east. The channel keeps your head down"
+ },
+ "k.brief4": {
+  "file": "k.brief4.mp3",
+  "role": "overwatch",
+  "dur": 6.71,
+  "sig": "40d04266c1",
+  "score": 1,
+  "heard": "Optional. A dust radar in the eastern dunes. While it's turning, they'll see Shadow Two One coming. Blow it"
+ },
+ "k.brief5": {
+  "file": "k.brief5.mp3",
+  "role": "overwatch",
+  "dur": 6.55,
+  "sig": "6440ed6741",
+  "score": 1,
+  "heard": "And that is not a mountain range. That's a sandstorm, and it's coming your way. Be aboard before it gets here"
+ },
+ "k.buoys": {
+  "file": "k.buoys.mp3",
+  "role": "saber",
+  "dur": 6.35,
+  "sig": "7a0954f308",
+  "score": 1,
+  "heard": "We found the harbor board. Channel buoys coming on. Red on one side, green on the other. Straight home"
+ },
+ "k.complete": {
+  "file": "k.complete.mp3",
+  "role": "overwatch",
+  "dur": 8.26,
+  "sig": "7e01adbe7e",
+  "score": 1,
+  "heard": "Overwatch, all stations. We have the whole network. Routes, money, names. Wraith One, welcome back to dry land"
+ },
+ "k.dfFar": {
+  "file": "k.dfFar.mp3",
+  "role": "dustoff",
+  "dur": 7.13,
+  "sig": "6d7ea11681",
+  "score": 0.9,
+  "heard": "Wraith, Shadow two one. Their radar's still up. I have to come in low and slow. 35 seconds. Hold on"
+ },
+ "k.front": {
+  "file": "k.front.mp3",
+  "role": "overwatch",
+  "dur": 3.33,
+  "sig": "45747987b3",
+  "score": 1,
+  "heard": "The front is picking up speed, Wraith. You're going to lose the sun"
+ },
+ "k.hold1": {
+  "file": "k.hold1.mp3",
+  "role": "overwatch",
+  "dur": 5.24,
+  "sig": "4b93631f84",
+  "score": 1,
+  "heard": "Copying. 60 seconds. The storm is going to hit before it finishes. Stay on that bridge"
+ },
+ "k.hold2": {
+  "file": "k.hold2.mp3",
+  "role": "overwatch",
+  "dur": 2.54,
+  "sig": "c8e4c7ee72",
+  "score": 1,
+  "heard": "Movement below you. They are coming up the stairwell"
+ },
+ "k.hqAlert": {
+  "file": "k.hqAlert.mp3",
+  "role": "hq",
+  "dur": 4.56,
+  "sig": "4b7795e5d1",
+  "score": 1,
+  "heard": "Intruder on the bridge! Everyone, up top now! Take the ship back"
+ },
+ "k.hqLight": {
+  "file": "k.hqLight.mp3",
+  "role": "hq",
+  "dur": 4.73,
+  "sig": "1784041256",
+  "score": 1,
+  "heard": "Somebody has lit the lighthouse. Follow it. That is where they are going"
+ },
+ "k.hqRadar": {
+  "file": "k.hqRadar.mp3",
+  "role": "hq",
+  "dur": 3.95,
+  "sig": "10d4a0ede6",
+  "score": 1,
+  "heard": "Radar site, report! Radar site, why are we blind?"
+ },
+ "k.light1": {
+  "file": "k.light1.mp3",
+  "role": "saber",
+  "dur": 5.7,
+  "sig": "4afe5a5ce6",
+  "score": 1,
+  "heard": "Overwatch, Sabre 2-2. We're in the lighthouse. Give us a second. Come on, old girl"
+ },
+ "k.light2": {
+  "file": "k.light2.mp3",
+  "role": "saber",
+  "dur": 3.82,
+  "sig": "627bc96f80",
+  "score": 1,
+  "heard": "There she goes. Wraith, look south. That's us"
+ },
+ "k.lz": {
+  "file": "k.lz.mp3",
+  "role": "overwatch",
+  "dur": 3.23,
+  "sig": "9eec17a921",
+  "score": 1,
+  "heard": "You're on the salt pan. Pop smoke. Shadow will find it"
+ },
+ "k.netA1": {
+  "file": "k.netA1.mp3",
+  "role": "overwatch",
+  "dur": 2.78,
+  "sig": "2dc205b0a7",
+  "score": 1,
+  "heard": "Saber two two, overwatch. Say status"
+ },
+ "k.netA2": {
+  "file": "k.netA2.mp3",
+  "role": "saber",
+  "dur": 6.16,
+  "sig": "67b5c80b8b",
+  "score": 0.88,
+  "heard": "Overwatch, Tutu. We're at the lighthouse. Lamp's older than I am. Might be something in it"
+ },
+ "k.netB1": {
+  "file": "k.netB1.mp3",
+  "role": "dustoff",
+  "dur": 6.64,
+  "sig": "121c6dfa17",
+  "score": 1,
+  "heard": "Overwatch Shadow two one that wall is higher than my ceiling if I come I come through it"
+ },
+ "k.netB2": {
+  "file": "k.netB2.mp3",
+  "role": "overwatch",
+  "dur": 2.22,
+  "sig": "67f0b10aa2",
+  "score": 1,
+  "heard": "Understood, two one. Stand by"
+ },
+ "k.netC1": {
+  "file": "k.netC1.mp3",
+  "role": "saber",
+  "dur": 6,
+  "sig": "89ca0ca13e",
+  "score": 1,
+  "heard": "Two two There are fishing boats out there with the nets still on the drum They just walked away"
+ },
+ "k.netC2": {
+  "file": "k.netC2.mp3",
+  "role": "overwatch",
+  "dur": 2.34,
+  "sig": "895e937f38",
+  "score": 0.71,
+  "heard": "Copy, Tutu. Keep the channel clear"
+ },
+ "k.pursuit": {
+  "file": "k.pursuit.mp3",
+  "role": "overwatch",
+  "dur": 3.42,
+  "sig": "fff09e6603",
+  "score": 1,
+  "heard": "Survivors off the ship, behind you. They can see that light too"
+ },
+ "k.radarDown": {
+  "file": "k.radarDown.mp3",
+  "role": "overwatch",
+  "dur": 5.94,
+  "sig": "b5794a63e7",
+  "score": 1,
+  "heard": "Radar's dark. They're blind up there, and so is their gun truck. Take what you need and get moving"
+ },
+ "k.radarNear": {
+  "file": "k.radarNear.mp3",
+  "role": "overwatch",
+  "dur": 3.44,
+  "sig": "720bbff47b",
+  "score": 1,
+  "heard": "That's the radar truck. Put a charge on the cabin and get clear"
+ },
+ "k.scuttle1": {
+  "file": "k.scuttle1.mp3",
+  "role": "overwatch",
+  "dur": 5.36,
+  "sig": "22f22290bc",
+  "score": 1,
+  "heard": "Copy complete. Wraith, they've armed scuttling charges. They're sinking a ship with no water"
+ },
+ "k.scuttle2": {
+  "file": "k.scuttle2.mp3",
+  "role": "overwatch",
+  "dur": 5.39,
+  "sig": "8847accb73",
+  "score": 1,
+  "heard": "The stairwell is burning. Out the wing door, down to the deck, and off down the sand. Seventy seconds"
+ },
+ "k.servers": {
+  "file": "k.servers.mp3",
+  "role": "wraith",
+  "dur": 4.58,
+  "sig": "383ca87508",
+  "score": 1,
+  "heard": "Hold three's full of servers. They've got a data center in a shipwreck"
+ },
+ "k.shipNear": {
+  "file": "k.shipNear.mp3",
+  "role": "overwatch",
+  "dur": 5.7,
+  "sig": "9065418c58",
+  "score": 1,
+  "heard": "There she is. The break is right in front of you. There's a drift on the south side all the way up to the deck"
+ },
+ "k.technical": {
+  "file": "k.technical.mp3",
+  "role": "overwatch",
+  "dur": 3.01,
+  "sig": "833b6a8241",
+  "score": 1,
+  "heard": "Headlights to the west. Gun truck coming in fast"
+ },
+ "k.ten": {
+  "file": "k.ten.mp3",
+  "role": "overwatch",
+  "dur": 2.55,
+  "sig": "6c7a6e6bbd",
+  "score": 1,
+  "heard": "10 seconds. Go, go, go"
+ },
+ "k.thirty": {
+  "file": "k.thirty.mp3",
+  "role": "overwatch",
+  "dur": 2.24,
+  "sig": "d4b67042b4",
+  "score": 0.83,
+  "heard": "30 seconds. Get off that ship"
+ },
+ "k.wing": {
+  "file": "k.wing.mp3",
+  "role": "overwatch",
+  "dur": 3.56,
+  "sig": "ff75b9f964",
+  "score": 1,
+  "heard": "They've blown the starboard wing door. Outside stair, on your right"
+ },
  "merc1.clear.0": {
   "file": "merc1.clear.0.mp3",
   "role": "merc1",
@@ -1887,6 +2191,14 @@
   "score": 1,
   "heard": "Heavy gunners in the tree line. They're armored. Go for the head"
  },
+ "ow.heaviesK": {
+  "file": "ow.heaviesK.mp3",
+  "role": "overwatch",
+  "dur": 2.78,
+  "sig": "d69f78436d",
+  "score": 1,
+  "heard": "Heavy on the stairs. He's armored. Go for the head"
+ },
  "ow.hold1": {
   "file": "ow.hold1.mp3",
   "role": "overwatch",
@@ -2190,6 +2502,14 @@
   "sig": "00db368094",
   "score": 1,
   "heard": "Wraith copies Oscar Mike"
+ },
+ "wr.k.insert": {
+  "file": "wr.k.insert.mp3",
+  "role": "wraith",
+  "dur": 2.05,
+  "sig": "2b11197f8a",
+  "score": 1,
+  "heard": "Copy walking on water"
  },
  "wr.smoke": {
   "file": "wr.smoke.mp3",
