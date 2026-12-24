@@ -305,9 +305,10 @@ export class AIManager {
     }
   }
 
-  // Aim assist: 0..1 for how close the view ray passes to a visible enemy's body (1 = dead centre).
+  // Aim assist: 0..1 for how close the view ray passes to a visible enemy's body (1 = dead centre); assistTarget is that enemy.
   aimAssistAt(o, d, range) {
     let best = 0;
+    this.assistTarget = null;
     for (const e of this.enemies) {
       if (e.dead) continue;
       _v.copy(e.chest).sub(o);
@@ -317,7 +318,7 @@ export class AIManager {
       const rad = 0.45 + t * 0.01;
       if (perp >= rad) continue;
       const k = 1 - perp / rad;
-      if (k > best && !this.ctx.physics.segmentBlocked(o, e.chest.clone())) best = k;
+      if (k > best && !this.ctx.physics.segmentBlocked(o, e.chest.clone())) { best = k; this.assistTarget = e; }
     }
     return best;
   }

@@ -2,7 +2,7 @@
 
 # Blackout Watch
 
-**[▶ Play in your browser](https://chrisedwards.github.io/blackout-watch/)** (desktop, keyboard and mouse)
+**[▶ Play in your browser](https://chrisedwards.github.io/blackout-watch/)** (desktop, keyboard and mouse or a controller)
 
 A grounded, semi-tactical first-person shooter with two missions, built with three.js (r187).
 Every texture, mesh, tree, weapon and soldier is generated in code at load time. The audio (field recordings, a voiced cast and the score) is generated with ElevenLabs. Procedural synth versions remain as a fallback.
@@ -80,6 +80,25 @@ Graphics quality (Low / Medium / High / Ultra), FOV, head-bob and shake intensit
 
 ## Controls
 Every action can be rebound under **Controls** (title screen or pause menu). Each action gets a primary and an alternate key, and mouse buttons count too, including the side buttons. Aim, crouch and sprint can each be hold or toggle. There are presets (WASD, ESDF, and a left-handed IJKL layout) and a live keyboard and mouse map that lights up whatever you hover. If you bind a key that's already in use, the two actions swap keys, the menu explains the change, and Undo puts it back. Bindings are physical key positions, so they work on any layout. Key names follow your layout where the browser exposes it, so an AZERTY board shows Z where QWERTY shows W. HUD prompts always show your current keys. Mouse sensitivity and invert Y live here as well. The action list is `src/core/bindings.js`, and the menu is `src/ui/controlsMenu.js`.
+
+### Controller
+Plug in or pair a PS4 controller (any pad the browser reports with the standard mapping works; Xbox pads get their own button names) and press a button. HUD prompts and menus follow whichever device you touched last. The layout is Call of Duty's default:
+
+| Button | In play | In menus |
+|---|---|---|
+| Left stick / right stick | Move (analog) / look | Move the highlight / none |
+| L2 / R2 | Aim / fire | |
+| L1 / R1 | Class gadget / grenade | Switch tab in Controls |
+| L3 | Sprint; hold while aiming to hold breath | |
+| ✕ | Jump, skip briefing | Select |
+| ○ | Crouch, slide while sprinting | Back |
+| □ | Reload; hold to interact | |
+| △ | Swap weapon | |
+| D-pad ↑ / → / ← | Med-pouch / ammo crate / fire mode (optic zoom while aiming) | Move the highlight, change a slider |
+| Touchpad or Share | Tactical map | |
+| Options | Pause | Deploy, resume |
+
+Look and aiming sensitivity, dead zone, invert and vibration are on the Controller tab under **Controls**. The buttons themselves are fixed (`PAD_BINDS` in `src/core/gamepad.js`). Aim assist adds slowdown and a little target following on a controller. Menu navigation is `src/ui/padMenu.js`.
 
 ## Difficulty
 Recruit, Regular and Veteran are picked on the loadout screen (or under **Settings**). They borrow techniques from Halo and The Last of Us:

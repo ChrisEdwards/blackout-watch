@@ -8,7 +8,8 @@ import { LEVELS, currentLevelId, switchLevel } from './levels/index.js';
 const TIPS = [
   'Beyond 40 meters your rounds become physical projectiles. Lead moving targets and hold into the wind.',
   'There is no health regeneration. Apply a med-pouch with {heal} when you have cover — it takes three seconds.',
-  'Every control can be rebound under Controls: primary and alternate keys, mouse buttons, hold or toggle aim, crouch and sprint.',
+  'Prefer a controller? Plug it in or pair it, then press any button.',
+  'Every key can be rebound under Controls: primary and alternate keys, mouse buttons, hold or toggle aim, crouch and sprint.',
 ];
 
 const bar = document.getElementById('loadBar');

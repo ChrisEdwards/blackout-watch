@@ -4,6 +4,7 @@ import { updatePickupHighlight, Beacon } from './world/pickups.js';
 import { Events } from './core/events.js';
 import { Input, Settings, QUALITY } from './core/input.js';
 import { Bindings } from './core/bindings.js';
+import { PadMenu } from './ui/padMenu.js';
 import { ControlsMenu } from './ui/controlsMenu.js';
 import { U } from './render/shared.js';
 import { TexGen } from './render/texgen.js';
@@ -37,10 +38,11 @@ export class Game {
     this.events = new Events();
     this.bindings = new Bindings();
     this.input = new Input(canvas, this.bindings); this.input.raw = this.settings.rawInput;
+    this._padSettings();
     this.mode = 'loading';
     this.time = 0;
     this.ctx = {
-      settings: this.settings, level, bindings: this.bindings, quality: this.quality, events: this.events, cover: [], interactables: [], uniforms: U, audio,
+      settings: this.settings, level, bindings: this.bindings, input: this.input, quality: this.quality, events: this.events, cover: [], interactables: [], uniforms: U, audio,
       time: 0, hearingLoss: 0,
       noGrass: [], // [cx, cz, hx, hz] footprints (slabs, floors) the grass field must stay out of
     };
@@ -120,6 +122,11 @@ export class Game {
     this._bindUI();
     addEventListener('resize', () => this._resize());
     this.input.onLockChange = locked => this._onLock(locked);
+    this.input.onDevice = () => this.hud?.refreshSkip();
+    this.padMenu = new PadMenu(this.input, this.controlsMenu);
+    // with a controller the pointer may never be locked, so losing focus and Esc have to pause by themselves
+    addEventListener('blur', () => { if (!this.manual && this.input.device === 'pad' && !this.input.locked) this._pause(); });
+    addEventListener('keydown', e => { if (e.code === 'Escape' && !this.input.locked && !this.paused) this._pause(); });
     document.addEventListener('wheel', e => { if (this.mode === 'play' && this.input.locked && this.weapons) this.weapons.onWheel(Math.sign(e.deltaY)); }, { passive: true });
     progress(1, 'Ready');
     if (!this.manual) await new Promise((res) => setTimeout(res, 350)); // let the full bar and "Ready" be seen before the title
@@ -186,7 +193,8 @@ export class Game {
     });
     this.controlsMenu = new ControlsMenu({
       root: $('#controls'), bindings: this.bindings, settings: this.settings, audio,
-      onMouseSetting: k => { if (k === 'rawInput') this.input.raw = this.settings.rawInput; },
+      onMouseSetting: k => { if (k === 'rawInput') this.input.raw = this.settings.rawInput; this._padSettings(); },
+      input: this.input,
     });
     $('#settings').addEventListener('click', e => { if (e.target.dataset.act === 'close') { show('#settings', false); this.settings.save(); } });
     $('#classSelect').addEventListener('click', e => {
@@ -197,7 +205,7 @@ export class Game {
     $('#pause').addEventListener('click', e => {
       const a = e.target.dataset.act; if (!a) return;
       audio.play('uiClick', { bus: 'ui' });
-      if (a === 'resume') this.input.lock();
+      if (a === 'resume') this._capture();
       if (a === 'settings') this._openSettings();
       if (a === 'controls') this.controlsMenu.open();
       if (a === 'checkpoint') this._retry(true);
@@ -288,7 +296,7 @@ export class Game {
     el.innerHTML = rows.map(([k, l, a, b, st]) => `<div class="row"><label>${l}</label><input type="range" min="${a}" max="${b}" step="${st}" value="${s[k]}" data-k="${k}"><span class="val">${(+s[k]).toFixed(st < 1 ? 2 : 0)}</span></div>`).join('')
       + `<div class="row"><label>Difficulty (applies from the next deploy or checkpoint)</label><select data-k="difficulty">${Object.entries(DIFFICULTY).map(([v, d]) => `<option value="${v}" ${s.difficulty === v ? 'selected' : ''}>${d.label}</option>`).join('')}</select></div>`
       + `<div class="row"><label>Enemy fire markers (show where shots come from)</label><input type="checkbox" data-k="fireMarkers" ${s.fireMarkers ? 'checked' : ''}></div>`
-      + `<div class="row"><label>Mouse sensitivity, invert Y and key bindings</label><button class="btn small" data-act="toControls">Controls ▸</button></div>`
+      + `<div class="row"><label>Mouse, keyboard and controller</label><button class="btn small" data-act="toControls">Controls ▸</button></div>`
       + `<div class="row"><label>Show FPS</label><input type="checkbox" data-k="showFps" ${s.showFps ? 'checked' : ''}></div>`
       + `<div class="row"><label>Graphics quality</label><select data-k="quality">${['low', 'medium', 'high', 'ultra'].map(qq => `<option ${s.quality === qq ? 'selected' : ''}>${qq}</option>`).join('')}</select></div>`
       + `<div class="row"><label style="color:var(--amber)">Quality changes apply after reload</label><button class="btn small" data-act="reload">Reload</button></div>`;
@@ -322,7 +330,7 @@ export class Game {
     this.mission.start();
     this.hud.show(true);
     this.paused = false;
-    this.input.lock();
+    this._capture();
     // the briefing flyover plays first (skippable); restarts go straight in
     const begin = () => { this.mode = 'play'; this.mission.beginInsertion(); };
     if (briefing) { this.mode = 'briefing'; (this.briefing ||= new Briefing(this)).start(begin); }
@@ -340,12 +348,33 @@ export class Game {
     if (fromCheckpoint && this.mission.checkpoint) {
       this.mission.restoreCheckpoint();
       this.mode = 'play'; this.paused = false; this.deathT = null; this.completing = false;
-      this.input.lock();
+      this._capture();
       return;
     }
     // full restart: reload keeps state clean
     sessionStorage.setItem('bw.autodeploy', JSON.stringify(this.sel || { cls: 'assault', primary: 'M4A1' }));
     location.reload();
+  }
+
+  // take the controls: the mouse needs the pointer locked, a controller doesn't (and can't always ask for it)
+  _capture() { if (this.input.device === 'pad') this._onLock(true); else this.input.lock(); }
+  _pause() {
+    if (this.mode !== 'play' || this.paused || !this.player?.alive || this.mission?.phase === 'complete') return;
+    if (this.input.locked) this.input.unlock(); else this._onLock(false); // unlocking comes back through _onLock
+  }
+  _padSettings() { this.input.pad.deadzone = this.settings.padDeadzone; this.input.vibration = this.settings.vibration; }
+
+  // controller first: menus read it before the game does
+  _pollPad(dt) {
+    const input = this.input, pad = input.pad, wasPad = input.device === 'pad';
+    input.poll(dt, { canInteract: this.mode === 'play' && !!this.ctx.interaction?.target, zoomable: !!this.weapons?.zoomable });
+    if (pad.hits.size) audio.resume(); // browsers that count a button press as a user gesture let sound start here
+    if (pad.lost && wasPad) this._pause();
+    const inMenu = !!this.padMenu.screen;
+    this.padMenu.update(dt, wasPad);
+    if (inMenu || this.padMenu.screen) return;
+    if (pad.hits.has('options')) { this._pause(); return; }
+    if (pad.hits.has('circle') && this.mode === 'play' && !$('#map').classList.contains('hidden')) { this._toggleMap(); pad.swallow(); }
   }
 
   _onLock(locked) {
@@ -393,7 +422,7 @@ export class Game {
     const [crew, tower] = this.level.radio.liftoff;
     this.radio.say(crew, { delay: 0.6 }).say(tower, { delay: 2.5 });
     audio.playMusic('debrief', { fade: 6, loop: false });
-    this.hud.cinematicSkip(`PRESS ${this.bindings.labelFor('jump').toUpperCase()} TO SKIP`);
+    this.hud.cinematicSkip(() => `PRESS ${this.bindings.labelFor('jump').toUpperCase()} TO SKIP`);
   }
 
   _onExtracted() {
@@ -433,6 +462,7 @@ export class Game {
     let dt = fixedDt ?? Math.min(0.05, this.clock.getDelta());
     const ctx = this.ctx;
     const input = this.input;
+    this._pollPad(dt);
     const playing = this.mode === 'play' && !this.paused;
     if (this.mode === 'play' && this.paused) dt = 0;
     const radioDt = dt; // comms keep real time through the death slow-motion
@@ -551,10 +581,14 @@ export class Game {
     P.assistNear = THREE.MathUtils.damp(P.assistNear, this.settings.aimAssist > 0 && !blocked ? this.ai.aimAssistAt(P.camera.position, P.forward, 200) : 0, 18, dt);
     if (!blocked) { P.look(mouse.dx, mouse.dy); this.weapons.feedMouse(mouse.dx, mouse.dy); }
     else if (riding && P.ride.stage === 'seated') P.look(mouse.dx, mouse.dy);
+    if (input.device === 'pad' && (!blocked || (riding && P.ride.stage === 'seated'))) {
+      const d = P.lookStick(input.pad.right, input.pad.left, dt, blocked ? null : this.ai.assistTarget);
+      if (!blocked) this.weapons.feedMouse(d.dx, d.dy);
+    }
     P.litByFlood = this._floodAt(P.pos) > 0.2;
     P.update(dt, input, blocked);
     P.camera.updateMatrixWorld();
-    this.weapons.update(dt, input, blocked || this._interacting);
+    this.weapons.update(dt, input, blocked || (this._interacting && input.act('interact')));
     this._updateInteraction(dt, input, blocked);
     this.ai.update(dt);
     this.ballistics.update(dt);

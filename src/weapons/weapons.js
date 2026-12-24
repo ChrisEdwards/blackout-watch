@@ -102,6 +102,7 @@ export class WeaponSystem {
         if (idx !== this.cur) this.switchTo(idx);
       }
       const wheel = this._wheel || 0; this._wheel = 0;
+      if (input.actHit('zoom') && def.zoom.length > 1) { w.zoomIdx = (w.zoomIdx + 1) % def.zoom.length; ctx.audio.play('uiClick', { volume: 0.4 }); }
       if (wheel !== 0) {
         if (this.ads > 0.5 && def.zoom.length > 1) {
           w.zoomIdx = clamp(w.zoomIdx + (wheel < 0 ? 1 : -1), 0, def.zoom.length - 1);
@@ -116,7 +117,7 @@ export class WeaponSystem {
     }
     const adsAllowed = canAct && !P.sprinting && this.state !== 'switchOut' && this.state !== 'throw' && !(this.state === 'reload' && def.kind !== 'shotgun');
     // toggle aim: a tap latches ADS until tapped again or something forces the gun down (sprint, reload, swap, throw)
-    if (ctx.bindings?.mode('aim') === 'toggle') {
+    if (input.mode('aim') === 'toggle') {
       if (canAct && input.actHit('aim')) this.adsLatch = !this.adsLatch;
       if (!adsAllowed) this.adsLatch = false;
     } else this.adsLatch = false;
@@ -151,6 +152,8 @@ export class WeaponSystem {
     this._animate(dt, input);
   }
 
+  /** aiming through an optic with more than one magnification */
+  get zoomable() { return this.ads > 0.5 && this.def.zoom.length > 1; }
   onWheel(v) { this._wheel = (this._wheel || 0) + v; }
 
   switchTo(idx) {
@@ -245,6 +248,7 @@ export class WeaponSystem {
     this.kickVel += def.kind === 'sniper' || def.kind === 'shotgun' ? 2.4 : 0.9;
     this.kickRotVel += def.kind === 'sniper' || def.kind === 'shotgun' ? 9 : 3 + Math.random();
     P.shake(def.kind === 'sniper' || def.kind === 'shotgun' ? 0.22 : 0.05);
+    { const heavy = def.kind === 'sniper' || def.kind === 'shotgun'; ctx.input?.rumble(heavy ? 0.9 : 0.25, heavy ? 0.7 : 0.45, heavy ? 160 : 55); }
     // audio
     // dry recorded shot + the valley's echo tail (synth fallback keeps the convolver doing the tail)
     const tail = TAILS[def.sound], tails = ctx.audio.has(tail);

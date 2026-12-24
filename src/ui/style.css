@@ -397,3 +397,22 @@ canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
 #missions button:hover, #missions button:focus-visible { background: rgba(18,24,30,0.86); border-color: #fff; transform: translateX(-4px); }
 #missions button.on { border-color: var(--amber); background: rgba(24,18,8,0.72); cursor: default; transform: none; }
 #missions button.on i, #missions button.on b { color: var(--amber); }
+
+/* ---------- controller ---------- */
+/* while a controller is in use the pointer is out of the way: hidden, and hovering nothing */
+html.pad, html.pad * { cursor: none !important; }
+html.pad .screen, html.pad .screen * { pointer-events: none !important; }
+.pad-focus { outline: 2px solid var(--amber) !important; outline-offset: 3px; box-shadow: 0 0 22px rgba(255,179,71,0.35); }
+.btn.pad-focus { color: var(--amber); border-left-color: var(--amber); background: linear-gradient(90deg, rgba(255,179,71,0.14), transparent); outline: none !important; box-shadow: none; padding-left: 22px; }
+#padHints { position: fixed; right: 0; bottom: 0; padding: 9px 26px 9px 22px; background: rgba(4,8,12,0.94); border: 1px solid var(--line); border-width: 1px 0 0 1px; align-items: center; z-index: 49; pointer-events: none; display: flex; gap: 22px; font-family: var(--font); font-size: 14px; font-weight: 600; letter-spacing: 0.2em; color: var(--text); }
+#padHints kbd, .pad-row kbd { font-family: var(--mono); font-size: 13px; color: #000; background: var(--amber); padding: 1px 8px; margin-right: 8px; letter-spacing: 0.04em; }
+#padHints kbd.face, .pad-row kbd.face { font-family: system-ui, sans-serif; font-size: 17px; font-weight: 700; line-height: 20px; padding: 0 6px; min-width: 28px; text-align: center; }
+.ctl-head h3, .ctl-top .btn { white-space: nowrap; }
+.tabs button { padding: 7px 14px; white-space: nowrap; }
+.ctl-body.padview { grid-template-columns: minmax(430px, 1fr) minmax(280px, 340px); overflow-y: auto; }
+.pad-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 30px; align-content: start; }
+.pad-row { display: grid; grid-template-columns: 116px 1fr; align-items: center; gap: 12px; min-height: 40px; }
+.pad-row kbd { justify-self: end; margin: 0; }
+.pad-row .lbl { font-size: 16px; font-weight: 600; letter-spacing: 0.06em; line-height: 1.15; }
+.pad-row .lbl small { display: block; font-size: 12px; font-weight: 500; color: var(--dim); letter-spacing: 0.03em; }
+.msets.one { grid-template-columns: 1fr; gap: 12px; }

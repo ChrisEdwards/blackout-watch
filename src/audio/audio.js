@@ -533,7 +533,7 @@ export class Audio {
     return (this.shapers[key] = curve);
   }
 
-  resume() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume(); }
+  resume() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); }
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
   has(name) { return !!this.buffers?.[name]; }
 

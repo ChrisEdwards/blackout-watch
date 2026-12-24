@@ -66,9 +66,11 @@ export class HUD {
     lb.classList.toggle('on', on);
     this.root.classList.toggle('ride', on);
     lb.querySelector('.cap').textContent = caption;
-    lb.querySelector('.skip').textContent = '';
+    lb.querySelector('.skip').textContent = ''; this._skip = null;
   }
-  cinematicSkip(text) { const e = document.querySelector('#letterbox .skip'); if (e) e.textContent = text; }
+  /** text: a function, so the prompt can be reworded when the player changes between keyboard and controller */
+  cinematicSkip(text) { this._skip = text; this.refreshSkip(); }
+  refreshSkip() { const e = document.querySelector('#letterbox .skip'); if (e?.closest('.on') && this._skip) e.textContent = this._skip(); }
 
   toast(text, dur = 2.2) {
     const e = h('div', 'toast', text);

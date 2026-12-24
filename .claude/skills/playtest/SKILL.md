@@ -52,10 +52,13 @@ expression is printed; with statements, `return` what you need.
 
 `p.step(seconds, { hold: ["moveForward","sprint","fire"], tap: ["jump"] })` advances the game (nothing moves otherwise; ids are
 in `src/core/bindings.js`). `p.camera(from, at, fov)` watches from anywhere until `p.camera()`. `p.place(from, at)` teleports,
-`p.clearEnemies()` empties the map, `p.walk(points)` walks once with enemies left in. `--sheet` tiles every `shot` into one image.
+`p.pad({ l2: 1, ly: -1 })` holds a made-up PS4 controller (names in `src/core/gamepad.js`; `p.pad()` unplugs it) and `p.press("cross")` taps a
+button, in menus too: run those with `--title`. `p.clearEnemies()` empties the map, `p.walk(points)` walks once with enemies left in. `--sheet` tiles every `shot` into one image.
 
 Options: `--title` (don't deploy), `--hud`, `--size WxH`, `--quality low`, `--headed`, `--timeout s`.
 `PLAYTEST_TIMES=1` prints when each load step finished.
+
+The player has 1,000,000 HP here: `g.player.takeDamage(1e7)` is what kills.
 
 ## What it can't tell you
 

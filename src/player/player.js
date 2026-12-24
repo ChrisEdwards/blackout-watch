@@ -6,6 +6,7 @@ import { HP_MAX, MED, difficultyOf } from '../rules/rules.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const STAND = 1.64, CROUCH = 1.08, SLIDE = 0.78;
+const STICK_YAW = 3.5, STICK_PITCH = 0.65, STICK_ADS = 0.65; // full stick: rad/s across, share of it up and down, share of it aiming
 const WIND_RECOVER = 0.3, REGEN_DELAY = 0.5, WIND_DELAY = 1.0; // stamina fraction to shake off winded; seconds before regen
 
 
@@ -54,6 +55,7 @@ export class Player {
     this.moveLock = 0;
     this.recoilPitch = 0; this.recoilYaw = 0;
     this.assistNear = 0;
+    this.turnBoost = 0; this._track = { e: null, yaw: 0, pitch: 0 }; // controller look (lookStick)
     this._v = new THREE.Vector3(); this._n = new THREE.Vector3();
   }
 
@@ -74,8 +76,40 @@ export class Player {
     // base ~0.057 deg/count; ADS scaling blends in with the aim so it never snaps mid-transition
     // aim assist: slow the view (up to 60%) while the crosshair is over an enemy
     const sens = 0.0010 * s.sensitivity * (1 - 0.6 * s.aimAssist * this.assistNear) * lerp(1, s.adsSensitivity / this.adsZoom, this.ads);
-    this.yaw -= dx * sens;
-    const dp = -dy * sens * (s.invertY ? -1 : 1);
+    this._turn(-dx * sens, -dy * sens * (s.invertY ? -1 : 1));
+  }
+
+  /**
+   * Controller look: the stick sets a turn rate. An ease-in curve gives fine control near the centre, and holding the
+   * stick at its edge speeds the turn up while hip-firing. Aim assist adds friction (slower over an enemy) and rotation
+   * (the view follows part of a target's movement, only while a stick is in use): the techniques of Weihs, "Techniques
+   * for Building Aim Assist in Console Shooters", GDC 2013. Returns the turn in mouse counts, for the gun's sway.
+   */
+  lookStick(right, left, dt, target) {
+    const s = this.ctx.settings, y0 = this.yaw, p0 = this.pitch, assist = Math.min(1, s.aimAssist * 2);
+    this.turnBoost = right.m > 0.95 ? Math.min(1, this.turnBoost + dt / 0.35) : 0;
+    if (right.m > 0) {
+      const curve = right.m ** 0.8; // on top of the stick's own magnitude: exponent 1.8 in all
+      const rate = STICK_YAW * s.padSensitivity * lerp(1, STICK_ADS * s.padAdsSensitivity / this.adsZoom, this.ads) * (1 - 0.5 * assist * this.assistNear) * curve * dt;
+      this._turn(-right.x * rate * (1 + 0.5 * this.turnBoost * (1 - this.ads)), -right.y * rate * STICK_PITCH * (s.padInvertY ? -1 : 1));
+    }
+    const T = this._track;
+    if (target && assist > 0) {
+      const dx = target.chest.x - this.pos.x, dy = target.chest.y - this.pos.y - this.eyeSmooth, dz = target.chest.z - this.pos.z;
+      const yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(dy, Math.hypot(dx, dz));
+      if (T.e === target && (right.m > 0 || left.m > 0)) {
+        const k = 0.45 * assist * this.assistNear, turn = Math.atan2(Math.sin(yaw - T.yaw), Math.cos(yaw - T.yaw));
+        this.yaw += clamp(turn, -0.05, 0.05) * k;
+        this.pitch = clamp(this.pitch + clamp(pitch - T.pitch, -0.05, 0.05) * k, -1.52, 1.52);
+      }
+      T.yaw = yaw; T.pitch = pitch;
+    }
+    T.e = target;
+    return { dx: (y0 - this.yaw) / 0.001, dy: (p0 - this.pitch) / 0.001 };
+  }
+
+  _turn(dyaw, dp) {
+    this.yaw += dyaw;
     this.pitch = clamp(this.pitch + dp, -1.52, 1.52);
     // player pulling down counts as recoil compensation (no double-correction)
     if (dp < 0 && this.recoilPitch > 0) this.recoilPitch = Math.max(0, this.recoilPitch + dp);
@@ -112,12 +146,13 @@ export class Player {
     this.healing = 0;
     if (fromPos) this.ctx.hud?.damageIndicator(fromPos);
     this.ctx.audio?.play('impFlesh', { volume: 0.6 });
+    this.ctx.input?.rumble(0.3 + dmg / 50, 0.5, 180);
     this.ctx.events.emit('playerDamaged', { amount: dmg });
     if (this.hp <= 0) { this.hp = 0; this.alive = false; this.ctx.events.emit('playerDied'); }
   }
 
   suppress(amount) { this.suppression = Math.min(1, this.suppression + amount); }
-  shake(a) { this.trauma = Math.min(1, this.trauma + a); }
+  shake(a) { this.trauma = Math.min(1, this.trauma + a); if (a > 0.25) this.ctx.input?.rumble(a, a * 0.6, 150 + a * 350); } // blasts
 
   update(dt, input, blocked) {
     const ctx = this.ctx, physics = ctx.physics, M = this.cls.move, settings = ctx.settings;
@@ -130,22 +165,25 @@ export class Player {
       if (input.act('moveForward')) fz -= 1; if (input.act('moveBack')) fz += 1;
       if (input.act('moveLeft')) fx -= 1; if (input.act('moveRight')) fx += 1;
     }
-    const wishLen = Math.hypot(fx, fz);
+    // the left stick is analog: how far it is pushed sets the pace
+    if (!blocked && input.pad) { fx += input.pad.left.x; fz += input.pad.left.y; }
+    const wishLen = Math.hypot(fx, fz), push = Math.min(1, wishLen);
     if (wishLen > 0) { fx /= wishLen; fz /= wishLen; }
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     const wx = fx * cy + fz * sy, wz = -fx * sy + fz * cy;
-    const B = ctx.bindings;
     const crouchHit = !blocked && input.actHit('crouch');
     const crouchHeld = !blocked && input.act('crouch');
-    const holdCrouch = B?.mode('crouch') === 'hold';
+    const holdCrouch = input.mode('crouch') === 'hold';
     const jumpHit = !blocked && input.actHit('jump');
     // sprint: held, or latched by a tap (toggle) until you stop pushing forward, aim, heal or run dry
-    const sprintOk = !blocked && fz < 0 && this.ads < 0.3 && this.healing === 0;
-    if (B?.mode('sprint') === 'toggle') {
-      if (!blocked && input.actHit('sprint')) this.sprintLatch = !this.sprintLatch;
-      if (!sprintOk || this.stamina <= 0.05) this.sprintLatch = false;
+    const sprintOk = !blocked && fz < -0.4 && push > 0.5 && this.ads < 0.3 && this.healing === 0;
+    if (input.mode('sprint') === 'toggle') {
+      const pad = input.device === 'pad'; // clicking the stick only ever starts a sprint; easing off, aiming or firing ends it
+      if (pad) this.sprintLatch ||= !blocked && input.act('sprint');
+      else if (!blocked && input.actHit('sprint')) this.sprintLatch = !this.sprintLatch;
+      if (!sprintOk || this.stamina <= 0.05 || input.act('aim') || (pad && input.act('fire'))) this.sprintLatch = false;
     } else this.sprintLatch = false;
-    const wantsSprint = sprintOk && (this.sprintLatch || input.act('sprint'));
+    const wantsSprint = sprintOk && (this.sprintLatch || (input.mode('sprint') !== 'toggle' && input.act('sprint')));
 
     // ---- stance / slide ----
     if (this.stance === 'slide') {
@@ -189,6 +227,7 @@ export class Player {
     let speed = M.walk;
     if (this.sprinting) speed = M.sprint;
     if (this.stance === 'crouch') speed = M.crouch;
+    if (!this.sprinting && push > 0) speed *= push;
     speed *= lerp(1, 0.55, this.ads);
     if (this.healing > 0) speed *= 0.5;
     if (this.inWater) speed *= 0.78;

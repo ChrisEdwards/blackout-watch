@@ -1,6 +1,7 @@
 // Controls menu: rebind every action (primary + alternate), keys or mouse buttons, hold / toggle
 // behaviour, presets, conflict swaps with undo, and a live keyboard + mouse map that lights up
 // whatever you hover. Labels follow the player's keyboard layout when the browser exposes it.
+import { PAD } from '../core/gamepad.js';
 import { ACTIONS, ACTION, CATEGORIES, MODE_ACTIONS, PRESETS, RESERVED, sharesKey } from '../core/bindings.js';
 
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -26,11 +27,18 @@ const CAP = {
   ControlLeft: 'CTRL', ControlRight: 'CTRL', AltLeft: isMac ? 'OPT' : 'ALT', AltRight: isMac ? 'OPT' : 'ALT',
   MetaLeft: isMac ? 'CMD' : 'WIN', MetaRight: isMac ? 'CMD' : 'WIN', ContextMenu: 'MENU',
 };
+// the controller page: [button, what it does, note]
+const PAD_ROWS = [
+  ['Sticks', [['LEFT STICK', 'Move', 'Push gently to walk slowly'], ['RIGHT STICK', 'Look'], ['l3', 'Sprint · hold breath', 'Hold while aiming to steady a scoped rifle']]],
+  ['Shoulders', [['l2', 'Aim down sights'], ['r2', 'Fire'], ['l1', 'Class gadget', 'Pulse dart (Recon) · claymore (Support)'], ['r1', 'Throw grenade']]],
+  ['Buttons', [['cross', 'Jump'], ['circle', 'Crouch / slide', 'Press while sprinting to slide'], ['square', 'Reload · hold to interact'], ['triangle', 'Swap weapon']]],
+  ['D-pad and centre', [['up', 'Apply med-pouch'], ['right', 'Deploy ammo crate'], ['left', 'Fire mode · optic zoom', 'Changes magnification while aiming'], ['touch', 'Tactical map', 'Share opens it too'], ['options', 'Pause']]],
+];
 const CAT_OF = Object.fromEntries(ACTIONS.map(a => [a.id, a.cat]));
 
 export class ControlsMenu {
-  constructor({ root, bindings, settings, audio, onMouseSetting }) {
-    this.root = root; this.B = bindings; this.S = settings; this.audio = audio; this.onMouseSetting = onMouseSetting;
+  constructor({ root, bindings, settings, audio, onMouseSetting, input }) {
+    this.root = root; this.input = input; this.tab = 'kbm'; this.B = bindings; this.S = settings; this.audio = audio; this.onMouseSetting = onMouseSetting;
     this.listening = null; // { id, slot }
     this.notice = null;
     this.hover = null;     // { actions: Set, codes: Set }
@@ -44,12 +52,44 @@ export class ControlsMenu {
   }
 
   get isOpen() { return !this.root.classList.contains('hidden'); }
-  open() { this.root.classList.remove('hidden'); this.render(); }
+  open() { this.tab = this.input.device; this.root.classList.remove('hidden'); this.render(); }
   close() { this._stopListening(); this.root.classList.add('hidden'); this.S.save(); this.onClose?.(); }
   _click() { this.audio?.play('uiClick', { bus: 'ui' }); }
 
   // ---------------- render ----------------
+  _tabs() { return `<div class="seg tabs">${[['kbm', 'KEYBOARD &amp; MOUSE'], ['pad', 'CONTROLLER']].map(([t, n]) => `<button data-tab="${t}" class="${this.tab === t ? 'on' : ''}">${n}</button>`).join('')}</div>`; }
+  _wireTabs() { this.panel.querySelectorAll('[data-tab]').forEach(x => x.addEventListener('click', () => { if (this.listening || this.tab === x.dataset.tab) return; this._click(); this.tab = x.dataset.tab; this.render(); })); }
+  _range(k, l, a, b, st) { return `<div class="mset"><label>${l}</label><input type="range" min="${a}" max="${b}" step="${st}" value="${this.S[k]}" data-set="${k}"><span class="val">${(+this.S[k]).toFixed(2)}</span></div>`; }
+  _check(k, l) { return `<label class="mset chk"><input type="checkbox" data-set="${k}" ${this.S[k] ? 'checked' : ''}><span>${l}</span></label>`; }
+  _wireSettings() {
+    this.panel.querySelectorAll('[data-set]').forEach(inp => inp.addEventListener('input', () => {
+      const k = inp.dataset.set;
+      if (inp.type === 'checkbox') this.S[k] = inp.checked;
+      else { this.S[k] = parseFloat(inp.value); inp.nextElementSibling.textContent = this.S[k].toFixed(2); }
+      this.S.save(); this.onMouseSetting?.(k);
+    }));
+  }
+
+  _renderPad() {
+    const P = this.panel, pad = this.input.pad;
+    const name = b => (b in PAD ? pad.glyph(b) : b);
+    P.innerHTML = `
+      <div class="ctl-head"><div><h2>CONTROLS</h2><h3>${pad.pad ? 'CONTROLLER CONNECTED' : 'CONNECT A CONTROLLER AND PRESS ANY BUTTON'}</h3></div><div class="ctl-top">${this._tabs()}</div></div>
+      <div class="ctl-body padview">
+        <div class="pad-list">${PAD_ROWS.map(([title, rows]) => `<div><div class="ctl-cat">${title}</div>${rows.map(([b, l, n]) => `<div class="pad-row"><kbd${name(b).length === 1 ? ' class="face"' : ''}>${esc(name(b))}</kbd><div class="lbl">${esc(l)}${n ? `<small>${esc(n)}</small>` : ''}</div></div>`).join('')}</div>`).join('')}</div>
+        <div class="ctl-side">
+          <div class="ctl-sub">STICKS</div>
+          <div class="msets one">${this._range('padSensitivity', 'Look sensitivity', 0.2, 3, 0.05)}${this._range('padAdsSensitivity', 'Aiming sensitivity', 0.3, 2, 0.05)}${this._range('padDeadzone', 'Dead zone · raise it if the view drifts', 0.02, 0.4, 0.01)}${this._check('padInvertY', 'Invert vertical look')}${this._check('vibration', 'Vibration')}</div>
+          <div class="ctl-note">Aim assist strength is under Settings and applies to both mouse and controller.</div>
+        </div>
+      </div>
+      <div class="ctl-foot"><div class="notice"></div><div class="foot-r"><button class="btn small" data-act="close">Done</button></div></div>`;
+    this._wireTabs(); this._wireSettings();
+    P.querySelector('[data-act=close]').addEventListener('click', () => { this._click(); this.close(); });
+  }
+
   render() {
+    if (this.tab === 'pad') return this._renderPad();
     const B = this.B, P = this.panel;
     const scroll = P.querySelector('.ctl-list')?.scrollTop ?? 0;
     const preset = B.presetId();
@@ -65,13 +105,11 @@ export class ControlsMenu {
       return `<div class="ctl-row${unb ? ' unbound' : ''}" data-row="${a.id}"><div class="lbl">${esc(a.label)}${unb ? '<em>UNBOUND</em>' : ''}${a.hint ? `<small>${esc(a.hint)}</small>` : ''}</div>${slot(0, p)}${slot(1, s)}<button class="rst${changed ? '' : ' off'}" data-reset="${a.id}" title="Restore default">↺</button></div>`;
     }).join('')).join('');
     const modes = MODE_ACTIONS.map(m => `<div class="mode"><span>${m.label}</span><div class="seg">${['hold', 'toggle'].map(v => `<button data-mode="${m.id}:${v}" class="${B.mode(m.id) === v ? 'on' : ''}">${v.toUpperCase()}</button>`).join('')}</div></div>`).join('');
-    const S = this.S;
-    const range = (k, l, a, b, st) => `<div class="mset"><label>${l}</label><input type="range" min="${a}" max="${b}" step="${st}" value="${S[k]}" data-set="${k}"><span class="val">${(+S[k]).toFixed(2)}</span></div>`;
-    const check = (k, l) => `<label class="mset chk"><input type="checkbox" data-set="${k}" ${S[k] ? 'checked' : ''}><span>${l}</span></label>`;
     P.innerHTML = `
       <div class="ctl-head">
-        <div><h2>CONTROLS</h2><h3>KEYBOARD &amp; MOUSE · CLICK ANY BINDING TO CHANGE IT</h3></div>
+        <div><h2>CONTROLS</h2><h3>CLICK ANY BINDING TO CHANGE IT</h3></div>
         <div class="ctl-top">
+          ${this._tabs()}
           <label>PRESET</label>
           <select data-preset>${preset ? '' : '<option value="" selected>Custom</option>'}${Object.entries(PRESETS).map(([k, v]) => `<option value="${k}" ${preset === k ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>
           <button class="btn small" data-act="resetAll" ${B.isDefault() ? 'disabled' : ''}>Reset all</button>
@@ -88,7 +126,7 @@ export class ControlsMenu {
           <div class="ctl-sub">BEHAVIOUR</div>
           <div class="modes">${modes}</div>
           <div class="ctl-sub">MOUSE</div>
-          <div class="msets">${range('sensitivity', 'Sensitivity', 0.05, 6, 0.05)}${range('adsSensitivity', 'Aiming sensitivity', 0.3, 1.5, 0.05)}${check('invertY', 'Invert vertical look')}${check('rawInput', 'Raw input · ignore OS acceleration')}</div>
+          <div class="msets">${this._range('sensitivity', 'Sensitivity', 0.05, 6, 0.05)}${this._range('adsSensitivity', 'Aiming sensitivity', 0.3, 1.5, 0.05)}${this._check('invertY', 'Invert vertical look')}${this._check('rawInput', 'Raw input · ignore OS acceleration')}</div>
           <div class="ctl-note">${B.layout ? 'Key names follow your keyboard layout.' : 'Bindings are physical key positions, so they work on any keyboard layout.'} Esc always pauses and can't be rebound.</div>
         </div>
       </div>
@@ -166,12 +204,7 @@ export class ControlsMenu {
       const snap = B.snapshot(); B.applyPreset(e.target.value);
       this._say(`Applied preset <b>${esc(PRESETS[e.target.value].name)}</b>.`, snap);
     });
-    P.querySelectorAll('[data-set]').forEach(inp => inp.addEventListener('input', () => {
-      const k = inp.dataset.set;
-      if (inp.type === 'checkbox') this.S[k] = inp.checked;
-      else { this.S[k] = parseFloat(inp.value); inp.nextElementSibling.textContent = this.S[k].toFixed(2); }
-      this.S.save(); this.onMouseSetting?.(k);
-    }));
+    this._wireTabs(); this._wireSettings();
     P.querySelector('[data-act=resetAll]').addEventListener('click', () => { const snap = B.snapshot(); B.resetAll(); this._say('All controls restored to default.', snap); });
     P.querySelector('[data-act=close]').addEventListener('click', () => { this._click(); this.close(); });
     P.querySelector('[data-act=undo]')?.addEventListener('click', () => { const s = this.notice.snap; this.notice = null; B.restore(s); this._click(); });
@@ -203,6 +236,7 @@ export class ControlsMenu {
       window.addEventListener('mousedown', this._onDown, true);
     }, 0);
   }
+  cancelListening() { if (this._stopListening()) this.render(); }
   _stopListening() {
     window.removeEventListener('keydown', this._onKey, true);
     window.removeEventListener('mousedown', this._onDown, true);

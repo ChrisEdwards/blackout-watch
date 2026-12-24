@@ -46,7 +46,7 @@ export class Briefing {
     this.labels = [];
     this.el.classList.add('on');
     g.hud.show(true); g.hud.cinematic(true, '');
-    g.hud.cinematicSkip(`PRESS ${g.bindings.labelFor('jump').toUpperCase()} TO SKIP BRIEFING`);
+    g.hud.cinematicSkip(() => `PRESS ${g.bindings.labelFor('jump').toUpperCase()} TO SKIP BRIEFING`);
     g.radio.clear();
   }
 

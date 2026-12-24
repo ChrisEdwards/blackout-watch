@@ -2,6 +2,7 @@
 // no pointer lock and no visible tab. Dev only (?playtest). Driven by scripts/playtest.mjs; how to use it and how to
 // keep it cheap to use: .claude/skills/playtest/SKILL.md.
 import * as THREE from 'three';
+import { PAD } from '../core/gamepad.js';
 
 export const STEP = 1 / 60;
 const REACH = 0.7, REACH_Y = 1.3, PROGRESS = 0.25, STALL = 1.4, TIME_LIMIT = 150, FALL = 4, OFF_CENTRE = 0.5;
@@ -45,6 +46,21 @@ export function installPlaytest(game) {
     for (let i = Math.max(1, Math.round(seconds / dt)); i > 0; i--) { game._frame(dt, false); pressed.clear(); }
     down.clear();
   }
+  /**
+   * hold a made-up PS4 controller in this state until called again (nothing: unplug it), to check src/core/gamepad.js for real:
+   * p.pad({ l2: 1, cross: 1, lx: 0, ly: -1, rx: 0.5, ry: 0 }). Button names are in PAD. Buttons need a p.step() to be seen.
+   */
+  let fake = null;
+  function pad(state) {
+    if (!navigator.getGamepads.fake) { navigator.getGamepads = () => (fake ? [fake] : []); navigator.getGamepads.fake = true; }
+    fake = state ? {
+      id: 'DUALSHOCK 4 Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)', index: 0, connected: true, mapping: 'standard',
+      axes: ['lx', 'ly', 'rx', 'ry'].map(a => state[a] || 0), buttons: Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 })),
+    } : null;
+    for (const [n, v] of Object.entries(state || {})) if (n in PAD) fake.buttons[PAD[n]] = { pressed: v > 0, touched: v > 0, value: +v };
+  }
+  /** press and let go, as a thumb would */
+  function press(name, hold = 0.1) { pad({ [name]: 1 }); step(hold); pad({}); step(STEP); }
   function render() {
     const L = lens;
     game.debugView = L ? (cam => {
@@ -121,5 +137,5 @@ export function installPlaytest(game) {
     pose([at[0] - dx / n * 1.5, at[1] - dz / n * 1.5, at[2]], [at[0] + dx / n * 2, at[1] + dz / n * 2, at[2] + 0.8], 0.05);
   }
 
-  return { step, render, camera, deploy, clearEnemies, place, pose, walk, route, snagView, game, ctx, THREE };
+  return { step, pad, press, render, camera, deploy, clearEnemies, place, pose, walk, route, snagView, game, ctx, THREE };
 }

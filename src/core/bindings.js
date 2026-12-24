@@ -140,7 +140,8 @@ export class Bindings {
     return code.toUpperCase();
   }
   // Label for an action's first bound key (what HUD prompts show), or "—" if unbound.
-  labelFor(id) { const [a, b] = this.codes(id); return this.label(a || b); }
+  // On a controller, that is the controller's button (Input sets deviceLabel).
+  labelFor(id) { const onPad = this.deviceLabel?.(id); if (onPad) return onPad; const [a, b] = this.codes(id); return this.label(a || b); }
   bound(id) { const [a, b] = this.codes(id); return !!(a || b); }
 
   // ---------- edits ----------
