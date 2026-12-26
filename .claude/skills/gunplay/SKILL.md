@@ -47,3 +47,10 @@ Change `CLS`, `PRIMARY`, `SIDEARM` at its top for another gun. Judge shape in `d
 - Keep the rear plate, tang, optic rim and sight in the close-up test. The G19 backstrap strip stuck out in profile and was invisible from behind.
 - Run `npm run -s playtest -- drysea --sheet --size 800x460 --run scripts/checks/profiles.js` for all eight lengths, heights and silhouettes. It also renders the armory schematics.
 - Use `--run scripts/checks/arsenal.js --timeout 360 --sheet --size 640x400` on both missions for hip, ADS, reload, visible meshes, triangles and sight error at 1080p. The old M4A1 had 100 visible meshes at the hip. Batching cut that to 26.
+
+## Firing actions
+- Run `npm run -s playtest -- drysea --sheet --size 640x400 --timeout 360 --out playtest-out/actions --run scripts/checks/action.js` on both levels. A build passed with the spread axes missing and the first real shot threw. The check fires all eight, counts cases, checks empty and reload poses, interrupts the M24 and samples the soldier AK.
+- Keep the [M249](https://fnamerica.com/products/machine-guns/fn-m249-saw/) open between bursts. Use the firing clock for forward travel during a burst. Seven rounds gave seven cases and zero links left.
+- Inspect the port with the flash hidden, then check a normal first-person shot. Stacking the world sprite on the viewmodel flash obscured the G19 slide at 25 ms. Use `muzzleLight` alone for the player's world lighting.
+- Pin `yaw` on `ctx.ai.spawn` as well as `animate`. Random facing put the sun behind the AK in one of two identical runs. Use `--sheet --size 960x460 --run scripts/checks/rifle.js` for both sides, receiver and furniture.
+- Check the Armory pose separately from firing. The M9A3 measured 230 mm cocked and 217 mm hammer down. The profile check covers the starting pose and the action check covers recocking.

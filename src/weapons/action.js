@@ -25,20 +25,25 @@ function pistol(ud, slide) {
 }
 
 // Pose after reload tracks have set their parts. Returns the short shoulder impulse.
-export function poseAction(w, age, state, t, held) {
+export function poseAction(w, age, state, t, held, cooldown) {
   const { def, mag } = w, u = w.model.userData;
   const reload = state === 'reload';
   const manual = def.kind === 'sniper', shotgun = def.kind === 'shotgun';
-  const pulled = age < 0.055 || (held && state === 'idle' && age < 60 / def.rpm);
+  const pulled = age < 0.055 || (held && state === 'idle' && Number.isFinite(age));
   u.trigger.rotation.x = -0.22 * (pulled ? 1 : 1 - ramp(age, 0.055, 0.09));
+  u.rightHand.userData.index.rotation.y = -0.55 * u.trigger.rotation.x;
   if (manual) {
     if (state === 'bolt') {
       const lift = ramp(t, 0.16, 0.27) - ramp(t, 0.71, 0.82);
       const pull = ramp(t, 0.27, 0.46) - ramp(t, 0.53, 0.71);
       u.bolt.rotation.z = 1.2 * lift;
       u.bolt.position.z += 0.089 * pull;
+    }
+    const lift = u.bolt.rotation.z / 1.2;
+    if (state === 'bolt' || reload) {
       // Reach around the scope, follow the knob, then return to the grip.
-      const grip = ramp(t, 0.045, 0.16) - ramp(t, 0.82, 0.96);
+      const grip = reload ? ramp(t, 0, 0.04) * (1 - ramp(t, 0.86, 0.98))
+        : ramp(t, 0.045, 0.16) - ramp(t, 0.82, 0.96);
       knob.set(0.059, -0.014, 0.005).applyQuaternion(u.bolt.quaternion).add(u.bolt.position);
       knob.x += 0.024;
       knob.z += 0.035;
@@ -46,11 +51,19 @@ export function poseAction(w, age, state, t, held) {
       u.rightHand.rotation.z += 0.95 * lift;
       u.rightHand.rotation.x -= 0.45 * grip;
     }
+    const z = u.bolt.position.z;
+    const tip = ramp(z, 0.13, 0.15);
+    u.spentCase.visible = !!w.spent && z > 0.071 && z < 0.15;
+    u.spentCase.position.set(0.005 * tip, 0.04 + 0.004 * tip, z - 0.1265);
+    u.spentCase.rotation.y = -0.55 * tip;
   } else if (u.feed) {
     // The SAW rests open. Each new round replaces the one disappearing
     // under the cover, including the short tail of a nearly empty belt.
     const back = ramp(age, 0, 0.038);
-    u.bolt.position.z *= back;
+    // During a burst the bolt runs forward again before the next shot.
+    // Releasing the trigger catches it at the rear.
+    const running = held && mag > 0 && state === 'idle' && cooldown > 0;
+    u.bolt.position.z *= back * (running ? ramp(cooldown, 0, 0.035) : 1);
     const advance = ramp(age, 0.006, 0.056);
     if (reload && t >= 3.5 / 5.2) u.feed(Math.min(def.mag, mag + w.reserve), 0);
     else if (advance < 1) u.feed(mag + 1, advance);
@@ -67,7 +80,8 @@ export function poseAction(w, age, state, t, held) {
     }
     if (u.barrel) {
       pistol(u, u.travel * stroke);
-      if (u.hammer) u.hammer.rotation.x *= ramp(age, 0, 0.012);
+      // The M9A3 starts hammer down. The slide cocks it on the first shot.
+      if (u.hammer) u.hammer.rotation.x *= Number.isFinite(age) ? ramp(age, 0, 0.012) : 0;
     } else u.bolt.position.z = u.travel * stroke;
     if (u.boltCatch && !mag) u.boltCatch.rotation.z = 0.14 * stroke;
   }

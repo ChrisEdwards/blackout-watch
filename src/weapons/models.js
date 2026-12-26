@@ -50,7 +50,7 @@ export function initWeaponMaterials(tex) {
     steel: patchMaterial(new THREE.MeshStandardMaterial({ color: 0x8d9094, metalness: 1, roughness: 0.42 }), { fog: false, wet: 1, key: 'vmsteel' }),
     dark: new THREE.MeshBasicMaterial({ color: 0x020202 }), // bores and slots
     tritium: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.16, 0.95, 0.34) }),
-    flash: new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 7, 2.2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+    flash: new THREE.MeshBasicMaterial({ map: flashMap(), color: new THREE.Color(14, 7, 2.2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
   };
   for (const material of [M.slide, M.metal, M.bronze, M.coyote]) wornFinish(material);
   return M;
@@ -636,7 +636,28 @@ function hands(g, rightAt, leftAt, opts = {}) {
     const palm = new THREE.SphereGeometry(1, 18, 12).scale(23, 41, 49);
     k.put(M.glove, palm, 0, -1, 0);
     k.box(M.glove, 33, 67, 45, 0, 0, -16, 14);
-    for (let i = 0; i < 4; i++) {
+    if (side === 1) {
+      // Fit the index pad to this weapon's trigger in hand space. Keep it
+      // parented to the glove when the hand leaves the grip to cycle the M24.
+      const finger = assembly(h, 'index', 8, 25, -19);
+      const pad = g.userData.trigger.position.clone();
+      pad.y -= 0.014;
+      pad.z -= 0.013;
+      pad.sub(h.position).applyQuaternion(h.quaternion.clone().invert()).sub(h.userData.index.position).multiplyScalar(1000);
+      const joint = (a, b, r) => {
+        const axis = b.clone().sub(a);
+        const geo = new THREE.CapsuleGeometry(r, axis.length(), 3, 8);
+        geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize()));
+        const mid = a.clone().lerp(b, 0.5);
+        finger.put(M.glove, geo, mid.x, mid.y, mid.z);
+      };
+      const knuckle = new THREE.Vector3(1, pad.y * 0.7, pad.z * 0.7);
+      joint(new THREE.Vector3(), knuckle, 9);
+      joint(knuckle, pad, 8.5);
+      joint(pad, pad.clone().add(new THREE.Vector3(-12, -2, 4)), 8);
+      finger.done();
+    }
+    for (let i = side === 1 ? 1 : 0; i < 4; i++) {
       const y = 27 - 18 * i,
         reach = i === 3 ? 48 : 58;
       const joint = (r, len, x, y, z, angle) => k.put(M.glove, new THREE.CapsuleGeometry(r, len, 3, 8), x, y, z, halfPi, 0, angle);
@@ -690,17 +711,33 @@ function socket(g, name, x, y, z) {
   return o;
 }
 
+// A hot core with uneven radial jets. The same transparent falloff works
+// along the bore on a stretched plane and head-on around the muzzle.
+function flashMap() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const ctx = cv.getContext('2d'), pixels = ctx.createImageData(128, 128);
+  for (let i = 0; i < 128 * 128; i++) {
+    const x = i % 128 - 63.5, y = Math.floor(i / 128) - 63.5;
+    const a = Math.atan2(y, x), r = Math.hypot(x, y);
+    const jet = Math.pow(Math.max(0, Math.cos(5 * a + 0.3 * Math.sin(r * 0.4))), 6);
+    const radius = 14 + 32 * jet + 4 * Math.sin(a * 13) + 2 * Math.cos(a * 23);
+    const heat = Math.max(0, 1 - r / radius);
+    pixels.data.set([255, 120 + 135 * heat, 40 + 215 * heat, 255 * heat * heat], i * 4);
+  }
+  ctx.putImageData(pixels, 0, 0);
+  return new THREE.CanvasTexture(cv);
+}
+
 function flashMesh(g, at) {
   const f = new THREE.Group();
-  for (let i = 0; i < 3; i++) {
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.11), M.flash);
-    p.rotation.z = (i / 3) * Math.PI;
-    p.rotation.y = i === 0 ? 0 : (Math.PI / 2) * (i === 1 ? 1 : 0);
-    f.add(p);
+  f.add(new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.19), M.flash));
+  for (const angle of [0, halfPi]) {
+    const plume = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.32), M.flash);
+    plume.rotation.set(halfPi, angle, 0);
+    plume.position.z = -0.035;
+    f.add(plume);
   }
-  const star = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.2), M.flash);
-  star.rotation.x = Math.PI / 2;
-  f.add(star);
   f.position.copy(at.position);
   f.visible = false;
   g.add(f);
@@ -1165,7 +1202,16 @@ function m24(g) {
   bolt.put(m, new THREE.SphereGeometry(12, 20, 12), 59, -14, 5);
   bolt.done();
   socket(g, 'muzzle', 0, 0.04, -0.662);
-  socket(g, 'eject', 0.02, 0.05, 0);
+  // The extracted case sits against the moving bolt face until it clears the port.
+  prop(g, 'spentCase', o => {
+    const c = kit(o);
+    c.drum(M.brass, 5.8, 40, 0, 0, -22);
+    c.drum(M.brass, 6, 1.5, 0, 0, -0.75);
+    c.drum(M.brass, 4.2, 9, 0, 0, -46.5);
+    c.drum(M.dark, 3.8, 0.2, 0, 0, -51);
+    c.done();
+  });
+  socket(g, 'eject', 0.02, 0.045, 0.005);
 }
 
 // Both aperture sights reference the actual post tip. Receiver and carry handle
@@ -1493,7 +1539,6 @@ export function buildWeaponModel(kind) {
     ud.magDrop.visible = false;
     g.add(ud.magDrop);
   }
-  if (ud.hammer) ud.hammer.rotation.x = 0.97;
   // rest pose of every animated part, so reload animations can always return exactly to it
   ud.rest = ['mag', 'leftHand', 'rightHand', 'trigger', 'bolt', 'barrel', 'hammer', 'cover', 'charge', 'belt', 'boltCatch']
     .filter((k) => ud[k])

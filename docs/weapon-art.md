@@ -32,3 +32,21 @@ All eight rounded overall lengths matched the armory. Visible mesh and triangle 
 | M9A3 | 247 → 217 | 22 → 21 | 7552 → 16752 |
 
 All sight anchors projected to the centre in both missions. The separate G19 shot check measured 0.00 mrad. Hands still use fixed grip poses and can intersect the gun during reloads. Manual handling, audio and live frame pacing were outside these checks.
+
+## Firing actions
+
+- [x] Restore the camera axes used by shot spread
+- [x] Check all eight actions through firing, ejection, empty and reload
+- [x] Inspect moving assemblies and soldier rifle, test interruptions
+- [x] Verify both missions and build
+
+The [FN M249 reference](https://fnamerica.com/products/machine-guns/fn-m249-saw/) identifies the open-bolt action. The game samples moving parts independently of shoulder recoil. The flash uses a procedural hot core and radial jets on intersecting planes, with one world light. See the [Real Time VFX discussion](https://realtimevfx.com/t/wondering-how-good-muzzle-flashes-are-made/13540).
+
+The action check measures the models in game. The MK18 and M4A1 carriers move 69 mm while their charging handles stay still. G19, M17 and M9A3 slide travel is 33, 36 and 38 mm. The M24 travels 89 mm and the AK carrier 79 mm. These are animation measurements. Timing is tuned for visibility at game frame rates. The earlier geometry counts predate the separate index finger.
+
+## AK-74 finish check
+
+- [x] Compare both sides against the early wood-stock variant in the ARES identification plate above.
+- [x] Recheck the receiver, magazine and handguard from fixed cameras in Timberline and Dead Water.
+
+The soldier texture array now includes phosphate and moulded resin alongside reworked laminated wood. Two extra 512² layers across three RGBA8 maps cost about 8 MiB including mipmaps, shared by all soldiers. The sampled close soldier went from 45,734 to 47,766 triangles. The rifle stays in the soldier mesh. The distant model omits the small fittings.

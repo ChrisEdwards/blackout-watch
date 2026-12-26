@@ -871,18 +871,34 @@ export const RECIPES = {
       s.albedo = c; s.height = pebble*0.4 - crease*0.4; s.rough = 0.72 - scuff*0.12; s.ao = 0.8 + 0.2*pebble; s.metal = 0.0; s.alpha = 1.0;
       return s;
     }` },
-  // laminated rifle furniture. Tile = 0.3 m, grain along u.
-  rifleWood: { n: 1.5, src: /* glsl */`
+  // Amber varnish over thin laminations. The dark ply boundaries and fine
+  // pores follow the same grain, but only exposed wood has strong relief.
+  rifleWood: { n: 1.6, src: /* glsl */`
     Surf surf(vec2 uv){
       Surf s;
-      float warp = fbm(uv*vec2(1.0,3.0), 3.0, 4)*0.35;
-      float grain = sin((uv.y*3.0 + warp)*3.14159*2.0*14.0)*0.5+0.5;
-      float fine = gnoise(vec2(uv.x*12.0, uv.y*300.0), vec2(12.0,300.0));
-      float wear = smoothstep(0.65, 0.82, fbm(uv+4.0, 5.0, 4));
-      vec3 c = mix(vec3(0.36,0.17,0.08), vec3(0.52,0.27,0.12), grain*0.7 + fine*0.3);
-      c = mix(c, vec3(0.62,0.40,0.22), wear*0.4);
-      s.albedo = c; s.height = grain*0.3 + fine*0.2; s.rough = 0.45 + wear*0.25; s.ao = 1.0; s.metal = 0.0; s.alpha = 1.0;
-      return s;
+      float flow = fbmA(uv, vec2(2., 6.), 4);
+      vec2 q = vec2(uv.x, uv.y + .043 * flow);
+      float ply = smoothstep(.43,.5,abs(fract(q.y*52.)-.5));
+      float grain = fbmA(q, vec2(4., 74.), 3);
+      float pore = gnoise(q*vec2(24.,330.), vec2(24.,330.));
+      float scuff = smoothstep(.65,.82,fbm(uv,5.,5)*.75 + pore*.25);
+      vec3 stain = mix(vec3(.28,.105,.045),vec3(.69,.38,.17),.65*grain + .35*flow);
+      s.albedo = mix(stain*(.91+.21*pore-.19*ply),vec3(.68,.47,.28),.7*scuff);
+      s.height = (.12*pore+.06*grain)*(1.+scuff) - .04*ply;
+      s.rough = .34+.14*grain+.32*scuff; s.ao=1.; s.metal=0.; s.alpha=1.; return s;
+    }` },
+  // Moulded composite magazine and grip. Dark clumps of fibre in translucent brown resin.
+  rifleResin: { n: 1.1, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      float cloud=fbm(uv,5.,5);
+      vec2 q=vec2(uv.x+uv.y+.085*cloud,uv.y);
+      float fibre=fbmA(q,vec2(87.,14.),3);
+      float fleck=smoothstep(.62,.82,fibre*.65+cloud*.35);
+      float rub=smoothstep(.51,.77,fbm(uv,3.,4));
+      s.albedo=mix(vec3(.33,.12,.058),vec3(.66,.32,.135),.48*cloud+.52*fibre)*(1.-.52*fleck);
+      s.height=.09*fibre-.06*fleck; s.rough=.52-.18*rub+.09*fleck;
+      s.ao=1.; s.metal=0.; s.alpha=1.; return s;
     }` },
   // skin. Tile = 0.1 m.
   skin: { n: 1.2, src: /* glsl */`

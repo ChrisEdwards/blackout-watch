@@ -53,7 +53,6 @@ export class WeaponSystem {
     this.swayX = 0; this.swayY = 0; this.swayVX = 0; this.swayVY = 0;
     this.breath = 0; this.holdBreath = 0;
     this.sprintPose = 0; this.lowered = 0;
-    this.flashT = 0;
     this.recoverTimer = 0;
     this.scoped = false;
     this.gadgets = { ...cls.gadgets };
@@ -123,7 +122,11 @@ export class WeaponSystem {
       if (canAct && input.actHit('aim')) this.adsLatch = !this.adsLatch;
       if (!adsAllowed) this.adsLatch = false;
     } else this.adsLatch = false;
-    const wantAds = adsAllowed && (this.adsLatch || input.act('aim'));
+    // Keep the initial sight picture, then come off the scope to work the
+    // bolt. Preserve toggle aim and start settling back as the bolt closes.
+    const workingBolt = this.state === 'bolt' && def.kind === 'sniper'
+      && this.stateT > 0.12 && this.stateT < 0.76 * this.stateDur;
+    const wantAds = adsAllowed && !workingBolt && (this.adsLatch || input.act('aim'));
     const adsTime = def.adsTime / (this.cls.move.ads || 1);
     this.ads = clamp(this.ads + (wantAds ? 1 : -1) * dt / adsTime, 0, 1);
     const zoom = def.zoom[Math.min(w.zoomIdx, def.zoom.length - 1)];
@@ -228,6 +231,8 @@ export class WeaponSystem {
     // aim direction with hip spread (no random bloom while ADS)
     const cam = P.camera;
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
     const moving = Math.min(1, P.speed / 5);
     const hipSpread = def.hipSpread * (1 + moving * 0.8) * (P.stance === 'crouch' ? 0.7 : 1) * (P.onGround ? 1 : 2) + this.spreadBloom;
     const spread = lerp(hipSpread, 0, ease(this.ads)) * DEG;
@@ -260,9 +265,7 @@ export class WeaponSystem {
     ctx.events.emit('noise', { pos: P.pos.clone(), radius: (def.suppressed ? 28 : 170) * ctx.weather.hearing, kind: 'shot', player: true });
     ctx.events.emit('playerFired', { def });
     // flash + light
-    this.flashT = def.suppressed ? 0 : 0.045;
-    this.flashLight.intensity = def.suppressed ? 0.6 : 4;
-    ctx.fx.muzzle(muzzle, fwd, def.kind === 'pistol' ? 0.6 : def.kind === 'shotgun' ? 1.5 : 1, def.suppressed, false); // no muzzle smoke in the player's own sightline
+    ctx.fx.muzzleLight(muzzle, def.kind === 'pistol' ? 0.6 : def.kind === 'shotgun' ? 1.5 : 1, def.suppressed);
   }
 
   _eject(w) {
@@ -400,13 +403,14 @@ export class WeaponSystem {
     // tilt with strafe
     rz += P.roll * 1.5 * (1 - a);
     const age = this.time - (w.firedAt ?? -Infinity);
-    const impulse = poseAction(w, age, this.state, t, input.act('fire'));
+    const impulse = poseAction(w, age, this.state, t, input.act('fire'), this.clock.cooldown);
     pos.z += 0.017 * impulse * (1 - a * 0.62);
     rx += 0.045 * impulse * (1 - a * 0.74);
     rz -= 0.013 * impulse * (1 - a);
     if (this.state === 'bolt' && def.kind === 'sniper') {
       const work = ramp(t, 0.08, 0.3) - ramp(t, 0.68, 0.93);
-      rz -= 0.08 * work; pos.y -= 0.01 * work;
+      // Bring the handle inside the right edge of the first-person view.
+      rz += 0.16 * work; pos.x -= 0.085 * work; pos.y += 0.025 * work;
     }
     if (this.state === 'switchOut') { rx += -1.0 * ease(t); pos.y -= 0.25 * ease(t); }
     if (this.state === 'switchIn') { rx += -1.0 * (1 - ease(t)); pos.y -= 0.25 * (1 - ease(t)); }
@@ -416,7 +420,7 @@ export class WeaponSystem {
     model.rotation.set(rx, ry, rz);
     model.visible = !this.scoped;
     if (w.spent) {
-      const extracted = def.kind === 'sniper' ? ud.bolt.position.z > 0.138
+      const extracted = def.kind === 'sniper' ? ud.bolt.position.z >= 0.150
         : age >= (def.kind === 'shotgun' ? 0.034 : ud.feed ? 0.025 : 0.016);
       if (extracted) this._eject(w);
     }
@@ -437,11 +441,15 @@ export class WeaponSystem {
     }
     // muzzle flash
     if (ud.flash) {
-      this.flashT -= dt;
-      ud.flash.visible = this.flashT > 0;
-      if (ud.flash.visible) { ud.flash.rotation.z = Math.random() * 6.28; ud.flash.scale.setScalar(0.7 + Math.random() * 0.6); }
+      ud.flash.visible = !def.suppressed && age < 0.025;
+      if (ud.flash.visible) {
+        ud.flash.rotation.z = Math.random() * 2 * Math.PI;
+        ud.flash.scale.setScalar((ud.barrel ? 0.7 : 1) * (0.85 + Math.random() * 0.3) * (1 - age * 24));
+      }
     }
-    this.flashLight.intensity = Math.max(0, this.flashLight.intensity - dt * 80);
+    // The pistol muzzle is much closer to the glove than a rifle muzzle.
+    const peak = def.suppressed ? 0.35 : ud.barrel ? 0.52 : 2.7;
+    this.flashLight.intensity = peak * (1 - ramp(age, 0, 0.034));
     this.flashLight.position.copy(ud.muzzle.getWorldPosition(new THREE.Vector3()));
   }
 

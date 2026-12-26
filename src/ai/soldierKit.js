@@ -7,9 +7,9 @@ import { SkinBuilder, loft, lip, tube, curve, lathe, softBox, profile, grid, com
 import { BONE_INDEX, refit } from './skeleton.js';
 
 // texture-array layers (see texgen recipes) and their tile size in metres
-export const LAYERS = ['clothCamo', 'nylon', 'molle', 'knit', 'leather', 'polymer', 'gunmetal', 'rifleWood', 'skin'];
-export const LAYER_TILE = [0.6, 0.25, 0.254, 0.15, 0.2, 0.25, 0.3, 0.3, 0.1];
-const CL = 0, NY = 1, MO = 2, KN = 3, LE = 4, PO = 5, ME = 6, WO = 7, SK = 8;
+export const LAYERS = ['clothCamo', 'nylon', 'molle', 'knit', 'leather', 'polymer', 'gunmetal', 'rifleWood', 'skin', 'phosphate', 'rifleResin'];
+export const LAYER_TILE = [0.6, 0.25, 0.254, 0.15, 0.2, 0.25, 0.3, 0.42, 0.1, 0.19, 0.17];
+const CL = 0, NY = 1, MO = 2, KN = 3, LE = 4, PO = 5, ME = 6, WO = 7, SK = 8, PH = 9, RESIN = 10;
 // tint groups (per-soldier uniforms): 1 uniform cloth, 2 gear nylon, 3 boots
 const T_CLOTH = 1, T_GEAR = 2, T_BOOT = 3;
 
@@ -597,7 +597,9 @@ function belt(K, D, lo) {
 
 // ---------------------------------------------------------------- AK-74 (rifle-bone space)
 function rifle(K, D) {
-  const met = { l: ME, c: [0.55, 0.55, 0.56] }, wood = { l: WO }, plum = { l: PO, c: [0.5, 0.22, 0.12], r: 0.75 }, blk = { l: PO, c: [0.14, 0.14, 0.14] };
+  const met = { l: PH, c: [1.28, 1.3, 1.32], r: 0.87 }, wood = { l: WO };
+  const plum = { l: RESIN, c: [0.24, 0.19, 0.22] }, blk = { l: PO, c: [0.14, 0.14, 0.14] };
+  const bright = { l: PH, c: [3.2, 3.1, 3], r: 0.7 };
   const o = (x, y, z, rx = 0, ry = 0, rz = 0) => ({ bone: 'rifle', xf: xf(x, y, z, rx, ry, rz) });
   const bv = D ? 0 : 0.003;
   K.add(profile([[0.05, 0.0], [0.05, 0.05], [-0.02, 0.058], [-0.175, 0.058], [-0.175, -0.012], [-0.13, -0.022], [-0.02, -0.022], [0.02, -0.01]], 0.044, bv), met, o());
@@ -605,9 +607,13 @@ function rifle(K, D) {
   K.add(softBox(0.03, 0.022, 0.05, { r: 0.004 }), met, o(0, 0.066, -0.195));
   const bar = (r, z0, z1, y = 0.03) => lathe([[0, 0], [r, 0.001], [r, z1 - z0 - 0.001], [0, z1 - z0]], D ? 6 : 12);
   K.add(bar(0.0105, 0, 0.37), met, o(0, 0.03, -0.17, -Math.PI / 2));
-  K.add(bar(0.013, 0, 0.075), { l: ME, c: [0.4, 0.4, 0.42] }, o(0, 0.03, -0.53, -Math.PI / 2));
+  const brake = D ? bar(.013, 0, .075) : lathe([
+    [0,0],[.013,.001],[.013,.009],[.011,.01],[.011,.013],[.013,.014],
+    [.013,.043],[.011,.045],[.011,.068],[.013,.069],[.013,.074],[.012,.075],[.005,.075],[.005,.064],[0,.064],
+  ], 16);
+  K.add(brake, met, o(0, .03, -.53, -Math.PI / 2));
   K.add(softBox(0.026, 0.036, 0.03, { r: 0.004 }), met, o(0, 0.052, -0.44));
-  K.add(softBox(0.022, 0.05, 0.03, { r: 0.004 }), met, o(0, 0.055, -0.5));
+  K.add(profile([[-.519,.026],[-.518,.044],[-.51,.049],[-.508,.08],[-.492,.08],[-.488,.054],[-.474,.038],[-.474,.026]], .022, .001), met, o());
   if (!D) for (const sx of [-1, 1]) K.add(softBox(0.004, 0.026, 0.01, { r: 0.0015, k: 1, m: 0 }), met, o(sx * 0.009, 0.092, -0.5));
   K.add(softBox(0.033, 0.026, 0.15, { r: 0.011, puff: [0.002, 0.003, 0] }), wood, o(0, 0.072, -0.31));
   K.add(profile([[-0.17, 0.052], [-0.39, 0.047], [-0.4, 0.032], [-0.4, 0.0], [-0.38, -0.018], [-0.19, -0.022], [-0.17, -0.012]], 0.05, D ? 0 : 0.007), wood, o());
@@ -618,30 +624,47 @@ function rifle(K, D) {
   // Keep close details in the rifle bone's batch, off the distant mesh.
   if (!D) {
     const fitting = (w,h,d,x,y,z,rx=0,style=met) => K.add(softBox(w,h,d,{ r:0.001,k:1,m:0 }),style,o(x,y,z,rx));
-    K.add(bar(.007,0,.088),met,o(0,.061,-.374,-Math.PI/2));
+    K.add(bar(.009,0,.226),met,o(0,.064,-.222,-Math.PI/2));
+    for (const z of [-.236, -.385]) fitting(.037,.034,.01,0,.068,z);
+    for (const z of [-.118, -.088, -.058]) fitting(.043,.021,.003,0,.061,z,0,bright);
+    for (const z of [-.167, -.155, -.143]) fitting(.026,.004,.003,0,.077,z);
+    fitting(.025,.008,.048,0,.078,-.169,.08);
+    fitting(.012,.006,.025,0,.071,.044,0,bright);
     K.add(bar(.002,0,.166),met,o(0,.015,-.373,-Math.PI/2));
     for(const z of [-.223,-.388]) fitting(.052,.078,.012,0,.025,z);
     for(const z of [-.251,-.286,-.321,-.356]) fitting(.044,.008,.022,0,.055,z,0,blk);
     for(const s of [-1,1]) {
       const pin = lathe([[.003,0],[.003,.002],[0,.003]],7);
-      for(const z of [-.159,-.138,-.031,.022]) K.add(pin,met,o(s*.022,.035,z,0,0,-s*Math.PI/2));
+      for(const z of [-.159,-.138,-.031,.022]) K.add(pin,bright,o(s*.022,.035,z,0,0,-s*Math.PI/2));
       fitting(.003,.015,.054,s*.022,.008,-.096,0,blk);
       fitting(.003,.01,.108,s*.019,-.014,.235,-.15,blk);
-      fitting(.002,.012,.02,s*.012,.03,-.579,0,blk);
+      fitting(.002,.012,.02,s*.011,.03,-.586,0,blk);
+      fitting(.002,.003,.106,s*.022,.051,-.064,0,bright);
     }
-    fitting(.006,.012,.132,.023,.036,-.033,.13);
+    fitting(.006,.012,.132,.023,.036,-.033,.13,bright);
+    fitting(.012,.005,.023,.028,.029,-.092,.13);
+    fitting(.003,.016,.083,-.023,.03,-.045);
+    fitting(.006,.005,.078,-.025,.033,-.045,0,bright);
     fitting(.003,.018,.16,.022,.049,-.064,0,blk);
-    const moving = (w,h,d,x,z) => K.add(softBox(w,h,d,{r:.001,k:1,m:0}), met, {bone:'carrier',xf:xf(x,.049,z)});
+    const moving = (w,h,d,x,z) => K.add(softBox(w,h,d,{r:.001,k:1,m:0}), bright, {bone:'carrier',xf:xf(x,.049,z)});
     moving(.004,.015,.07,.024,-.107);
     moving(.033,.009,.012,.038,-.118);
     fitting(.031,.006,.044,0,.079,-.19);
     fitting(.004,.019,.006,0,.088,-.5);
-    fitting(.027,.008,.065,0,-.184,-.155,.6);
+    // The base is perpendicular to the magazine curve at its last ring.
+    fitting(.029,.008,.069,0,-.186,-.157,.62);
+    for (const side of [-1, 1]) {
+      // Mould seam and raised reinforcing panel below the receiver.
+      const ridge = t => V(side*.0126, -.32*Math.sin(t), -.098-.32*(1-Math.cos(t)));
+      const seam = Array.from({length: 9}, (_,i) => ridge(.09 + i*.064));
+      K.add(tube(seam, 5, {r:.0012}), {l:RESIN, r:.77}, {bone:'rifle'});
+      fitting(.0018,.022,.045,.013*side,-.036,-.1,-.11,{l:RESIN,r:.76});
+    }
   }
   // curved 30-round magazine
   const R = 0.32, pts = [];
   for (let k = 0; k <= (D ? 5 : 12); k++) { const b = (0.62 * k) / (D ? 5 : 12); pts.push(V(0, -0.0 - R * Math.sin(b), -0.098 - R * (1 - Math.cos(b)))); }
-  K.add(tube(pts, D ? 6 : 12, { rx: 0.013, rz: t => 0.036 - 0.004 * t, n: 5, up: V(0, 0, -1), capStart: 0.003, capEnd: 0.004 }), plum, { bone: 'rifle' });
+  K.add(tube(pts, D ? 6 : 12, { rx: 0.013, rz: t => 0.036 - 0.004 * t, n: 5, up: V(0, 0, -1), capStart: 0.003, capEnd: 0.004 }), { l: RESIN }, { bone: 'rifle' });
   if (!D) K.add(tube(curve([[0, -0.022, -0.035], [0, -0.05, -0.028], [0, -0.055, 0.0], [0, -0.045, 0.018], [0, -0.022, 0.022]], 10), 5, { r: 0.0028 }), met, { bone: 'rifle' });
 }
 
