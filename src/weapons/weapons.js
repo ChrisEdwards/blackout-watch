@@ -370,10 +370,13 @@ export class WeaponSystem {
     // reload: the gun is presented in camera space (blended over the base pose) while the support
     // hand works; an interrupted reload (shotgun fired mid-load, weapon switch) fades out instead of popping
     const S = w.reloadScript, R = this._rLast;
+    const flex = ud.leftHand.userData.flex;
+    flex.fill(0);
     let g = 0;
     if (this.state === 'reload' && S) {
       g = poseReload(S, t, ud, w.reloadChain, _ro) * (1 - a); // shotgun can ADS mid-load
       R.model = model; R.w = g; R.t = 0; R.pos.copy(_ro.pos); R.rot.copy(_ro.rot);
+      R.reach = flex[0]; R.carry = flex[1];
       R.hp.copy(ud.leftHand.position); R.hq.copy(ud.leftHand.quaternion);
       // remember whether the magazine was out of the gun, so a cancelled reload doesn't snap it back in view
       R.magOut = !!ud.mag && (!ud.mag.visible || ud.mag.position.distanceToSquared(ud.rest.find(e => e[0] === ud.mag)[1]) > 1e-6);
@@ -382,6 +385,7 @@ export class WeaponSystem {
       R.t += dt;
       const f = 1 - ramp(R.t, 0, def.perShell ? 0.34 : 0.26);
       g = R.w * f;
+      flex[0] = R.reach * f; flex[1] = R.carry * f;
       ud.leftHand.position.lerp(R.hp, f); ud.leftHand.quaternion.slerp(R.hq, f);
       _ro.pos.copy(R.pos); _ro.rot.copy(R.rot); _ro.kp.set(0, 0, 0); _ro.kr.set(0, 0, 0);
       if (f <= 0) { R.w = 0; R.magOut = false; }

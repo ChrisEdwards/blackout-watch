@@ -67,7 +67,7 @@ function propFrom(hp, hq, grip, outP, outQ) {
 }
 const G = (p, r) => ({ p, q: Q(r.x, r.y, r.z) });
 // grip that pinches the prop at the fingertips: the hand sits behind the prop along its finger line
-const LTIP = V(0.012, 0.004, -0.078);
+const LTIP = V(0.014, 0.004, -0.070);
 const tipGrip = (r, off = V(0, 0, 0)) => { const q = Q(r.x, r.y, r.z); return { p: LTIP.clone().applyQuaternion(q).negate().add(off), q }; };
 
 // Script builder. Times are authored in seconds and normalised by the reload duration.
@@ -380,6 +380,21 @@ export function poseReload(S, t, ud, chained, out) {
   const kicks = chained && S.kicksChain ? S.kicksChain : S.kicks;
   hand.eval(t, _hp, _hq);
   ud.leftHand.position.copy(_hp); ud.leftHand.quaternion.copy(_hq);
+  // Release before the wrist leaves, then close over the prop. Use the
+  // actual hand track end because the gun can settle later than the hand.
+  const flex = ud.leftHand.userData.flex;
+  const leave = chained ? 1 : ramp(t*S.dur, 0, 0.10);
+  const away = leave * (S.gun.shotgun ? 1 : ramp((hand.last().t-t)*S.dur, 0, 0.16));
+  let grasp = 0;
+  for (const h of holds) {
+    const lead = (h.t0-t)*S.dur, past = (t-h.t1)*S.dur;
+    grasp = Math.max(grasp, 1-ramp(Math.max(lead,past), 0, 0.09));
+  }
+  // A chained shell starts at the fetch point. Close over the next
+  // shell on approach so the first frame of the new track is continuous.
+  if (S.gun.shotgun) grasp = Math.max(grasp, 1-ramp((1-t)*S.dur, 0, 0.06));
+  flex[0] = away * (1-grasp) * 0.76;
+  flex[1] = away * grasp;
   // part schedules: rest / hidden / held
   for (const name of PROPS) {
     const o = ud[name]; if (!o) continue;

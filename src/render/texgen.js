@@ -129,6 +129,31 @@ void main(){
   }
 }`;
 
+// Arid camouflage on ripstop twill. Shared by uniforms and the player's sleeve.
+const UNIFORM_CLOTH = /* glsl */`
+    float blot(vec2 uv, float f, float off, float thr){
+      vec2 q = uv + vec2(fbm(uv+off, 2.0, 3), fbm(uv+off+5.3, 2.0, 3))*0.12;
+      return smoothstep(thr, thr+0.025, fbm(q+off*1.7, f, 4));
+    }
+    Surf uniformCloth(vec2 uv){
+      Surf s;
+      vec3 c = vec3(0.56,0.50,0.39);                                     // tan base
+      c = mix(c, vec3(0.64,0.59,0.47), blot(uv, 3.0, 1.0, 0.56)*0.8);    // pale sand
+      c = mix(c, vec3(0.40,0.40,0.27), blot(uv, 3.0, 4.0, 0.55));        // olive
+      c = mix(c, vec3(0.43,0.32,0.21), blot(uv, 4.0, 7.0, 0.58));        // brown
+      c = mix(c, vec3(0.28,0.30,0.20), blot(uv, 6.0, 9.0, 0.62));        // dark green
+      c = mix(c, vec3(0.20,0.16,0.12), blot(uv, 8.0, 12.0, 0.66));       // dark brown flecks
+      // ripstop grid (5 mm) over a fine twill
+      vec2 g = fract(uv*120.0);
+      float rip = max(smoothstep(0.9, 0.97, g.x), smoothstep(0.9, 0.97, g.y));
+      float twill = sin((uv.x + uv.y)*3.14159*900.0)*0.5+0.5;
+      float wear = fbm(uv+2.0, 5.0, 4);
+      c *= 0.9 + twill*0.07 + rip*0.06;
+      c = mix(c, c*vec3(0.78,0.72,0.64), smoothstep(0.55,0.8,wear)*0.5);  // grime
+      s.albedo = c; s.height = 0.45 + rip*0.25 + twill*0.12 + wear*0.15; s.rough = 0.93 - rip*0.05; s.ao = 0.85 + 0.15*twill; s.metal = 0.0; s.alpha = 1.0;
+      return s;
+    }`;
+
 // Recipes: albedo values are authored in sRGB (display) space.
 export const RECIPES = {
   forestFloor: { n: 9.0, src: /* glsl */`
@@ -789,28 +814,19 @@ export const RECIPES = {
     }` },
 
   // ---- soldier kit (one texture array; UVs are in metres, scaled per layer in the soldier shader) ----
-  // uniform cloth: arid multi-tone camo on ripstop twill. Tile = 0.6 m.
-  clothCamo: { n: 3.0, src: /* glsl */`
-    float blot(vec2 uv, float f, float off, float thr){
-      vec2 q = uv + vec2(fbm(uv+off, 2.0, 3), fbm(uv+off+5.3, 2.0, 3))*0.12;
-      return smoothstep(thr, thr+0.025, fbm(q+off*1.7, f, 4));
-    }
+  clothCamo: { n: 3.0, src: UNIFORM_CLOTH + 'Surf surf(vec2 uv){return uniformCloth(uv);}' },
+  // Sleeve UVs are measured from the wrist. Two rows of lockstitch bind
+  // the folded cuff, with thread highlights and a recessed channel below.
+  sleeve: { n: 2.6, src: UNIFORM_CLOTH + /* glsl */`
     Surf surf(vec2 uv){
-      Surf s;
-      vec3 c = vec3(0.56,0.50,0.39);                                     // tan base
-      c = mix(c, vec3(0.64,0.59,0.47), blot(uv, 3.0, 1.0, 0.56)*0.8);    // pale sand
-      c = mix(c, vec3(0.40,0.40,0.27), blot(uv, 3.0, 4.0, 0.55));        // olive
-      c = mix(c, vec3(0.43,0.32,0.21), blot(uv, 4.0, 7.0, 0.58));        // brown
-      c = mix(c, vec3(0.28,0.30,0.20), blot(uv, 6.0, 9.0, 0.62));        // dark green
-      c = mix(c, vec3(0.20,0.16,0.12), blot(uv, 8.0, 12.0, 0.66));       // dark brown flecks
-      // ripstop grid (5 mm) over a fine twill
-      vec2 g = fract(uv*120.0);
-      float rip = max(smoothstep(0.9, 0.97, g.x), smoothstep(0.9, 0.97, g.y));
-      float twill = sin((uv.x + uv.y)*3.14159*900.0)*0.5+0.5;
-      float wear = fbm(uv+2.0, 5.0, 4);
-      c *= 0.9 + twill*0.07 + rip*0.06;
-      c = mix(c, c*vec3(0.78,0.72,0.64), smoothstep(0.55,0.8,wear)*0.5);  // grime
-      s.albedo = c; s.height = 0.45 + rip*0.25 + twill*0.12 + wear*0.15; s.rough = 0.93 - rip*0.05; s.ao = 0.85 + 0.15*twill; s.metal = 0.0; s.alpha = 1.0;
+      Surf s=uniformCloth(uv);
+      float seam=abs(abs(uv.y-0.075)-0.021);
+      float channel=1.-smoothstep(0.0002,0.0021,seam);
+      float stitch=channel*smoothstep(0.05,0.2,abs(fract(uv.x*124.)-0.5));
+      float lint=hash12(floor(uv*uRes))-0.5;
+      s.albedo*=0.94+lint*0.19-channel*0.55;
+      s.albedo=mix(s.albedo,vec3(0.68,0.57,0.41),stitch*0.66);
+      s.height+=0.16*lint-0.15*channel+0.25*stitch;
       return s;
     }` },
   // 500D cordura (plain). Tile = 0.25 m.
@@ -870,33 +886,67 @@ export const RECIPES = {
       float edge=u-0.185+0.036*cos(22.*v)+0.012*sin(v*52.);
       float cut=min(-edge,0.32-v-0.05*cos(u*19.));
       float run=v*61.;
-      if(v>0.5){
-        cut=min((0.255-u)*0.35,0.713-v+0.012*cos(u*13.));
-        run=v*88.;
+      float rubber=0., deboss=0., crease=0.;
+      if(v>0.5 && v<0.81){
+        // Separate thumb and finger islands. The two carbon-coloured
+        // guards float on ribbed stretch fabric across the joint.
+        float x=(fract(uv.x*2.)-0.5)/0.96;
+        float t=(v-0.51)/0.29;
+        float joint=t+0.026*cos(12.566*x)+0.019*nap;
+        float fold=min(abs(joint-0.36),abs(joint-0.61));
+        crease=(1.-smoothstep(0.002,0.03,fold))*(0.6+nap);
+        float side=abs(x)-0.218-0.025*cos(t*12.);
+        cut=min(-side*0.36,(0.77-joint)*0.29);
+        run=t*29.;
+        if(uv.x<0.5){
+          vec2 d=vec2(abs(x)*0.78,min(abs(joint-0.214),abs(joint-0.485)))-vec2(0.078,0.076);
+          float panel=length(max(d,0.))+min(max(d.x,d.y),0.)-0.025;
+          rubber=1.-smoothstep(-0.005,0.005,panel);
+          deboss=rubber*(1.-smoothstep(0.004,0.015,abs(fract(joint*26.)-0.5)*0.06));
+          cut=min(cut,abs(panel)*0.32);
+        }else{
+          // Reinforced thumb saddle, crosswise seam and flex ribs.
+          float saddle=0.29*(t-0.50-0.06*cos(x*12.566));
+          cut=min(abs(cut),abs(saddle));
+          run=abs(saddle)<0.02 ? x*26. : run;
+          float rib=abs(fract(joint*26.)-0.5);
+          deboss=(1.-smoothstep(0.04,0.27,rib))*(1.-smoothstep(0.04,0.095,abs(joint-0.655)));
+        }
       }
       float suede=1.-smoothstep(-0.002,0.002,cut);
+      if(uv.x>0.5 && v>0.5 && v<0.81) suede=0.78;
       float seam=abs(cut);
-      float rubber=0.;
       if(v>0.34 && v<0.5){
         seam=abs(abs(v-0.433)-0.049);
         run=uv.x*66.;
+        // The fastening tab has a box stitch with crossed load paths.
+        vec2 box=abs(vec2(uv.x-0.563,v-0.433));
+        if(box.x<0.047 && box.y<0.041){
+          float crossLine=abs(box.x-box.y);
+          float border=abs(max(box.x,box.y)-0.034);
+          seam=min(border,crossLine)+0.009;
+          run=border<crossLine ? min(box.x,box.y)*73. : box.x*102.;
+        }
         rubber=1.-smoothstep(0.047,0.05,abs(v-0.433));
       }
       if(v>0.81){
         rubber=1.;
-        seam=abs(v-0.90)>0.026 ? abs(fract(v*60.)-0.5)*0.016 : 0.1;
+        float stripe=abs(v-0.90)-0.013*cos(u*4.);
+        seam=abs(stripe)>0.021 ? abs(fract(stripe*60.)-0.5)*0.016 : 0.1;
+        deboss=1.-smoothstep(0.12,0.31,length(fract(uv*vec2(9.,64.))-0.5));
       }
       float groove=1.-smoothstep(0.001,0.005,seam);
-      float thread=(1.-smoothstep(0.0007,0.0026,abs(seam-0.009)))*
+      float thread=(1.-smoothstep(0.0005,0.0023,abs(seam-0.009)))*
                    smoothstep(0.08,0.22,abs(fract(run)-0.5))*step(v,0.81);
       float wear=smoothstep(0.10,0.38,dirt+nap*0.6+0.2*(1.-smoothstep(0.,0.024,seam)));
-      vec3 c=mix(vec3(0.61,0.52,0.38),vec3(0.45,0.36,0.26),suede);
-      c=mix(c,vec3(0.31,0.26,0.20),rubber);
+      vec3 c=mix(vec3(0.55,0.46,0.33),vec3(0.44,0.355,0.265),suede);
+      c=mix(c,vec3(0.32,0.275,0.219),rubber);
       float relief=mix(knit*0.14,nap*0.35,suede)*(1.-rubber)+grain*0.16;
-      c*=1.+relief+0.36*dirt-0.5*groove;
-      c=mix(c,vec3(0.77,0.66,0.48),0.23*wear+0.67*thread);
+      float valleys=0.5*groove+0.32*deboss+0.52*crease;
+      c*=max(0.18,1.+relief+0.42*dirt-valleys);
+      c=mix(c,vec3(0.77,0.66,0.48),0.23*wear+0.55*thread);
       s.albedo=c;
-      s.height=0.5+relief-0.28*groove+0.24*thread;
+      s.height=0.5+relief-0.44*valleys+0.24*thread;
       s.rough=0.9-0.19*rubber-0.1*wear;
       s.ao=1.-0.46*groove; s.metal=0.; s.alpha=1.;
       return s;

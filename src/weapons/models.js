@@ -12,7 +12,7 @@ export function initWeaponMaterials(tex) {
   const poly = tex.get('polymer', 512),
     gm = tex.get('phosphate', 1024),
     fde = tex.get('fde', 512),
-    camo = tex.get('clothCamo', 1024);
+    camo = tex.get('sleeve', 1024);
   const mk = (set, extra, key) =>
     patchMaterial(
       new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.orm, metalnessMap: set.orm, roughness: 1, metalness: 1, ...extra }),
@@ -1433,27 +1433,27 @@ export function buildWeaponModel(kind) {
   if (kind === 'mk18') {
     ar15(g, true);
     holoSight(g, 0.02, 0.083);
-    hands(g, R(0.021, -0.065, 0.075, 0.25, 0, 0), R(-0.030, -0.009, -0.21, -1.52, -1.79, 0.24), M);
+    hands(g, R(0.021, -0.065, 0.075, 0.25, 0, 0), R(-0.030, 0.003, -0.21, -halfPi, -halfPi, 0), M);
   } else if (kind === 'm4') {
     ar15(g, false);
     lpvo(g, -0.06, 0.18, 0.118);
-    hands(g, R(0.021, -0.065, 0.075, 0.25, 0, 0), R(-0.030, -0.009, -0.23, -1.52, -1.79, 0.24), M);
+    hands(g, R(0.021, -0.065, 0.075, 0.25, 0, 0), R(-0.029, -0.020, -0.205, 0.06, 0.04, 0.06), M);
   } else if (kind === 'm24') {
     m24(g);
     lpvo(g, -0.12, 0.17, 0.1, true);
-    hands(g, R(0.022, -0.06, 0.1, 0.35, 0, 0), R(-0.030, -0.009, -0.25, -1.52, -1.79, 0.24), M);
+    hands(g, R(0.022, -0.06, 0.1, 0.35, 0, 0), R(-0.030, -0.030, -0.25, -halfPi, -halfPi, 0), M);
     prop(g, 'round', (o) => {
       part(o, cylz(0.0047, 0.05, 10), M.brass, 0, 0, 0.012);
       part(o, cylz(0.0001, 0.026, 10, 0.0042), M.metal, 0, 0, -0.026);
     });
   } else if (kind === 'm249') {
     saw(g);
-    hands(g, R(0.021, -0.07, 0.09, 0.3, 0, 0), R(-0.030, -0.017, -0.22, -1.52, -1.79, 0.24), M);
+    hands(g, R(0.021, -0.07, 0.09, 0.3, 0, 0), R(-0.030, -0.031, -0.22, -halfPi, -halfPi, 0), M);
   } else if (kind === 'benelli') {
     benelli(g);
     const hull = patchMaterial(new THREE.MeshStandardMaterial({ color: 0x9a1a10, roughness: 0.5 }), { fog: false, key: 'vmshell' });
 
-    hands(g, R(0.021, -0.07, 0.09, 0.3, 0, 0), R(-0.030, -0.009, -0.22, -1.52, -1.79, 0.24), M);
+    hands(g, R(0.021, -0.07, 0.09, 0.3, 0, 0), R(-0.030, -0.012, -0.22, -halfPi, -halfPi, 0), M);
     prop(g, 'shell', (o) => {
       part(o, cylz(0.0098, 0.052, 12), hull, 0, 0, -0.006);
       part(o, cylz(0.0102, 0.016, 12), M.brass, 0, 0, 0.026);

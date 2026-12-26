@@ -60,5 +60,5 @@ Change `CLS`, `PRIMARY`, `SIDEARM` at its top for another gun. Judge shape in `d
 - Check the Armory pose separately from firing. The M9A3 measured 230 mm cocked and 217 mm hammer down. The profile check covers the starting pose and the action check covers recocking.
 
 ## First-person hands
-- Run `npm run -s playtest -- drysea --size 840x490 --sheet --run scripts/checks/hands.js`. The hip view hid two floating MK18 fingertips. Check the far side and front-lit wrist before judging the grip.
-- Use a continuous sweep per finger and map [suede, mesh and guards](https://www.mechanix.com/us-en/tactical-and-military-gloves/MPT-72-008.html) into separate UV bands. Keep the moving index separate. The G19 went from 26 visible meshes to 24 at a cost of 5,740 extra triangles.
+- Run `npm run -s playtest -- drysea --size 720x440 --timeout 300 --run scripts/checks/grips.js`. Hip views hid a buried little finger on the M24 and the M4A1 foregrip through the palm. Check both sides and the held prop. The check exercises all eight releases and returns, including an M24 swap and a chained Benelli reload interrupted by firing.
+- Match the [glove panels](https://www.mechanix.com/us-en/tactical-and-military-gloves/MPT-72-008.html) to UV bands. Preserve identical ring counts for the open, carrying and resting poses. Blend against the [prop handoffs](https://www.wolfire.com/blog/2013/04/GDC13-Summary-Animation-Bootcamp-Part-5-6/) in `poseReload`. The G19 stayed at 24 visible meshes with articulated fingers and gained 728 triangles.
