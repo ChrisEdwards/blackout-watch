@@ -16,6 +16,9 @@ The texturing rules come from Cryo-Break's `unique-skin`, proven there; replace 
 - Give things thickness, bevels and gaps. Every part is held up by something you can see.
 - Skip hidden faces. For a shaped hull, write one function for its section and cut every deck, bulkhead and fitting from it
   (`boatLines` in `fleet.js`); a plank sized at one height stuck out 0.38 m at another. Prove it: `node scripts/check-hulls.mjs`.
+- Fit collision to the transformed sections too ([compound collision](https://dev.epicgames.com/community/learning/tutorials/KWeX/unreal-engine-a-tech-artist-s-playbook-for-chaos-performance)).
+  Two level boxes missed 895 of 2,667 hull samples. Split at the keel, follow the roll and rake, and test in boat space
+  (one stern is under a dune). `npm run -s playtest -- drysea --run scripts/checks/boat-collision.js` now misses 0, with 44 sprint approaches clear.
 - Far things need outline and broken-up light, not bolts: judge them at the size they have on screen. Haze bleaches them to white
   cut-outs against a dark sky; thin it towards the top and keep it at the foot (`hulkMaterial`). One material, no shadows: 1 draw for 7 ships.
 - Steel members, lattices, rails, ladders and painted marks: `src/levels/drysea/steelwork.js`. `strut` is 12 triangles, `Site.bar` 108.

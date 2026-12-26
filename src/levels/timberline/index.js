@@ -27,7 +27,7 @@ export default {
   ],
   phases: { insertion: 'INSERTION & RECON', hold: 'PHASE B · HOLD', extract: 'EXTRACTION', lz: 'EXTRACTION · LZ', board: 'EXTRACTION', complete: 'COMPLETE' },
   landmark: S.tower, // red dot on the compass
-  textures: ['bark', 'firBranch', 'fernFrond', 'granite', 'moss', 'concrete', 'paintedMetal', 'rustSteel', 'container', 'hesco', 'sandbag', 'planks', 'grating', 'camo', 'polymer', 'gunmetal', 'fde'],
+  textures: ['bark', 'firBranch', 'fernFrond', 'granite', 'moss', 'concrete', 'paintedMetal', 'rustSteel', 'container', 'sandbag', 'planks', 'grating', 'camo', 'polymer', 'gunmetal', 'fde'],
 
   exclusion(x, z, m = 0) {
     const near = (s, r) => (x - s.x) ** 2 + (z - s.z) ** 2 < (r + m) ** 2;

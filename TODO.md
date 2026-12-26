@@ -43,6 +43,7 @@
 - [x] The loot pickup beacons can be toned down just a bit. Too thick and bright.
 - [x] There are weird black boinding boxes showing during the intro around the base, and cabin.
 - [x] Sometimes when I fire next to a tree, the bullet hits the tree, but a little out from the tree. YOu can see the scorch marks floating in mid air away fromt eh tree. I guess th bounding box is bigger than the tree.
+- [x] Use the new sandbags from Level 2 everywhere in Level 1.
 
 # Level 2
 - [x] The distant ships need more detail. They look too fake and blocky.
@@ -64,4 +65,6 @@
 - [x] The army tent at the radar site looks very plain and too simple. Make it real.
 - [x] When you jump while running, the jump slows you down.
 - [x] When you slide down a hill, you should slide for the duration of the hill, not the normal slide length. Take gravity into consideration.
+- [x] I can walk right into the boats. They don’t stop me.
+- [x] When I try to shoot a person on the ground I have a hard time hitting them when I am aimed right on them.
 - [ ] 

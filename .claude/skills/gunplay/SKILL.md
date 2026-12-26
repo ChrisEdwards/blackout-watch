@@ -27,6 +27,10 @@ About a minute. It prints shares per pose, view and kit, fires real rounds at 5,
 that isn't a headshot, magenta = headshot over nothing, yellow = body counted as head, blue = body no bullet hits. Fix from the
 map, not by guessing numbers. Bar: 98% of visible head, p99 false margin under 4 cm without assist. Now: 98.1% and 3.2 cm.
 
+Run `--run scripts/checks/ground-shots.js` for downward shots across the 40 m handoff. Carry distance into aim assist on
+each projectile segment. Follow gloves and boots past wrists and ankles (`soldierKit.js`): 47 misses in 432 shots became 0.
+The whole-body mask missed 7.3% before and 3.1% after without assist. Check that cover still stops rounds at 20 and 85 m.
+
 ## Sights
 - `ud.sight` is the point the aiming pose puts on the screen centre: the tip of the front post, level with the rear notch. Rounds
   leave along the screen centre, so anything that moves an aiming gun and not the view (breathing did) makes the sights lie.

@@ -22,7 +22,7 @@ function pbrMat(set, extra = {}, wet = 1, key = '') {
 
 export function buildMaterials(tex) {
   const concrete = tex.get('concrete', 512), steel = tex.get('rustSteel', 512), paint = tex.get('paintedMetal', 512);
-  const cont = tex.get('container', 512), hesco = tex.get('hesco', 512);
+  const cont = tex.get('container', 512);
   const planks = tex.get('planks', 512), grating = tex.get('grating', 512), camo = tex.get('camo', 512);
   const mats = {
     concrete: pbrMat(concrete, {}, 1, 'concrete'),
@@ -32,7 +32,6 @@ export function buildMaterials(tex) {
     containerRed: pbrMat(cont, { color: 0x9a3a28 }, 1, 'contR'),
     containerBlue: pbrMat(cont, { color: 0x3a5a78 }, 1, 'contB'),
     containerGreen: pbrMat(cont, { color: 0x4a5a3a }, 1, 'contG'),
-    hesco: pbrMat(hesco, {}, 1, 'hesco'),
     planks: pbrMat(planks, { metalness: 0 }, 1, 'planks'),
     grating: pbrMat(grating, {}, 1, 'grating'),
     tarp: pbrMat(camo, { metalness: 0, color: 0x9a9a8a, side: THREE.DoubleSide }, 1, 'tarp'),
@@ -45,12 +44,9 @@ export function buildMaterials(tex) {
     wire: patchMaterial(new THREE.LineBasicMaterial({ color: 0x0b0b0b }), { key: 'wire', wet: 0 }),
     beacon: new THREE.MeshBasicMaterial({ color: new THREE.Color(12, 0.4, 0.2) }),
   };
-  // re-rolled variants (different liner colour, rust, mud, sand spill) so no two baskets or bags read as the same photo
-  for (let i = 0; i < N_HESCO; i++) mats['hesco' + i] = pbrMat(tex.get('hesco~' + i, 512), {}, 1, 'hesco');
   for (let i = 0; i < N_BAG; i++) mats['sandbag' + i] = pbrMat(tex.get('sandbag~' + i, 1024), { metalness: 0, vertexColors: true }, 1, 'sandbag');
   return mats;
 }
-const N_HESCO = 5;
 
 export class Structures {
   constructor(ctx) {
@@ -89,7 +85,7 @@ export class Structures {
   }
 
   /** [how common, r, g, b]: linear tints of the bags here. Mostly one issue, with a few from another batch */
-  get bagPalette() { return [[5, 0.44, 0.41, 0.28], [3, 0.36, 0.37, 0.24], [2, 0.55, 0.49, 0.36], [1, 0.30, 0.29, 0.24]]; }
+  get bagPalette() { return [[7, 0.46, 0.405, 0.32], [3, 0.55, 0.50, 0.41], [1.2, 0.33, 0.32, 0.24], [2, 0.37, 0.315, 0.245]]; }
 
   // Wall of stacked sandbags from a to b (world xz), rows high.
   sandbagWall(ax, az, bx, bz, rows = 3, cover = true) {
@@ -120,7 +116,7 @@ export class Structures {
     const O = SITES.outpost;
     const L = (lx, lz) => [O.x + lx, O.z + lz];
     const physics = this.ctx.physics;
-    // HESCO perimeter with gates
+    // Sandbag perimeter with gates
     const walls = [
       // [ax, az, bx, bz] local, gaps defined by splitting
       [-22, -20, 9, -20], [15, -20, 22, -20],           // north (gate x 9..15)
@@ -132,42 +128,21 @@ export class Structures {
     this.outpostGates = [[12, -20, 0, -1], [22, 0, 1, 0], [-13, 20, 0, 1], [-22, -1, -1, 0]].map(([gx, gz, nx, nz]) => [-3.5, 3.5].map(k => {
       const [x, z] = L(gx + nx * k, gz + nz * k); return new THREE.Vector3(x, this.h(x, z), z);
     }));
-    // a filled basket is a sand-packed cushion: each face bulges between its corner posts, the top sags and is lumpy
-    const hescoGeos = Array.from({ length: 3 }, (_, k) => {
-      const g = new THREE.BoxGeometry(1.08, 1.4, 1.08, 6, 8, 6), p = g.attributes.position, nrm = g.attributes.normal, uv = g.attributes.uv;
-      const r = new RNG(900 + k * 17), ph = [r.float(0, 6), r.float(0, 6)];
-      for (let i = 0; i < p.count; i++) {
-        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-        const ex = Math.abs(x) / 0.54, ey = Math.abs(y) / 0.7, ez = Math.abs(z) / 0.54;
-        const edge = Math.max(0, 1 - Math.max(ex, ez) ** 6) * Math.max(0, 1 - ey ** 8);              // 0 at the rim, 1 mid-face
-        const b = 0.035 * edge * (1 + 0.5 * Math.sin(y * 9 + ph[0] + (x + z) * 5)) + 0.012 * Math.sin(x * 11 + z * 7 + ph[1]) * edge;
-        p.setXYZ(i, x + nrm.getX(i) * b, y + nrm.getY(i) * b * 1.4 - (nrm.getY(i) > 0.5 ? 0.04 * (1 - ex * ex) * (1 - ez * ez) : 0), z + nrm.getZ(i) * b);
-        const nx = Math.abs(nrm.getX(i)), ny = Math.abs(nrm.getY(i));
-        const su = nx > 0.5 ? 1.08 : 1.08, sv = ny > 0.5 ? 1.08 : 1.4;
-        uv.setXY(i, uv.getX(i) * su / 1.08, uv.getY(i) * sv / 1.08);
-      }
-      g.computeVertexNormals();
-      return g;
-    });
     for (const [ax, az, bx, bz] of walls) {
       const [wx0, wz0] = L(ax, az), [wx1, wz1] = L(bx, bz);
       const len = Math.hypot(wx1 - wx0, wz1 - wz0);
       const n = Math.max(1, Math.round(len / 1.1));
       const yaw = -Math.atan2(wz1 - wz0, wx1 - wx0);
-      for (let i = 0; i < n; i++) {
-        const t = (i + 0.5) / n;
-        const x = wx0 + (wx1 - wx0) * t, z = wz0 + (wz1 - wz0) * t;
-        const y = this.h(x, z);
-        this.batch.add(hescoGeos[Math.floor(this.rng.float(0, 3)) % 3], 'hesco' + Math.floor(this.rng.float(0, N_HESCO)), [x, y + 0.66, z], [0, yaw + this.rng.float(-0.03, 0.03), 0], [1, this.rng.float(0.96, 1.04), 1]);
-      }
+      this.skipRng(n * 4); // preserve the layout downstream of the old basket wall
+      this.bags.wall(wx0, wz0, wx1, wz1, 1.38, { ground: (x, z) => this.h(x, z) });
       const cx = (wx0 + wx1) / 2, cz = (wz0 + wz1) / 2, gy = this.h(cx, cz);
-      physics.addBox(cx, gy + 0.68, cz, len / 2, 0.72, 0.55, yaw, 'sandbag', { walkable: true });
+      physics.addBox(cx, gy + 0.68, cz, len / 2, 0.72, 0.36, yaw, 'sandbag', { walkable: true });
       // cover just inside and outside
       const nx = Math.sin(-yaw), nz = Math.cos(-yaw);
       for (let i = 0; i < n; i += 2) {
         const t = (i + 0.5) / n;
         const x = wx0 + (wx1 - wx0) * t, z = wz0 + (wz1 - wz0) * t;
-        for (const s of [-1, 1]) this.ctx.cover.push({ x: x + nx * s * 1.2, z: z + nz * s * 1.2, ox: x, oz: z, h: 1.4, surface: 'sandbag', taken: null, outpost: true });
+        for (const s of [-1, 1]) this.ctx.cover.push({ x: x + nx * s * 1.0, z: z + nz * s * 1.0, ox: x, oz: z, h: 1.4, surface: 'sandbag', taken: null, outpost: true });
       }
     }
     // Command bunker (the TOC, terminal inside) is built in toc.js once the generator it's cabled to exists

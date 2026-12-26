@@ -324,14 +324,15 @@ export class AIManager {
   }
 
   // assist > 0 forgives the player's near misses, a little more at range (hitZone in ballistics.js says how)
-  raycast(o, d, maxT, shooter, assist = 0) {
+  raycast(o, d, maxT, shooter, assist = 0, travelled = 0) {
     let best = null;
     for (const e of this.enemies) {
       if (e.dead || e === shooter) continue;
       if (e.pos.distanceToSquared(o) > (maxT + 3) * (maxT + 3)) continue;
       // quick bounding sphere reject
       const c = _v.set(e.pos.x, e.pos.y + 1, e.pos.z);
-      const extra = assist ? assist * 0.0025 * Math.sqrt(e.pos.distanceToSquared(o)) : 0;
+      // Keep the same angular tolerance when a shot crosses from hitscan to short projectile segments.
+      const extra = assist ? assist * 0.0025 * (travelled + e.pos.distanceTo(o)) : 0;
       if (raySphere(o, d, c, 1.3 + (assist ? 0.5 + extra : 0)) < 0) continue;
       // the bones still hold the pose of the last drawn frame, which is what the player aimed at
       e.model.root.updateMatrixWorld(true);

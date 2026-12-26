@@ -30,8 +30,43 @@ export function boatLines(L) {
 }
 export const boatFrame = (k, [x, z, yaw, roll, pitch, , , , sink], y0 = null) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(roll, yaw, pitch, 'YXZ')).setPosition(x, (y0 ?? k.h(x, z)) - sink, z);
 
+// The physics world has yaw-only boxes. Fit short sections to the transformed hull,
+// splitting port and starboard so that a buried rail doesn't lower the exposed one.
+function hullCollision(k, H, yaw, wheelhouse) {
+  const { h, half, rake, sheer, dk } = H, physics = k.ctx.physics;
+  const world = (u, y, z) => v3(u, y, z).applyMatrix4(k.xf);
+  const count = 24, c = Math.cos(yaw), s = Math.sin(yaw);
+  const origin = world(0, 0, 0);
+  // Project the keel, widest point and rail back onto the horizontal axes used by addBox.
+  const station = (u, t, side) => {
+    const p = world(rake(u, t), sheer(u) * t, side * half(u, t)).sub(origin);
+    return v3(p.x * c - p.z * s, p.y, p.x * s + p.z * c);
+  };
+  for (let i = 0; i < count; i++) {
+    const a = h * (2 * i / count - 1), b = a + 2 * h / count, u = (a + b) / 2;
+    const left = station(a, 0.75, 0).x, right = station(b, 0.75, 0).x;
+    const keel = station(u, 0, 0), centre = station(u, 1, 0);
+    for (const side of [-1, 1]) {
+      const rail = station(u, 1, side), bilge = station(u, 0.74, side);
+      const outer = side * Math.max(side * rail.z, side * bilge.z, side * keel.z);
+      const inner = Math.min(side * keel.z, side * centre.z) * side;
+      const top = Math.max(rail.y, (rail.y + centre.y) / 2) + 0.04;
+      const x = (left + right) / 2, z = (outer + inner) / 2;
+      physics.addBox(origin.x + x * c + z * s, origin.y + (keel.y + top) / 2, origin.z - x * s + z * c,
+        (right - left) / 2 + 0.04, (top - keel.y) / 2, Math.abs(outer - inner) / 2 + 0.04, yaw, 'wood');
+    }
+  }
+  // The narrow stem leans forward and to the side with the hull.
+  for (let i = 0; i < 4; i++) {
+    const t = (i + 0.5) / 4, p = world(rake(h, t), sheer(h) * t, 0);
+    physics.addBox(p.x, p.y, p.z, 0.16, sheer(h) / 8, 0.16, yaw, 'wood');
+  }
+  const cabin = world(wheelhouse, dk + 1.1, 0);
+  physics.addBox(cabin.x, cabin.y, cabin.z, 1.2, 1.1, 0.95, yaw, 'wood');
+}
+
 export function trawler(k, spec, y0 = null, marks = null, no = 0) {
-  const [x, z, yaw, , , L, col, aft, sink] = spec, H = boatLines(L), { h, B, dk, half, sheer, rake, deck, inner } = H, y = (y0 ?? k.h(x, z)) - sink, R = k.rng, O = { solid: null }, open = { caps: false }; k.xf = boatFrame(k, spec, y0);
+  const [x, z, yaw, , , L, col, aft] = spec, H = boatLines(L), { h, B, dk, half, sheer, rake, deck, inner } = H, R = k.rng, O = { solid: null }, open = { caps: false }; k.xf = boatFrame(k, spec, y0);
   const DARK = [0.13, 0.10, 0.075], RED = [0.27, 0.10, 0.065], mesh = (pos, uv, idx, key, tint, nor = null) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); if (nor) g.setAttribute('normal', nor); return k.put(g, key, [0, 0, 0], null, tint); };
   const nu = 52, nt = 10, boot = 4, V = k.vrng;
   for (const s of [-1, 1]) {
@@ -81,10 +116,9 @@ export function trawler(k, spec, y0 = null, marks = null, no = 0) {
     const reg = `KR-${137 + no * 61 % 700}`, W = 1.9, T = 0.42; for (const s of [-1, 1]) marks.add(k, reg, W, T, (a, b) => { const u = h * 0.52 + (s > 0 ? a : 1 - a) * W, y = sheer(u) * 0.70 + (b - 0.5) * T, t = y / sheer(u); return [rake(u, t), y, s * (half(u, t) + 0.012)]; }, { color: col === CREAM ? '#23262a' : '#d9d2bd', wear: 0.55, n: 6, px: 84 });
     marks.flat(k, `${['UMIDORI', 'HAMAKAZE', 'TOKI', 'SHIOMARU', 'AOI'][no % 5]}`, 1.7, 0.3, [-h - 0.012, sheer(-h) * 0.76, 0], [0, 0, 1], { color: '#d9d2bd', wear: 0.55, px: 84 });
   }
+  hullCollision(k, H, yaw, w);
   k.xf = null;
-  const c = Math.cos(yaw), s = Math.sin(yaw), at = u => [x + u * c, z - u * s], top = y + dk;
-  for (const [u, hl, hw] of [[-h * 0.45, h * 0.52, B * 0.92], [h * 0.45, h * 0.36, B * 0.72]]) { const [px, pz] = at(u); k.ctx.physics.addBox(px, (y - 1 + top + 0.55) / 2, pz, hl, (top + 0.55 - y + 1) / 2, hw, yaw, 'wood', { walkable: true }); }
-  { const [px, pz] = at(w); k.ctx.physics.addBox(px, dk + y + 1.1, pz, 1.2, 1.1, 0.95, yaw, 'wood'); }
+  const c = Math.cos(yaw), s = Math.sin(yaw), at = u => [x + u * c, z - u * s];
   for (const sd of [-1, 1]) for (const u of [-h * 0.6, -h * 0.1, h * 0.4]) { const [px, pz] = at(u); k.ctx.cover.push({ x: px + s * sd * (B + 1.0), z: pz + c * sd * (B + 1.0), ox: px, oz: pz, h: 2, surface: 'wood', taken: null }); }
 }
 
@@ -97,7 +131,24 @@ export function buildFleet(k) {
   // a wooden boat with nothing left but her ribs
   { const x = 20, z = 72, yaw = 0.9, y = k.h(x, z); k.xf = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.12, yaw, 0.02, 'YXZ')); k.xf.setPosition(x, y - 0.5, z);
     k.bar([-6, 0.4, 0], [6.4, 0.5, 0], 0.3, 0.34, 'wood', 0.38); k.bar([6.3, 0.4, 0], [7.4, 3.1, 0], 0.24, 0.28, 'wood', 0.38);
-    for (let i = 0; i < 13; i++) for (const s of [-1, 1]) { const u = -5.6 + i * 0.92, b = 2.1 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u + 0.4) / 7, 2.4)), 0.7), hh = R.float(1.2, 2.7); if (R.chance(0.12)) continue; k.bar([u, 0.45, 0], [u, 0.85, s * b * 0.72], 0.13, 0.15, 'wood', 0.42); k.bar([u, 0.8, s * b * 0.70], [u + R.float(-0.06, 0.06), hh, s * b], 0.12, 0.15, 'wood', 0.42); }
+    // Keep the gaps where ribs broke away. Only surviving timbers block movement.
+    const rib = (a, b, radius) => {
+      const start = v3(...a).applyMatrix4(k.xf), end = v3(...b).applyMatrix4(k.xf);
+      const n = Math.max(1, Math.ceil(Math.hypot(end.x - start.x, end.z - start.z) / 0.24));
+      for (let j = 0; j < n; j++) {
+        const mid = start.clone().lerp(end, (j + 0.5) / n), dy = (end.y - start.y) / (2 * n);
+        k.ctx.physics.addCylinder(mid.x, mid.z, radius, mid.y - dy, mid.y + dy, 'wood');
+      }
+    };
+    rib([6.3, 0.4, 0], [7.4, 3.1, 0], 0.15);
+    for (let i = 0; i < 13; i++) for (const s of [-1, 1]) {
+      const u = -5.6 + i * 0.92, b = 2.1 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u + 0.4) / 7, 2.4)), 0.7), hh = R.float(1.2, 2.7);
+      if (R.chance(0.12)) continue;
+      const a = [u, 0.8, s * b * 0.70], tip = [u + R.float(-0.06, 0.06), hh, s * b];
+      k.bar([u, 0.45, 0], [u, 0.85, s * b * 0.72], 0.13, 0.15, 'wood', 0.42);
+      k.bar(a, tip, 0.12, 0.15, 'wood', 0.42);
+      rib(a, tip, 0.085);
+    }
     for (let j = 0; j < 4; j++) { const u0 = -5 + R.float(0, 3), u1 = R.float(1, 4), y = 0.95 + j * 0.36, pts = []; for (let i = 0; i <= 10; i++) { const u = u0 + (u1 - u0) * i / 10, b = 2.1 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u + 0.4) / 7, 2.4)), 0.7); pts.push([u, y, b * (0.70 + 0.30 * Math.min(1, (y - 0.8) / 1.15)) + 0.09]); } run(k, pts, 0.05, 0.24, 'wood', 0.5); } k.xf = null; } // strakes bent round the ribs they are nailed to
   buoys(k); breakField(k); moorings(k); horizon(k);
 }

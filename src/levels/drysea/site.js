@@ -135,7 +135,6 @@ export class Site extends Structures {
     M.warm = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 0.82, 0.34) });
   }
 
-  get bagPalette() { return [[7, 0.46, 0.405, 0.32], [3, 0.55, 0.50, 0.41], [1.2, 0.33, 0.32, 0.24], [2, 0.37, 0.315, 0.245]]; }
   h(x, z) { return this.floorY ?? this.ctx.terrain.heightAt(x, z); }
   // every solid thing goes through here. x0..x1, y0..y1, z0..z1 in the world; key = material, tint = [r,g,b] or grey
   slab(x0, x1, y0, y1, z0, z1, key = 'steelP', tint = 0.5, { solid = 'metal', extra = null, geo = true } = {}) {

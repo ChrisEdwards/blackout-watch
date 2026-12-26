@@ -46,11 +46,11 @@ export class Ballistics {
     return null;
   }
 
-  _trace(o, d, maxT, shooter) {
+  _trace(o, d, maxT, shooter, travelled = 0) {
     const ctx = this.ctx;
     const w = ctx.physics.raycast(o, d, maxT, { ignore: c => c.noBlock && !c.onHit });
     const limit = w ? w.t : maxT;
-    const e = ctx.ai ? ctx.ai.raycast(o, d, limit, shooter, shooter === 'player' ? ctx.settings.aimAssist : 0) : null;
+    const e = ctx.ai ? ctx.ai.raycast(o, d, limit, shooter, shooter === 'player' ? ctx.settings.aimAssist : 0, travelled) : null;
     let best = w;
     if (e && (!best || e.t < best.t)) best = { ...e, surface: 'flesh' };
     if (shooter !== 'player' && ctx.player.alive) {
@@ -128,7 +128,7 @@ export class Ballistics {
       const seg = _a.subVectors(p.pos, p.prev);
       const L = seg.length();
       const d = seg.clone().divideScalar(L || 1);
-      const hit = this._trace(p.prev, d, L, p.shooter);
+      const hit = this._trace(p.prev, d, L, p.shooter, p.dist);
       if (p.tracer) { p.tracer.b.copy(hit ? hit.point : p.pos); p.tracer.a.copy(p.pos).addScaledVector(d, -Math.min(14, L * 1.6)); }
       this._nearMiss(p.prev, hit ? hit.point : p.pos, p.shooter);
       p.dist += hit ? hit.t : L;

@@ -163,7 +163,7 @@ const HEAD_HIT = (() => {
 
 // packs are two upright capsules side by side in chest space; limbs bend, so each has a capsule per bone
 const PACK_HIT = { pack: { x: 0.08, y0: -0.1, y1: 0.245, z: 0.2, r: 0.1 }, ruck: { x: 0.08, y0: -0.16, y1: 0.245, z: 0.25, r: 0.11 }, radio: { x: 0.05, y0: -0.1, y1: 0.12, z: 0.22, r: 0.1 } };
-const LIMB_HIT = [['thigh', 'shin', 0.09], ['shin', 'foot', 0.075], ['uArm', 'fArm', 0.07], ['fArm', 'hand', 0.06]];
+const LIMB_HIT = [['thigh', 'shin', 0.10], ['shin', 'foot', 0.08], ['uArm', 'fArm', 0.078], ['fArm', 'hand', 0.06]];
 
 // ---------------------------------------------------------------- model
 let SEED = 1;
@@ -714,7 +714,12 @@ export class SoldierModel {
     out.push({ type: 'c', a: wp(B.uArmL, 0.02, -0.03, 0), b: wp(B.uArmR, -0.02, -0.03, 0), r: 0.09, pad: 0.12, zone: 'torso' }); // shoulders
     const pack = PACK_HIT[this.loadout.back];
     if (pack) for (const x of [-pack.x, pack.x]) out.push({ type: 'c', a: wp(B.chest, x, pack.y0, pack.z), b: wp(B.chest, x, pack.y1, pack.z), r: pack.r, pad: 0.03, zone: 'torso' });
-    for (const s of ['L', 'R']) for (const [a, b, r] of LIMB_HIT) out.push({ type: 'c', a: wp(B[a + s]), b: wp(B[b + s]), r, pad: r * 0.8, zone: 'limb' });
+    for (const s of ['L', 'R']) {
+      for (const [a, b, r] of LIMB_HIT) out.push({ type: 'c', a: wp(B[a + s]), b: wp(B[b + s]), r, pad: r * 0.8, zone: 'limb' });
+      // The shin and forearm end at the ankle and wrist. Follow the boot and glove through foot roll and grip IK.
+      out.push({ type: 'c', a: wp(B['foot' + s], 0, -0.025, 0), b: wp(B['toe' + s], 0, 0.01, -0.055), r: 0.058, pad: 0.04, zone: 'limb' });
+      out.push({ type: 'c', a: wp(B['hand' + s]), b: wp(B['hand' + s], 0, -0.085, 0), r: 0.048, pad: 0.03, zone: 'limb' });
+    }
     return out;
   }
 }
