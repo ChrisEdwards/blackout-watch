@@ -174,3 +174,40 @@ export function rayCapsule(o, d, a, b, r) {
   }
   return -1;
 }
+
+// ray vs ellipsoid (centre c, radii r) in a bone's space; `inv` is the bone's inverse world matrix, `pad` grows every radius
+export function rayEllipsoid(o, d, inv, c, r, pad = 0) {
+  const p = _a.copy(o).applyMatrix4(inv).sub(c), e = inv.elements;
+  const x = r.x + pad, y = r.y + pad, z = r.z + pad;
+  const dx = (e[0] * d.x + e[4] * d.y + e[8] * d.z) / x, dy = (e[1] * d.x + e[5] * d.y + e[9] * d.z) / y, dz = (e[2] * d.x + e[6] * d.y + e[10] * d.z) / z;
+  p.set(p.x / x, p.y / y, p.z / z);
+  const A = dx * dx + dy * dy + dz * dz, B = p.x * dx + p.y * dy + p.z * dz, C = p.lengthSq() - 1, disc = B * B - A * C;
+  if (disc < 0) return -1;
+  const t = (-B - Math.sqrt(disc)) / A;
+  return t >= 0 ? t : (C < 0 ? 0 : -1);
+}
+
+const rayBox = (o, d, h, pad) => (h.type === 'e' ? rayEllipsoid(o, d, h.inv, h.c, h.r, pad) : h.type === 's' ? raySphere(o, d, h.c, h.r + pad) : rayCapsule(o, d, h.a, h.b, h.r + pad));
+const HEAD_TIE = 0.17, HEAD_SKIN = 0.005, PAD_STEP = 0.015; // metres
+
+/**
+ * Which part of a soldier a bullet hits: { t, zone } or null. The true shapes decide first, so forgiveness can never turn
+ * a hit on the face into a hit on the chest. A hand or forearm held in front of the face doesn't save it, and a torso only wins
+ * over the head when the bullet meets it clearly earlier. If nothing is hit, the boxes grow a little at a time, up to
+ * `assist` × their own pad + `extra`, and the first one touched (the one the shot passed closest to) takes it.
+ */
+export function hitZone(o, d, boxes, assist = 0, extra = 0) {
+  const limit = h => h.pad * assist + (h.zone === 'head' ? extra * 0.5 : extra);
+  let most = 0; if (assist > 0) for (const h of boxes) most = Math.max(most, limit(h));
+  for (let g = 0; ; g = Math.min(g + PAD_STEP, most)) {
+    let head = Infinity, torso = Infinity, limb = Infinity;
+    for (const h of boxes) {
+      const t = rayBox(o, d, h, (g && Math.min(g, limit(h))) + (h.zone === 'head' ? HEAD_SKIN : 0));
+      if (t < 0) continue;
+      if (h.zone === 'head') head = Math.min(head, t); else if (h.zone === 'torso') torso = Math.min(torso, t); else limb = Math.min(limb, t);
+    }
+    if (head < torso + HEAD_TIE) return { t: head, zone: 'head' };
+    if (torso < Infinity || limb < Infinity) return torso <= limb ? { t: torso, zone: 'torso' } : { t: limb, zone: 'limb' };
+    if (g >= most) return null;
+  }
+}

@@ -2,9 +2,9 @@
 // the bow half lying off to the east. Coordinates and room order: layout.js and docs/dead-water.md. +x is toward the bow.
 import * as THREE from 'three';
 import { cylGeo, makeGlow } from '../../world/kit.js';
-import { projUV, rbox } from '../../world/buildingKit.js';
+import { KitBatch, projUV, rbox } from '../../world/buildingKit.js';
 import { U, FOG_GLSL } from '../../render/shared.js';
-import { noise } from '../../core/noise.js';
+import { noise, RNG } from '../../core/noise.js';
 import { SHIP as S, SITES } from './layout.js';
 import { plateMaterial, v3 } from './site.js';
 import { STORM_U } from './storm.js';
@@ -123,6 +123,14 @@ float lightPass(vec3 p, vec3 l){
     if (lpCut(p.z, l.z, Z)) { q = (p + d * ((Z - p.z) / d.z)).xy; o *= max(1.0 - lpIn(q, vec4(-55.0, -36.0, 9.0, 18.3)), lpIn(q, vec4(-49.6, -36.4, 16.4, 17.7))); }
     if (lpCut(p.z, l.z, H)) { q = (p + d * ((H - p.z) / d.z)).xy; o *= 1.0 - lpIn(q, vec4(-64.0, 4.0, -2.0, 8.94)); } }
   return o;
+}
+// no sun in the closed rooms of the house; on the bridge only what the windows and the port door let in (the shadow map draws the rest)
+float sunPass(vec3 p, vec3 d){
+  if (p.x < -55.12 || p.x > -35.92 || p.z < -76.62 || p.z > -63.42 || p.y > 18.3 || p.y < 5.0 || (p.y < 8.94 && p.x > -50.0)) return 1.0;
+  if (p.y < 15.34 || p.x < -50.0) return 0.0;
+  float tx = ((d.x < 0.0 ? -50.0 : -36.0) - p.x) / d.x, tz = ((d.z < 0.0 ? -76.5 : -63.5) - p.z) / d.z; vec3 q = p + d * min(tx, tz);
+  if (tx < tz) return d.x < 0.0 ? 0.0 : lpIn(q.zy, vec4(-76.3, -63.7, 16.35, 17.75));
+  return max(lpIn(q.xy, vec4(-49.7, -36.3, 16.35, 17.75)), lpIn(q.xy, vec4(-40.65, -39.35, 15.3, 17.6)));
 }`;
 
 export function buildShip(q) {
@@ -272,8 +280,8 @@ function house(k) {
   k.wall('x', -55, -76.5, -63.5, y9, S.roof, [], W); k.wall('z', -76.5, -55, -36, y9, yw, [], W);
   k.wall('z', -63.5, -55, -36, y9, yw, [{ a: -51.9, w: 1.25, y: y9, h: 2.15 }], W); k.wall('x', -36, -76.5, -63.5, y9, yw, [], W);
   k.deck(yb, [-55, -36, -76.5, -63.5], [[-53.0, -51.4, -72.64, -69.0]], { tint: CREAM, beams: 2.3, beamKey: 'steelC' }); k.deck(yw, [-55, -36, -76.5, -63.5], [[-55, -53.3, -73.2, -69.6]], { tint: [0.30, 0.34, 0.30], beams: 2.3, beamKey: 'steelC' }); k.deck(S.roof, [-55.4, -35.2, -77, -63], [], { tint: WHITE, th: 0.16, beams: 2.4, beamKey: 'steelC' });
-  k.wall('x', -50, -76.4, -63.6, y9, yb - 0.12, [{ a: -66, w: 1.2, y: y9, h: 2.15 }], { tint: CREAM }); k.wall('x', -50, -76.4, -63.6, yb, yw - 0.12, [], { tint: CREAM });
-  k.wall('x', -50, -76.4, -63.6, yw, S.roof - 0.16, [{ a: -67, w: 1.3, y: yw, h: 2.15 }], { tint: CREAM });
+  k.wall('x', -50, -76.45, -63.55, y9, yb - 0.12, [{ a: -66, w: 1.2, y: y9, h: 2.15 }], { tint: CREAM }); k.wall('x', -50, -76.45, -63.55, yb, yw - 0.12, [], { tint: CREAM });
+  k.wall('x', -50, -76.45, -63.55, yw, S.roof - 0.16, [{ a: -67, w: 1.3, y: yw, h: 2.15 }], { tint: CREAM });
   // flights: 5 → 9 → 12.2 → 15.4
   k.stairs(-54.15, 5, -74.2, '+z', 16, 0.25, 0.28, 1.4, { railL: false }); k.stairs(-52.2, y9, -69.0, '-z', 13, 3.2 / 13, 0.28, 1.4); k.stairs(-54.15, yb, -73.2, '+z', 13, 3.2 / 13, 0.28, 1.4, { railL: false });
   k.rail(-53.25, -74.4, -53.25, -69.8, y9); k.rail(-53.0, -74.45, -54.9, -74.45, y9); k.rail(-53.05, -68.9, -51.4, -68.9, yb); k.rail(-51.35, -72.5, -51.35, -69, yb); k.rail(-53.25, -73.2, -53.25, -69.7, yw); k.rail(-54.9, -73.3, -53.3, -73.3, yw);
@@ -314,6 +322,41 @@ function house(k) {
     return d;
   };
   k.doors = { adeck: door(-51.9, y9, -63.5), wing: door(-40, yw, -63.5) };
+  ladderGate(k, k.doors.wing);
+}
+
+/** The outside ladder leads only to the wing door, so while that door is shut its foot is caged off, the way crews close outside
+ *  ladders in pirate waters (BMP5: block the accommodation block's outside stairs, razor wire; mscio.eu/bmp/bmp5/bmp5-section-5). The charge that opens the door
+ *  takes the gate too: gate and door are one switch, so no checkpoint can set one without the other. */
+function ladderGate(k, door) {
+  const y = S.deck, x0 = -51.0, x1 = -48.7, zi = -63.42, zo = -62.49, h = 2.15, steel = [0.20, 0.19, 0.17], kb = k.k, rng = k.rng, ph = k.ctx.physics;
+  k.rng = new RNG(51); // painted wear, from its own dice: the site's stay in step
+  const panel = (at, w) => { // at(u, h): along the panel and up
+    for (const v of [0.08, h / 2, h]) k.bar(at(0, v), at(w, v), 0.05, 0.05, 'steelR', steel);
+    for (let i = 0, n = Math.round(w / 0.115); i <= n; i++) k.bar(at(i * w / n, 0.04), at(i * w / n, h + (i % n ? 0.12 : 0)), i % n ? 0.022 : 0.06, i % n ? 0.022 : 0.06, 'steelR', steel);
+  };
+  const wire = (a, b) => { const L = Math.hypot(b[0] - a[0], b[2] - a[2]), n = Math.round(L / 0.1), alongX = Math.abs(b[0] - a[0]) > 0.1; for (let i = 0; i <= n; i++) { const t = i / n; k.put(new THREE.TorusGeometry(0.17 + (i % 3) * 0.012, 0.007, 3, 12), 'steelC', [a[0] + (b[0] - a[0]) * t, a[1], a[2] + (b[2] - a[2]) * t], [0, (alongX ? Math.PI / 2 : 0) + (i % 2 ? 0.45 : -0.45), 0], 0.62); } };
+  panel((u, v) => [x0 + u, y + v, zo], x1 - x0); panel((u, v) => [x1, y + (v > 1 ? v * 0.8 : v), zi + u], zo - zi); wire([x0, y + h + 0.2, zo], [x1, y + h + 0.2, zo]);
+  ph.addBox((x0 + x1) / 2, y + 1.1, zo, (x1 - x0) / 2 + 0.03, 1.15, 0.03, 0, 'metal', { walkable: false, playerClip: true, noRay: true }); ph.addBox(x1, y + 0.85, (zi + zo) / 2, 0.03, 0.88, 0.46, 0, 'metal', { walkable: false, noRay: true });
+  // over the walkway where you see it on the way aft, and again on the gate
+  const RED_BG = 'rgba(96,22,14,0.96)', say = (t, w, hh, pos, ry) => k.sign(t, w, hh, pos, [0, ry, 0], { color: '#9c927c', bg: RED_BG, wear: 0.12 });
+  const board = 'BRIDGE LADDER CHAINED\nWAY UP IS INSIDE: HOLD 3', bx = x1 + 0.02, by = y + 2.62, bz = zo + 0.62;
+  k.slab(bx - 0.012, bx + 0.012, by - 0.21, by + 0.21, bz - 0.6, bz + 0.6, 'steelC', 0.3, { solid: null }); k.bar([bx, y + h, zo], [bx, by + 0.26, zo], 0.05); k.bar([bx, by + 0.24, zo], [bx, by + 0.24, bz + 0.6], 0.04);
+  say(board, 1.18, 0.4, [bx + 0.014, by, bz], Math.PI / 2); say(board, 1.18, 0.4, [bx - 0.014, by, bz], -Math.PI / 2);
+  // the gate itself, built round its own middle so it can be thrown
+  const gate = new THREE.Group(), w = zo - zi - 0.06, home = v3(x0, y + h / 2, (zi + zo) / 2); k.k = new KitBatch();
+  panel((u, v) => [0, v - h / 2, u - w / 2], w);
+for (let n = 0; n < 2; n++) for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; k.put(new THREE.TorusGeometry(0.02, 0.0065, 5, 10), 'steelC', [Math.cos(a) * 0.055, 0.02 + n * 0.05 + Math.sin(a) * 0.02, w / 2 - 0.05 + Math.sin(a) * 0.12], [i % 2 ? 1.57 : 0, 1.57 - a, 0], 0.3, [1.4, 1, 1]); } // chain, twice round the post
+  k.put(rbox(0.035, 0.075, 0.06, 0.012, 1), 'steelC', [-0.085, -0.05, w / 2 - 0.05], null, Y); k.put(new THREE.TorusGeometry(0.02, 0.006, 5, 10), 'steelC', [-0.085, -0.008, w / 2 - 0.05], [0, 1.57, 0], 0.5);
+  wire([0, h / 2 + 0.2, -w / 2], [0, h / 2 + 0.2, w / 2]); k.slab(-0.05, -0.03, 0.2, 0.62, -0.4, 0.4, 'steelC', 0.3, { solid: null }); k.k.build(k.mats, gate); k.k = kb;
+  const plate = say('CHAINED SHUT\nBRIDGE: INSIDE STAIR\nVIA HOLD 3', 0.78, 0.4, [-0.054, 0.41, 0], -Math.PI / 2); gate.add(plate); gate.position.copy(home); k.group.add(gate); k.rng = rng;
+  const col = ph.addBox(x0, y + 1.1, home.z, 0.04, 1.15, 0.47, 0, 'metal', { walkable: false, noRay: true });
+  // thrown clear of the ladder, to lie on its edge against the bulwark
+  const lean = 0.2, end = v3(-49.3, y + 0.5, -61.38), qEnd = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(v3(0, Math.sin(lean), -Math.cos(lean)), v3(-1, 0, 0), v3(0, Math.cos(lean), Math.sin(lean)))), T = 0.75;
+  const G = k.gate = { g: gate, col, pos: home.clone(), open: false, t: T };
+  G.set = open => { if (open && !G.open) G.t = 0; G.open = open; col.enabled = !open; if (!open) { G.t = T; gate.position.copy(home); gate.quaternion.identity(); } };
+  k.updaters.push(dt => { if (!G.open || G.t >= T) return; G.t = Math.min(T, G.t + dt); const t = G.t / T; gate.position.lerpVectors(home, end, t); gate.position.y += Math.sin(t * Math.PI) * 0.9; gate.quaternion.identity().slerp(qEnd, t * t * (3 - 2 * t)); });
+  const set = door.set; door.set = open => { set(open); G.set(open); };
 }
 
 function wheelhouse(k) {
@@ -367,7 +410,7 @@ function topsides(k) {
   for (let i = 0; i < 4; i++) k.crate(-33.2 + i * 0.03, y + i * 0.2, -70 + R.float(-0.1, 0.1), 2.4, 0.2, 7.6, R.float(-0.03, 0.03), 'steelR', [0.38, 0.22, 0.16]);
   k.crate(-26, y + 0.98, -73.3, 5.4, 0.18, 2.2, 0.16, 'steelR', [0.38, 0.22, 0.16]);
   // companionway down to the server hold
-  k.slab(-25.3, -25.18, y, y + 0.9, -63.4, -61.9, 'steelP', RED); k.slab(-25.3, -19.8, y, y + 0.9, -63.42, -63.32, 'steelP', RED); k.sign('HOLD 3 ↓', 1.4, 0.34, [-22.6, y + 0.55, -63.43], [0, Math.PI, 0]);
+  k.slab(-25.3, -25.18, y, y + 0.9, -63.4, -61.9, 'steelP', RED); k.slab(-25.3, -19.8, y, y + 0.9, -63.42, -63.32, 'steelP', RED); k.rail(-25.2, -62, -19.95, -62, y); k.sign('HOLD 3 · BRIDGE ↓', 2.6, 0.46, [-22.6, y + 0.52, -63.43], [0, Math.PI, 0]);
   for (const x of [-25.2, -19.9]) k.pipe([x, y, -63.36], [x, y + 2.2, -63.36], 0.03, 'steelP', Y); k.bar([-25.2, y + 2.2, -63.36], [-19.9, y + 2.2, -63.36], 0.05); k.put(new THREE.PlaneGeometry(5.4, 1.5, 10, 3), 'canvas', [-22.55, y + 2.16, -62.65], [-Math.PI / 2 + 0.1, 0, 0], 0.75);
   // samson posts and derricks between the hatches; winches at their feet
   for (const z of [-75.6, -64.4]) { k.pipe([-15.5, y, z], [-15.5, 19.5, z], 0.3, 'steelP', CREAM, 16); k.put(cylGeo(0.42, 0.3, 0.5, 14, 1), 'steelP', [-15.5, 19.7, z], null, CREAM); k.ctx.physics.addCylinder(-15.5, z, 0.32, y, 19.5, 'metal'); }

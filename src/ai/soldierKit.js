@@ -19,7 +19,7 @@ const MESH_BIND = {
   root: V(0, 0, 0), hips: V(0, 0.98, 0), spine: V(0, 1.09, 0.005), chest: V(0, 1.26, 0), neck: V(0, 1.505, 0.012), head: V(0, 1.61, 0.008),
   clavR: V(0.025, 1.465, 0), uArmR: V(0.195, 1.45, 0.01), fArmR: V(0.225, 1.15, 0.01), handR: V(0.235, 0.88, -0.005),
   thighR: V(0.1, 0.92, 0), shinR: V(0.1, 0.485, 0), footR: V(0.1, 0.08, 0.015), toeR: V(0.1, 0.025, -0.115),
-  rifle: V(0, 0, 0), ant: V(-0.095, 1.495, 0.198),
+  rifle: V(0, 0, 0), carrier: V(0, 0, 0), ant: V(-0.095, 1.495, 0.198),
 };
 for (const n of Object.keys(MESH_BIND)) if (/R$/.test(n)) MESH_BIND[n.replace(/R$/, 'L')] = MESH_BIND[n].clone().setX(-MESH_BIND[n].x);
 const MESH_BIND_WORLD = Object.fromEntries(Object.entries(MESH_BIND).map(([n, p]) => [n, new THREE.Matrix4().makeTranslation(p.x, p.y, p.z)]));
@@ -614,6 +614,30 @@ function rifle(K, D) {
   K.add(profile([[0.008, -0.018], [0.045, -0.018], [0.082, -0.125], [0.072, -0.138], [0.04, -0.135], [-0.002, -0.03]], 0.03, D ? 0 : 0.006), plum, o());
   K.add(profile([[0.05, 0.045], [0.11, 0.04], [0.36, 0.026], [0.37, 0.02], [0.37, -0.105], [0.35, -0.112], [0.2, -0.06], [0.06, -0.028], [0.05, -0.01]], 0.04, D ? 0 : 0.007), wood, o());
   K.add(softBox(0.043, 0.13, 0.012, { r: 0.004 }), met, o(0, -0.042, 0.373, 0.0));
+  // AK-74: separate gas tube, handguard retainers and the characteristic long brake.
+  // Keep close details in the rifle bone's batch, off the distant mesh.
+  if (!D) {
+    const fitting = (w,h,d,x,y,z,rx=0,style=met) => K.add(softBox(w,h,d,{ r:0.001,k:1,m:0 }),style,o(x,y,z,rx));
+    K.add(bar(.007,0,.088),met,o(0,.061,-.374,-Math.PI/2));
+    K.add(bar(.002,0,.166),met,o(0,.015,-.373,-Math.PI/2));
+    for(const z of [-.223,-.388]) fitting(.052,.078,.012,0,.025,z);
+    for(const z of [-.251,-.286,-.321,-.356]) fitting(.044,.008,.022,0,.055,z,0,blk);
+    for(const s of [-1,1]) {
+      const pin = lathe([[.003,0],[.003,.002],[0,.003]],7);
+      for(const z of [-.159,-.138,-.031,.022]) K.add(pin,met,o(s*.022,.035,z,0,0,-s*Math.PI/2));
+      fitting(.003,.015,.054,s*.022,.008,-.096,0,blk);
+      fitting(.003,.01,.108,s*.019,-.014,.235,-.15,blk);
+      fitting(.002,.012,.02,s*.012,.03,-.579,0,blk);
+    }
+    fitting(.006,.012,.132,.023,.036,-.033,.13);
+    fitting(.003,.018,.16,.022,.049,-.064,0,blk);
+    const moving = (w,h,d,x,z) => K.add(softBox(w,h,d,{r:.001,k:1,m:0}), met, {bone:'carrier',xf:xf(x,.049,z)});
+    moving(.004,.015,.07,.024,-.107);
+    moving(.033,.009,.012,.038,-.118);
+    fitting(.031,.006,.044,0,.079,-.19);
+    fitting(.004,.019,.006,0,.088,-.5);
+    fitting(.027,.008,.065,0,-.184,-.155,.6);
+  }
   // curved 30-round magazine
   const R = 0.32, pts = [];
   for (let k = 0; k <= (D ? 5 : 12); k++) { const b = (0.62 * k) / (D ? 5 : 12); pts.push(V(0, -0.0 - R * Math.sin(b), -0.098 - R * (1 - Math.cos(b)))); }

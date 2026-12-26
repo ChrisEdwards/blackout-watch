@@ -34,15 +34,20 @@
   </div>
 
   <div id="classSelect" class="screen hidden">
-    <h1>SELECT ARCHETYPE</h1>
     <h2>LOADOUT</h2>
     <div class="cards" id="cards"></div>
-    <div id="armory"></div>
     <div class="diff" id="diffPick"></div>
     <div class="actions">
       <button class="btn small" data-act="back">Back</button>
+      <button class="btn small" data-act="inspect">Armory</button>
       <button class="btn primary" data-act="go">Deploy ▸</button>
     </div>
+  </div>
+
+  <div id="weaponInspect" class="screen hidden">
+    <div class="inspect-head"><h2>ARMORY</h2><button class="btn small" data-act="close">Back to loadout</button></div>
+    <div id="weaponList" class="loadout"></div>
+    <div id="armory"></div>
   </div>
 
   <div id="settings" class="screen overlay-dim hidden">

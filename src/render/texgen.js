@@ -578,33 +578,42 @@ export const RECIPES = {
       s.albedo = c; s.height = 0.6 - seam*0.5 - endSeam*0.4 + rings*0.05; s.rough = 0.85; s.ao = 1.0 - seam*0.6; s.metal=0.0; s.alpha=1.0;
       return s;
     }` },
-  // Burlap/poly sandbag, one tile = one bag face. Seed re-rolls the palette (desert tan, olive, grey-green, bleached,
-  // mud-stained): woven threads with a slubby thread-to-thread variation, a pinched stitched seam, sag wrinkles
-  // that follow the sand's weight, mud splash from the ground up, sun fade from the top and a few frayed holes.
-  sandbag: { n: 6.0, src: /* glsl */`
+  // One whole sandbag unwrapped, 0.96 x 0.72 m: a 52 x 34 cm top in the middle with the sides folded out round it. Woven
+  // polypropylene tape (3 mm), tension folds running in from the ends and corners, a serged side seam, a hemmed end and a
+  // gathered neck, damp and splash low on the sides. Near neutral: the mesh's vertex colour is the cloth.
+  sandbag: { n: 5.0, aspect: 0.75, src: /* glsl */`
     Surf surf(vec2 uv){
       Surf s;
-      float pick = hash12(vec2(uSeed, 3.0));
-      vec3 base = pick < 0.2 ? vec3(0.50,0.43,0.29) : pick < 0.4 ? vec3(0.36,0.37,0.25) : pick < 0.6 ? vec3(0.42,0.40,0.34) : pick < 0.8 ? vec3(0.58,0.52,0.38) : vec3(0.40,0.32,0.22);
-      vec2 w = uv * vec2(150.0, 120.0);
-      vec2 cell = floor(w);
-      float thr = hash12(cell) * 0.5 + hash12(vec2(cell.x * 0.1, 7.0)) * 0.3;          // thread-to-thread tone
-      float weave = (sin(w.x * 6.2832) * 0.5 + 0.5) * (sin(w.y * 6.2832) * 0.5 + 0.5);
-      float lump = fbm(uv, 3.0, 4);
-      float wrinkle = ridge(vec2(uv.x * 2.0 + lump * 0.4, uv.y * 5.0 + lump * 0.8), 2.0, 3);
-      float seam = smoothstep(0.035, 0.0, abs(uv.y - 0.5)) * 0.0 + smoothstep(0.03, 0.0, abs(uv.x - 0.02)) + smoothstep(0.03, 0.0, abs(uv.x - 0.98));
-      float stitch = step(0.5, fract(uv.y * 30.0)) * smoothstep(0.03, 0.0, abs(uv.x - 0.06));
-      vec3 c = base * (0.82 + thr * 0.3) * (0.88 + weave * 0.18) * (0.8 + wrinkle * 0.3);
-      c = mix(c, c * vec3(1.18, 1.14, 1.08), smoothstep(0.5, 1.0, uv.y) * 0.5 * hash12(vec2(uSeed, 9.0)));   // sun fade up top
-      float mud = smoothstep(0.35, 0.0, uv.y) * smoothstep(0.35, 0.7, fbm(uv + uSeed, 5.0, 4));
-      c = mix(c, vec3(0.20,0.15,0.10), mud * 0.7);
-      c = mix(c, vec3(0.10,0.12,0.07), smoothstep(0.66, 0.85, fbm(uv + 5.0 + uSeed, 6.0, 4)) * 0.35);       // mildew
-      float hole = smoothstep(0.78, 0.9, fbm(uv * 1.0 + uSeed * 1.7, 14.0, 2)) * step(0.7, hash12(vec2(uSeed, 11.0)));
-      c = mix(c, vec3(0.30,0.24,0.14), hole * 0.5);                                                          // sand showing through
-      c = mix(c, c * 0.45, clamp(seam + stitch, 0.0, 1.0));
-      s.albedo = c;
-      s.height = lump * 0.5 + weave * 0.2 + wrinkle * 0.25 - seam * 0.3 - hole * 0.2;
-      s.rough = 0.95; s.ao = (0.55 + 0.45 * lump) * (1.0 - seam * 0.5); s.metal = 0.0; s.alpha = 1.0;
+      vec2 P = (uv - 0.5) * vec2(0.96, 0.72), q = abs(P) - vec2(0.26, 0.17);
+      float rim = max(q.x, q.y); bool side = q.y > q.x; float along = side ? P.x : P.y, neck = step(0.0, P.x) * (side ? 0.0 : 1.0);
+      vec2 w = uv * vec2(320.0, 240.0), cell = floor(w), f = fract(w) - 0.5;
+      float over = mod(cell.x + cell.y, 2.0), warp = 1.0 - 3.4 * f.x * f.x, weft = 1.0 - 3.4 * f.y * f.y;
+      float weave = over > 0.5 ? warp * (1.0 - 1.3 * f.y * f.y) : weft * (1.0 - 1.3 * f.x * f.x);
+      float tape = over > 0.5 ? hash12(vec2(cell.x, 7.0)) : hash12(vec2(11.0, cell.y));
+      float fine = hash12(floor(uv * vec2(1024.0, 768.0)));
+      float lump = fbm(uv + 0.37, 5.0, 4), broad = fbm(uv + 1.9, 2.0, 3);
+      // folds: tight at the neck, looser at the hem, long soft ones down the sides
+      float wob = (fbm(uv + 4.0, 6.0, 3) - 0.5) * 0.09;
+      float g1 = gnoise(vec2((along + wob * rim * 8.0) * (neck > 0.5 ? 58.0 : 34.0), rim * 5.0 + 3.0 + uSeed), vec2(512.0)), g2 = gnoise(vec2((along + wob) * 17.0 + 40.0, rim * 3.0 + 9.0), vec2(512.0));
+      float fold = 1.0 - abs(g1 * 2.0 - 1.0), pull = smoothstep(-0.13, 0.05, rim) * (side ? 0.45 : 1.0); fold = pow(clamp(fold, 0.0, 1.0), 2.0);
+      vec2 cr = abs(P) - vec2(0.25, 0.16); float corner = smoothstep(0.16, 0.0, length(cr)); float dg = 1.0 - abs(gnoise(vec2((cr.x - cr.y) * 38.0 + 60.0, (cr.x + cr.y) * 5.0 + 20.0), vec2(512.0)) * 2.0 - 1.0);
+      float sag = 1.0 - abs(gnoise(vec2(P.x * 7.0 + wob * 14.0 + 30.0, P.y * 16.0 + wob * 30.0 + 50.0 + uSeed), vec2(512.0)) * 2.0 - 1.0);
+      float h = lump * 0.42 + broad * 0.25 + fold * pull * 0.55 + pow(dg, 3.0) * corner * 0.35 + pow(sag, 5.0) * 0.16 + (g2 - 0.5) * pull * 0.3;
+      // side seam on one long edge, hem across one end, the neck's cord on the other
+      float sm = P.y - 0.225, seam = smoothstep(0.007, 0.003, abs(sm)), st = side && P.y > 0.0 ? smoothstep(0.016, 0.012, abs(sm)) * step(0.45, fract(P.x / 0.009 + sm * 38.0)) : 0.0; seam *= side && P.y > 0.0 ? 1.0 : 0.0;
+      float hm = P.x + 0.315, hem = side || P.x > 0.0 ? 0.0 : smoothstep(0.0175, 0.015, abs(hm)), hs = side || P.x > 0.0 ? 0.0 : smoothstep(0.0022, 0.001, min(abs(hm - 0.010), abs(hm - 0.004))) * step(0.35, fract(P.y / 0.010));
+      float cord = neck * smoothstep(0.006, 0.003, abs(P.x - 0.345 + (g1 - 0.5) * 0.012));
+      h += seam * 0.16 + hem * 0.12 + cord * 0.35 - hs * 0.15;
+      vec3 c = vec3(0.80, 0.78, 0.73) * (0.94 + 0.12 * tape) * (0.87 + 0.13 * weave) * (0.95 + 0.10 * fine);
+      c *= 0.80 + 0.32 * clamp(h, 0.0, 1.2);
+      c = mix(c, c * vec3(0.62, 0.56, 0.48), smoothstep(0.50, 0.72, fbm(uv + 7.0, 4.0, 5)) * 0.45);                     // dirt ground into the cloth
+      c = mix(c, vec3(0.60, 0.50, 0.36) * (0.8 + 0.4 * fine), (1.0 - weave) * 0.14 + smoothstep(0.5, 0.2, fold) * pull * 0.18); // sand in the weave
+      float damp = smoothstep(0.02, 0.17, rim + (fbm(uv + 2.0, 9.0, 4) - 0.5) * 0.14); c = mix(c, c * vec3(0.50, 0.43, 0.35), damp * 0.55);
+      c = mix(c, vec3(0.86, 0.85, 0.80), (st * 0.5 + hs * 0.7)); c = mix(c, vec3(0.42, 0.37, 0.28), cord * 0.7);
+      // a few split tapes, with frayed ends
+      float fr = smoothstep(0.70, 0.76, fbm(uv + uSeed * 1.7, 22.0, 3)) * step(0.4, hash12(vec2(uSeed, 11.0))); c = mix(c, vec3(0.88, 0.86, 0.80), fr * step(0.55, over > 0.5 ? hash12(vec2(cell.x, 3.0)) : 0.2) * 0.7);
+      s.albedo = c; s.height = h * 0.72 + weave * 0.03 * (1.0 + fr);
+      s.rough = 0.88 + 0.08 * lump; s.ao = clamp(0.62 + 0.5 * h - seam * 0.1, 0.0, 1.0); s.metal = 0.0; s.alpha = 1.0;
       return s;
     }` },
   camo: { n: 3.0, src: /* glsl */`
@@ -629,6 +638,31 @@ export const RECIPES = {
       s.albedo = mix(vec3(0.07,0.07,0.075), vec3(0.16,0.16,0.15), wear*0.6 + st*0.1);
       s.height = st; s.rough = 0.62 - wear*0.15; s.ao = 1.0; s.metal = 0.0; s.alpha=1.0;
       return s;
+    }` },
+  // Weapon flats. Phosphate bloom, cutter grain, rubbed patches and fine drag marks.
+  phosphate: { n: 1.2, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      float cloud = fbm(uv, 4.0, 5);
+      float grit = gnoise(uv*420.0,vec2(420.0));
+      float lines = fbmA(uv, vec2(210.,5.), 2);
+      float rub = smoothstep(.48,.78,cloud*.75+lines*.25);
+      vec2 skew = vec2(uv.x+uv.y,uv.y);
+      float scar = smoothstep(.77,.94,gnoise(skew*vec2(400.,12.),vec2(400.,12.)))*smoothstep(.54,.72,cloud);
+      s.albedo = vec3(.14,.15,.165)*(.55+.55*grit+.32*lines+.68*rub)+.31*scar;
+      s.height = .21*grit+.14*lines-.14*scar;
+      s.rough = .69-.24*rub-.12*scar+.07*(grit-.5);
+      s.ao=1.; s.metal=.32+.42*rub; s.alpha=1.; return s;
+    }` },
+  checkering: { n: 3.5, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      vec2 p=abs(fract(uv*32.)-.5);
+      float top=1.-smoothstep(.14,.48,max(p.x,p.y));
+      float fleck=gnoise(uv*240.,vec2(240.));
+      s.albedo=vec3(.085+.09*top+.05*fleck);
+      s.height=top*.76+fleck*.18; s.rough=.84-.25*top;
+      s.ao=1.; s.metal=0.; s.alpha=1.; return s;
     }` },
   gunmetal: { n: 1.5, src: /* glsl */`
     Surf surf(vec2 uv){

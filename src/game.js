@@ -200,8 +200,13 @@ export class Game {
     $('#classSelect').addEventListener('click', e => {
       const a = e.target.dataset.act;
       if (a === 'back') { show('#classSelect', false); show('#title', true); }
+      if (a === 'inspect') this.showArmory($('#cards .pad-focus')?.dataset.p);
       if (a === 'go') { audio.play('objective', { bus: 'ui' }); this.deploy(this.sel.cls, this.sel.primary); }
     });
+    $('#weaponInspect [data-act=close]').onclick = () => {
+      show('#weaponInspect', false);
+      show('#classSelect', true);
+    };
     $('#pause').addEventListener('click', e => {
       const a = e.target.dataset.act; if (!a) return;
       audio.play('uiClick', { bus: 'ui' });
@@ -254,6 +259,7 @@ export class Game {
         <div class="loadout"><div class="opt">${c.primaries.map(p => `<button data-p="${p}" class="${(this.sel.cls === c.id ? this.sel.primary : c.primaries[0]) === p ? 'on' : ''}">${WEAPONS[p].name}</button>`).join('')}</div>
         <div class="gear">${gearText(c)}</div></div>`;
       card.addEventListener('click', e => {
+        if (e.target.dataset.w) return this.showArmory(e.target.dataset.w);
         const p = e.target.dataset.p;
         this.sel.cls = c.id;
         this.sel.primary = p || (this.sel.cls === c.id && c.primaries.includes(this.sel.primary) ? this.sel.primary : c.primaries[0]);
@@ -262,18 +268,6 @@ export class Game {
       });
       el.appendChild(card);
     }
-    // armory inspector: shows whatever weapon you point at, compared with what you'd deploy with
-    const arm = $('#armory');
-    const pickFor = id => (WEAPONS[id].slot === 'secondary' ? CLASSES[this.sel.cls].secondary : this.sel.primary);
-    const showSel = () => this.armory.show(arm, this.sel.primary, null);
-    showSel();
-    el.onmouseover = e => {
-      const t = e.target.closest('[data-p],[data-w]');
-      if (!t) return;
-      const id = t.dataset.p || t.dataset.w, base = pickFor(id);
-      this.armory.show(arm, id, base === id ? null : base);
-    };
-    el.onmouseleave = showSel;
     // difficulty, chosen alongside the loadout (also under Settings)
     const dp = $('#diffPick');
     dp.innerHTML = '<div class="lbl">DIFFICULTY</div>' + Object.entries(DIFFICULTY).map(([id, d]) => `<button data-d="${id}" class="${this.settings.difficulty === id ? 'on' : ''}"><b>${d.label.toUpperCase()}</b><span>${d.blurb}</span></button>`).join('');
@@ -284,6 +278,26 @@ export class Game {
       dp.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
     };
     $('#classSelect').classList.remove('hidden');
+  }
+
+  // Browsing never changes the kit. Compare each weapon with the equipped one in its slot.
+  showArmory(initial = this.sel.primary) {
+    const list = $('#weaponList');
+    const classes = Object.values(CLASSES);
+    const row = (label, ids) => `<div class="opt"><span>${label}</span>${ids.map(id =>
+      `<button data-w="${id}">${WEAPONS[id].name}</button>`).join('')}</div>`;
+    list.innerHTML = row('PRIMARY', classes.flatMap(c => c.primaries)) + row('SIDEARM', classes.map(c => c.secondary));
+    const preview = id => {
+      const base = WEAPONS[id].slot === 'secondary' ? CLASSES[this.sel.cls].secondary : this.sel.primary;
+      for (const b of list.querySelectorAll('button')) b.classList.toggle('on', b.dataset.w === id);
+      this.armory.show($('#armory'), id, base === id ? null : base);
+    };
+    list.onmouseover = list.onclick = list.onfocusin = e => {
+      if (e.target.dataset.w) preview(e.target.dataset.w);
+    };
+    $('#classSelect').classList.add('hidden');
+    $('#weaponInspect').classList.remove('hidden');
+    preview(initial);
   }
 
   _openSettings() {

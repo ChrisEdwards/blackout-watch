@@ -4,6 +4,7 @@ import { cylGeo, makeGlow, makeLightCone } from '../../world/kit.js';
 import { projUV, rbox, corrugated } from '../../world/buildingKit.js';
 import { SITES, QUAY, SLIP } from './layout.js';
 import { v3 } from './site.js';
+import { crane } from './crane.js';
 
 const PALE = [0.62, 0.58, 0.50], YEL = [0.52, 0.38, 0.12], RED = [0.44, 0.13, 0.08];
 
@@ -34,26 +35,6 @@ function quay(k) {
   for (const [x, zz, yaw, m] of [[14, 141, 0.2, 'containerRed'], [52, 138.5, -0.5, 'containerGreen'], [-34, 137, 1.4, 'containerBlue'], [-33.6, 142.6, 0.1, 'containerRed']]) k.container(x, y, zz, yaw, m);
   k.crates(44, 141, 4); k.crates(-24, 135, 3); k.drums(22, 134, 5);
   for (let i = 0; i < 5; i++) k.put(new THREE.PlaneGeometry(3.4, 2.4, 10, 8), 'net', [46 + i * 0.5, y + 0.2 + i * 0.12, 134 + i * 0.2], [-Math.PI / 2 + R.float(-0.12, 0.12), 0, R.float(0, 3)], 0.8);
-}
-
-function crane(k) {
-  const { x, z } = SITES.crane, y = QUAY.y, ph = k.ctx.physics;
-  for (const s of [-1, 1]) k.bar([QUAY.x0, y + 0.05, z + s * 4], [24, y + 0.05, z + s * 4], 0.12, 0.12, 'steelR', 0.3);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    k.bar([x + sx * 4.2, y + 0.9, z + sz * 4], [x + sx * 2.6, y + 11, z + sz * 2.8], 0.6, 0.6, 'steelP', YEL); ph.addBox(x + sx * 4, y + 3, z + sz * 3.8, 0.5, 3, 0.5, 0, 'metal');
-    k.slab(x + sx * 4.2 - 1.1, x + sx * 4.2 + 1.1, y + 0.3, y + 1.0, z + sz * 4 - 0.3, z + sz * 4 + 0.3, 'steelR', 0.35); for (const w of [-0.65, 0.65]) k.put(cylGeo(0.32, 0.32, 0.24, 18, 1), 'steelR', [x + sx * 4.2 + w, y + 0.34, z + sz * 4], [Math.PI / 2, 0, 0], 0.25);
-  }
-  for (const s of [-1, 1]) { k.bar([x - 4, y + 2.2, z + s * 3.9], [x + 2.9, y + 9.6, z + s * 2.9], 0.22, 0.22, 'steelP', YEL); k.bar([x + 4, y + 2.2, z + s * 3.9], [x - 2.9, y + 9.6, z + s * 2.9], 0.22, 0.22, 'steelP', YEL); k.bar([x + s * 4, y + 6, z - 3.5], [x + s * 4, y + 6, z + 3.5], 0.24, 0.24, 'steelP', YEL); }
-  k.slab(x - 3.4, x + 3.4, y + 10.8, y + 11.4, z - 3.4, z + 3.4, 'steelP', YEL, { solid: null }); k.put(cylGeo(1.9, 2.1, 0.8, 26, 3), 'steelR', [x, y + 11.8, z], null, 0.35);
-  // slewed out over the empty basin, hook still down
-  const yaw = 0.35, c = Math.cos(yaw), s = Math.sin(yaw), P = (f, u, r = 0) => [x + s * -f + c * r, y + 12.2 + u, z - c * f - s * r];
-  const house = (w, h, d, f, u, key, t) => k.put(projUV(rbox(w, h, d, 0.06, 2), 3), key, P(f, u + h / 2), [0, yaw, 0], t);
-  house(3.4, 3.2, 5.6, -1.6, 0, 'steelP', YEL); house(1.6, 2.0, 1.8, 2.4, 0.3, 'steelP', PALE); house(1.5, 1.1, 0.06, 3.32, 1.0, 'port', 1); house(3.0, 1.8, 1.4, -5, 0.2, 'steelR', 0.35);
-  const tip = P(23, 15.5);
-  for (const r of [-0.9, 0.9]) for (const u of [0.6, 1.9]) k.bar(P(2.6, u, r), P(23, 15.2 + (u - 0.6) * 0.35, r * 0.35), 0.17, 0.17, 'steelP', YEL);
-  for (let i = 0; i < 14; i++) { const t = i / 14, t2 = (i + 1) / 14, f = q => 2.6 + 20.4 * q, u = q => 0.6 + 14.6 * q, w = q => 0.9 - 0.58 * q, e = q => 1.3 - 0.85 * q; for (const sgn of [-1, 1]) { k.bar(P(f(t), u(t), sgn * w(t)), P(f(t2), u(t2) + e(t2), sgn * w(t2)), 0.08, 0.08, 'steelP', YEL); } k.bar(P(f(t), u(t), -w(t)), P(f(t2), u(t2), w(t2)), 0.07, 0.07, 'steelP', YEL); }
-  k.bar(P(-2, 3.2), P(-1, 8.2), 0.3, 0.3, 'steelP', YEL); k.wire([P(-1, 8.2), P(11, 12), tip], 0.035); k.wire([P(-1, 8.2), P(-5, 2)], 0.035);
-  k.wire([tip, [tip[0], 14, tip[2]], [tip[0], 8.4, tip[2]]], 0.03); k.put(new THREE.TorusGeometry(0.34, 0.09, 8, 18, 4.7), 'steelR', [tip[0], 7.8, tip[2]], null, 0.3); k.put(rbox(0.5, 0.7, 0.3, 0.08, 2), 'steelP', [tip[0], 8.5, tip[2]], null, YEL);
 }
 
 function shed(k, x, z) { // transit shed: steel portal frames, half its sheets gone

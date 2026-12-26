@@ -11,6 +11,7 @@ const SCREENS = [
   { id: 'pause', first: '[data-act=resume]', back: '[data-act=resume]', start: '[data-act=resume]' },
   { id: 'death' },
   { id: 'debrief' },
+  { id: 'weaponInspect', first: '#weaponList .on', back: '[data-act=close]' },
   { id: 'classSelect', first: '.card.sel [data-p].on', back: '[data-act=back]', start: '[data-act=go]' },
   { id: 'title', first: '[data-act=deploy]', start: '[data-act=deploy]' },
 ];
@@ -59,7 +60,7 @@ export class PadMenu {
     this._focus(null);
     this.screen = screen; this.dir = null;
     if (!screen) this.places.clear();
-    this.key = this.places.get(screen?.id) || '';
+    this.key = screen?.id === 'weaponInspect' ? '' : this.places.get(screen?.id) || '';
   }
 
   _act(dt) {
@@ -67,6 +68,7 @@ export class PadMenu {
     if (this.screen.id === 'clickToPlay') { if (hits.has('cross') || hits.has('options')) root.click(); return; }
     // a key capture in the controls menu waits for the keyboard; circle gives up on it
     if (this.controlsMenu.listening) { if (hits.has('circle')) this.controlsMenu.cancelListening(); return; }
+    if (this.screen.id === 'classSelect' && hits.has('triangle')) return this._press(root.querySelector('[data-act=inspect]'));
     if (hits.has('cross')) return this._press(this.el);
     if (hits.has('circle') && this.screen.back) return this._press(root.querySelector(this.screen.back));
     if (hits.has('options') && this.screen.start) return this._press(root.querySelector(this.screen.start));
@@ -131,10 +133,8 @@ export class PadMenu {
 
   _focus(el) {
     if (el === this.el) return;
-    const cards = this.el?.closest('#cards');
     this.el?.classList.remove('pad-focus');
     this.el = el;
-    if (cards && !el?.closest('#cards')) $('#cards').dispatchEvent(new MouseEvent('mouseleave'));
     if (!el) return;
     this.key = keyOf(el); this.places.set(this.screen.id, this.key);
     el.classList.add('pad-focus');
@@ -146,7 +146,7 @@ export class PadMenu {
     const s = this.screen, g = n => { const t = this.pad.glyph(n); return `<kbd${t.length === 1 ? ' class="face"' : ''}>${t}</kbd>`; };
     const parts = [`${g('cross')}SELECT`];
     if (s.back) parts.push(`${g('circle')}BACK`);
-    if (s.id === 'classSelect') parts.push(`${g('options')}DEPLOY`);
+    if (s.id === 'classSelect') parts.push(`${g('triangle')}ARMORY`, `${g('options')}DEPLOY`);
     if (s.id === 'controls') parts.push(`${g('l1')}${g('r1')}SWITCH TAB`);
     const html = this.screen.id === 'clickToPlay' ? `${g('cross')}ENGAGE` : parts.map(p => `<span>${p}</span>`).join('');
     if (html !== this._html) { this._html = html; this.hints.innerHTML = html; }

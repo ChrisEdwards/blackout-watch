@@ -10,7 +10,8 @@ npm run -s playtest -- <level> [info] [shots[=a,b]] [walk[=a,b]] [profile=a,b] [
 ```
 
 Levels: `timberline`, `drysea`. It starts its own dev server and headless Chrome (about 8 s), so put everything you want into
-one call. Calls don't share anything, so two or three can run side by side; don't profile while others run.
+one call. Two or three can run side by side if each has its own `--out playtest-out/<job>`; don't profile while others run.
+If a file someone else is editing breaks the boot, wait a minute and run it again before looking for the fault.
 
 ## Use the cheapest check that answers the question
 
@@ -37,12 +38,14 @@ Open an image only when the question is visual.
 - `setup` (spots, or `{ "points": […], "setup": "…" }` routes) is JS run first, with the `-e` names in scope.
 
 **walk** runs each route there, back, 0.5 m off-centre both sides, and strafing. It removes the enemies and never jumps. A
-`FAIL` names the pass and position and saves one picture. Treat it as a level bug until the picture says otherwise.
+`FAIL` names the pass and position and saves one picture. Treat it as a level bug until the picture says otherwise. Walking takes
+game time (Dead Water's storm closes in), so take before/after pictures in a call without `walk`.
 
 ## `-e` and `--run`
 
 In scope: `g` (the Game), `m` (mission), `ctx`, `p` (`src/dev/playtest.js`), `V` (Vector3), `await shot(name)`. A bare
-expression is printed; with statements, `return` what you need.
+expression is printed; with statements, `return` what you need (a string prints as it is, so join your lines). Checks worth keeping
+live in `scripts/checks/`: `headshots.js`, `sights.js` (skill `gunplay`).
 
 ```sh
 -e 'm.phase'
@@ -55,10 +58,18 @@ in `src/core/bindings.js`). `p.camera(from, at, fov)` watches from anywhere unti
 `p.pad({ l2: 1, ly: -1 })` holds a made-up PS4 controller (names in `src/core/gamepad.js`; `p.pad()` unplugs it) and `p.press("cross")` taps a
 button, in menus too: run those with `--title`. `p.clearEnemies()` empties the map, `p.walk(points)` walks once with enemies left in. `--sheet` tiles every `shot` into one image.
 
+For loadout changes run `--title --hud --size 1280x720 --run scripts/checks/loadout.js`. Check the fixed pad hints separately from scroll height. The first Armory pass overlapped them by 33 px at 720p, the compact layout cleared them by 28 px. The check also verifies [focus return](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/112) after Circle and Options deployment.
+
 Options: `--title` (don't deploy), `--hud`, `--size WxH`, `--quality low`, `--headed`, `--timeout s`.
 `PLAYTEST_TIMES=1` prints when each load step finished.
 
 The player has 1,000,000 HP here: `g.player.takeDamage(1e7)` is what kills.
+
+Is a failure yours? Run the same check on the last commit: `git worktree add --detach playtest-out/base HEAD`, link
+`node_modules` into it, run from there, then `git worktree remove --force playtest-out/base`.
+
+Soldiers: test a route with one soldier at a time, 16 or more seeded starts, on both trees (`scripts/checks/soldier-routes.js`). Several at
+once shove each other past obstacles, so one lucky pass on HEAD looked like a regression.
 
 ## What it can't tell you
 

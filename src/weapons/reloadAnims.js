@@ -159,7 +159,10 @@ function arScript(ud, dur, E) {
   S.key(hit + 0.42, H0, 's');
   S.cue(hit - 0.01, 'boltRelease', { volume: 0.95 });
   S.kick(hit, V(0.006, 0.004, -0.01), V(0.03, -0.03, 0.06), 32, 12);
-  S.parts.push((t, u) => { if (u.boltCatch) u.boltCatch.position.x += 0.0025 * (t * dur > hit - 0.01 && t * dur < hit + 0.05 ? 1 : 0); });
+  S.parts.push((t, u) => {
+    u.bolt.position.z = u.travel * (1 - ramp(t * dur, hit, hit + 0.04));
+    if (u.boltCatch) u.boltCatch.position.x += 0.0025 * (t * dur > hit - 0.01 && t * dur < hit + 0.05 ? 1 : 0);
+  });
   S.drift.add(0, V(0, 0, 0), V(0, 0, 0)).add(S.T(0.4), V(0, -0.01, 0), V(-0.03, 0, -0.04)).add(S.T(tIn + 0.2), V(-0.006, 0.006, 0), V(0.05, 0.04, -0.06))
     .add(S.T(tDone + 0.1), V(0, 0, 0), V(0, 0, 0)).add(S.T(hit), V(0.004, 0, 0), V(0, -0.04, -0.05)).add(S.T(hit + 0.3), V(0, 0, 0), V(0, 0, 0));
   return S.build({ pos: V(0.06, -0.075, -0.45), rot: V(0.15, 0.4, -0.85), in: [0, 0.3], out: [hit + 0.12, dur] });
@@ -207,7 +210,7 @@ function pistolScript(ud, dur, E) {
   S.kick(rel, V(0, 0.008, -0.012), V(0.09, 0, 0.02), 32, 12);
   S.parts.push((t, u) => {
     const x = t * dur;
-    u.bolt.position.z += x < rel ? 0.03 : 0.03 * Math.max(0, 1 - (x - rel) / 0.03);
+    u.bolt.position.z = u.travel * (1 - ramp(x, rel, rel + 0.035));
   });
   S.drift.add(0, V(0, 0, 0), V(0, 0, 0)).add(S.T(0.25), V(0, -0.01, 0), V(-0.05, 0, 0)).add(S.T(tIn + 0.2), V(-0.004, 0.004, 0), V(0.06, 0, -0.05))
     .add(S.T(tDone), V(0, 0, 0), V(0, 0, 0)).add(S.T(rel), V(0, 0.004, 0), V(0.05, -0.05, 0.12)).add(S.T(rel + 0.2), V(0, 0, 0), V(0, 0, 0));
@@ -311,7 +314,7 @@ function boltScript(ud, dur, need) {
     const x = t * dur;
     const up = ramp(x, 0.06, 0.18) * (1 - ramp(x, close + 0.1, close + 0.2));
     const back = ramp(x, 0.2, 0.34) * (1 - ramp(x, close, close + 0.1));
-    u.bolt.rotation.z += 1.2 * up; u.bolt.position.z += 0.07 * back;
+    u.bolt.rotation.z += 1.2 * up; u.bolt.position.z += 0.089 * back;
   });
   S.drift.add(0, V(0, 0, 0), V(0, 0, 0)).add(S.T(0.3), V(0, 0, 0.01), V(0.02, 0, 0.03)).add(S.T(close), V(0, 0, 0.01), V(0.02, 0, 0.03)).add(S.T(close + 0.3), V(0, 0, 0), V(0, 0, 0));
   return S.build({ pos: V(0.075, -0.11, -0.5), rot: V(0.1, 0.38, -0.5), in: [0, 0.38], out: [close + 0.25, Math.min(dur, close + 0.85)] });

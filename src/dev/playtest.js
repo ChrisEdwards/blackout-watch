@@ -126,7 +126,13 @@ export function installPlaytest(game) {
   function route(points, { quick = false } = {}) {
     clearEnemies(); camera();
     const back = [...points].reverse();
-    const passes = [['there', points], ['back', back], ...(quick ? [] : [['left', offsetRoute(points, -OFF_CENTRE)], ['right', offsetRoute(points, OFF_CENTRE)], ['strafe', points, 'moveRight']])];
+    // step sideways from the centre line, stopping where a railing or a wall would stop a body
+    const offset = off => offsetRoute(points, off).map((q, i) => {
+      const [x, z] = points[i], v = new THREE.Vector3(x, ground(points[i]), z), n = 10;
+      for (let k = 0; k < n; k++) { v.x += (q[0] - x) / n; v.z += (q[1] - z) / n; ctx.physics.resolve(v, P().radius, 1.8, 0.55, true); }
+      return Math.hypot(v.x - x, v.z - z) > OFF_CENTRE + 0.1 ? q : [v.x, v.z, ...q.slice(2)]; // (thrown clear of something the point is inside: keep it as it was)
+    });
+    const passes = [['there', points], ['back', back], ...(quick ? [] : [['left', offset(-OFF_CENTRE)], ['right', offset(OFF_CENTRE)], ['strafe', points, 'moveRight']])];
     return passes.map(([pass, pts, key]) => {
       place(pts[0], pts[1]); step(0.15);
       return { pass, ...walk(pts, key) };

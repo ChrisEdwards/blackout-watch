@@ -130,6 +130,9 @@ export class PhysicsWorld {
     return this._add({ type: SPH, x, y, z, r, surface, bound: r, top: y + r, ...extra });
   }
   // center x,y,z ; half extents hx,hy,hz ; yaw radians
+  // slope: metres it climbs per metre of local x, for things that run up a flight of stairs (movement only: give it noRay).
+  // ramp: what bodies walk on over the treads, so nobody bobs up a flight; feet, bullets and casings still meet the treads (tread: true).
+  // lip: how far a ramp's end height carries on past its ends
   addBox(x, y, z, hx, hy, hz, yaw = 0, surface = 'concrete', extra = {}) {
     const c = Math.cos(yaw), s = Math.sin(yaw);
     return this._add({ type: BOX, x, y, z, hx, hy, hz, yaw, c, s, surface, bound: Math.hypot(hx, hz), top: y + hy, walkable: true, ...extra });
@@ -331,30 +334,33 @@ export class PhysicsWorld {
   // Highest surface under (x,z) that is at most `reach` above feetY.
   groundAt(x, z, feetY, reach = 0.55, radius = 0.25) {
     let g = this.terrain.heightAt(x, z);
-    let surf = null;
+    let surf = null, on = null;
+    const body = radius >= 0.3; // a person, not a foot, a casing or a dropped gun
     this.forEachNear(x, z, radius + 1, c => {
       let top = -1e9;
       if (c.type === BOX && c.walkable) {
+        if (body ? c.tread : c.ramp) return;
         const px = x - c.x, pz = z - c.z;
         const lx = px * c.c - pz * c.s, lz = px * c.s + pz * c.c;
-        if (Math.abs(lx) <= c.hx + radius * 0.5 && Math.abs(lz) <= c.hz + radius * 0.5) top = c.y + c.hy;
+        if (Math.abs(lx) <= c.hx + radius * 0.5 + (c.lip || 0) && Math.abs(lz) <= c.hz + radius * 0.5) top = c.y + c.hy + (c.slope ? c.slope * Math.max(-c.hx, Math.min(c.hx, lx)) : 0);
       } else if (c.type === SPH) {
         const dd = Math.hypot(x - c.x, z - c.z);
         if (dd < c.r * 0.92) top = c.y + Math.sqrt(c.r * c.r - dd * dd);
       } else if (c.type === CYL && c.stand) {
         if (Math.hypot(x - c.x, z - c.z) < c.r + radius * 0.5) top = c.y1;
       }
-      if (top > g && top <= feetY + reach) { g = top; surf = c.surface; }
+      if (top > g && top <= feetY + reach) { g = top; surf = c.surface; on = c; }
     });
-    return { y: g, surface: surf };
+    return { y: g, surface: surf, ramp: !!on?.ramp, flat: !!on && !on.ramp && on.type !== SPH };
   }
 
   // Push a vertical capsule (circle in XZ) out of colliders. pos = feet position (mutated).
-  resolve(pos, radius, height, step = 0.5) {
+  // playerClip colliders stop only the player (as Source's player clip brushes do): soldiers keep to their paths and cut corners
+  resolve(pos, radius, height, step = 0.5, player = false) {
     const lo = pos.y + step, hi = pos.y + height;
     let pushed = false;
     this.forEachNear(pos.x, pos.z, radius + 2, c => {
-      if (c.noBlock) return;
+      if (c.noBlock || (c.playerClip && !player)) return;
       if (c.type === CYL) {
         if (c.y1 < lo || c.y0 > hi) return;
         const dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz), m = c.r + radius;
@@ -368,10 +374,12 @@ export class PhysicsWorld {
         const dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz), m = rs + radius;
         if (d < m && d > 1e-5) { pos.x = c.x + dx / d * m; pos.z = c.z + dz / d * m; pushed = true; }
       } else {
-        if (c.y + c.hy < lo || c.y - c.hy > hi) return;
+        if (!c.slope && (c.y + c.hy < lo || c.y - c.hy > hi)) return;
         const px = pos.x - c.x, pz = pos.z - c.z;
         let lx = px * c.c - pz * c.s, lz = px * c.s + pz * c.c;
-        const cx = Math.max(-c.hx, Math.min(c.hx, lx)), cz = Math.max(-c.hz, Math.min(c.hz, lz));
+        const cx = Math.max(-c.hx, Math.min(c.hx, lx));
+        if (c.slope) { const y = c.y + c.slope * cx; if (y + c.hy < lo || y - c.hy > hi) return; }
+        const cz = Math.max(-c.hz, Math.min(c.hz, lz));
         let ex = lx - cx, ez = lz - cz;
         const d = Math.hypot(ex, ez);
         if (d >= radius) return;
@@ -392,7 +400,7 @@ export class PhysicsWorld {
   ceilingAt(x, z, y0, y1, radius) {
     let blocked = false;
     this.forEachNear(x, z, radius + 1, c => {
-      if (blocked || c.type !== BOX || c.noBlock) return;
+      if (blocked || c.type !== BOX || c.noBlock || c.slope) return;
       const bot = c.y - c.hy;
       if (bot < y0 || bot > y1) return;
       const px = x - c.x, pz = z - c.z;

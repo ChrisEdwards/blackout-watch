@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { WEAPONS, recoilKick } from '../rules/rules.js';
 import { buildWeaponModel, initWeaponMaterials, setScopeAim } from './models.js';
 import { buildReloadScript, poseReload, poseDrop, ramp } from './reloadAnims.js';
+import { poseAction } from './action.js';
 import { FireClock } from './fireClock.js';
 import { damp, clamp, lerp, spring, softAbsSin } from '../core/noise.js';
 
@@ -12,7 +13,6 @@ const TAILS = { rifle: 'tailRifle', lmg: 'tailRifle', carbineSup: 'tailRifle', s
 
 const DEG = Math.PI / 180;
 const ease = t => t * t * (3 - 2 * t);
-const bump = (t, a, b) => (t <= a || t >= b ? 0 : Math.sin(((t - a) / (b - a)) * Math.PI));
 const _ro = { pos: new THREE.Vector3(), rot: new THREE.Vector3(), kp: new THREE.Vector3(), kr: new THREE.Vector3() };
 const _wm = new THREE.Vector3(), _wc = new THREE.Vector3(), _rc = new THREE.Vector3(), _an = new THREE.Vector3(), _iq = new THREE.Quaternion();
 const _Z = new THREE.Vector3(0, 0, 1);
@@ -92,8 +92,10 @@ export class WeaponSystem {
       this._rLast.w = 0; this._rLast.magOut = false; // a reload cancelled by switching is fully abandoned
       this._setState('switchIn', 0.32);
     } else if (this.state !== 'idle' && this.state !== 'reload' && this.stateT >= this.stateDur) {
-      if (this.state === 'bolt') { this.w.chambered = true; }
-      this._setState('idle', 0);
+      if (this.state === 'bolt') this.w.chambered = true;
+      // Finish a manual action interrupted by holstering or using a gadget.
+      if (!w.chambered) this._setState('bolt', 60 / def.rpm);
+      else this._setState('idle', 0);
     }
     // ---- input ----
     if (canAct) {
@@ -217,6 +219,8 @@ export class WeaponSystem {
   _fire() {
     const ctx = this.ctx, P = this.player, w = this.w, def = w.def;
     w.mag--; w.shots++;
+    w.firedAt = this.time;
+    w.spent = true;
     this.shotsFired++;
     const { when, n } = this.clock.fire(def.rpm, def.modes[w.mode] === 'auto', ctx.audio.now());
     if (def.modes[0] === 'bolt') { w.chambered = false; this._setState('bolt', 60 / def.rpm); ctx.audio.play('boltCycle', { volume: 0.7, delay: 0.25 }); }
@@ -224,8 +228,6 @@ export class WeaponSystem {
     // aim direction with hip spread (no random bloom while ADS)
     const cam = P.camera;
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
-    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
     const moving = Math.min(1, P.speed / 5);
     const hipSpread = def.hipSpread * (1 + moving * 0.8) * (P.stance === 'crouch' ? 0.7 : 1) * (P.onGround ? 1 : 2) + this.spreadBloom;
     const spread = lerp(hipSpread, 0, ease(this.ads)) * DEG;
@@ -261,12 +263,15 @@ export class WeaponSystem {
     this.flashT = def.suppressed ? 0 : 0.045;
     this.flashLight.intensity = def.suppressed ? 0.6 : 4;
     ctx.fx.muzzle(muzzle, fwd, def.kind === 'pistol' ? 0.6 : def.kind === 'shotgun' ? 1.5 : 1, def.suppressed, false); // no muzzle smoke in the player's own sightline
-    // brass
-    const ej = this.ejectWorld();
-    if (ej && def.modes[0] !== 'bolt') {
-      const v = right.clone().multiplyScalar(2.2 + Math.random()).addScaledVector(up, 1.4 + Math.random() * 0.6).addScaledVector(fwd, -0.4).add(P.vel);
-      ctx.fx.casings.spawn(ej, v, def.kind === 'shotgun');
-    }
+  }
+
+  _eject(w) {
+    w.spent = false;
+    const p = this.ejectWorld(), player = this.player;
+    const v = new THREE.Vector3(2.2 + Math.random(), 1.4 + Math.random() * 0.6, 0.4);
+    if (w.def.kind === 'sniper') v.set(1.5, 2, 0);
+    v.applyQuaternion(w.model.quaternion).applyQuaternion(player.camera.quaternion).add(player.vel);
+    this.ctx.fx.casings.spawn(p, v, w.def.kind === 'shotgun', w.def.kind === 'pistol');
   }
 
   muzzleWorld() {
@@ -341,7 +346,7 @@ export class WeaponSystem {
     // poses
     const sight = ud.sight || new THREE.Vector3(0, 0.1, 0.05);
     const isPistol = def.kind === 'pistol';
-    const eyeRelief = def.optic === 'scope' ? 0.12 : def.optic === 'lpvo' ? 0.11 : isPistol ? 0.3 : 0.2;
+    const eyeRelief = def.optic === 'scope' ? 0.12 : def.optic === 'lpvo' ? 0.11 : isPistol ? 0.33 : 0.2; // a pistol is held out at arm's length, which is also what keeps its notch narrow
     const hip = isPistol ? new THREE.Vector3(0.15, -0.19, -0.44) : new THREE.Vector3(0.17, -0.205, -0.47);
     const adsPos = new THREE.Vector3(-sight.x, -sight.y, -sight.z - eyeRelief);
     const a = ease(this.ads);
@@ -388,22 +393,20 @@ export class WeaponSystem {
     pos.x += Math.cos(P.bobPhase) * 0.008 * bob * (1 + sp);
     pos.y += -softAbsSin(P.bobPhase) * 0.01 * bob * (1 + sp);
     // sway & kick
-    pos.x += this.swayX + bx * 0.6; pos.y += this.swayY + by * 0.6;
+    pos.x += this.swayX + bx * 0.6 * (1 - a); pos.y += this.swayY + by * 0.6 * (1 - a); // aiming: the view breathes, and the sights stay on it
     pos.z += this.kick * 0.035 * (1 - a * 0.4);
     rx += this.kickRot * 0.02;
     rz += (Math.random() - 0.5) * this.kickRot * 0.003;
     // tilt with strafe
     rz += P.roll * 1.5 * (1 - a);
-    if (this.state === 'bolt' && ud.bolt && def.kind === 'sniper') {
-      const b = bump(t, 0.15, 0.85);
-      ud.bolt.rotation.z = (ud.boltR0 ??= 0) + 1.2 * Math.min(1, b * 2);
-      ud.bolt.position.z = (ud.boltZ0 ??= ud.bolt.position.z) + 0.07 * b;
-      rz += -0.08 * b; pos.y -= 0.01 * b;
-      if (t > 0.45 && !w.ejected) { w.ejected = true; const ej = this.ejectWorld(); if (ej) this.ctx.fx.casings.spawn(ej, new THREE.Vector3(1.5, 2, 0).applyQuaternion(P.camera.quaternion), false); }
-    } else w.ejected = false;
-    if (def.kind === 'pistol' && ud.bolt && this.state !== 'reload') {
-      ud.boltZ0 ??= ud.bolt.position.z;
-      ud.bolt.position.z = ud.boltZ0 + Math.max(0, this.kick) * 0.6 + (w.mag === 0 ? 0.03 : 0);
+    const age = this.time - (w.firedAt ?? -Infinity);
+    const impulse = poseAction(w, age, this.state, t, input.act('fire'));
+    pos.z += 0.017 * impulse * (1 - a * 0.62);
+    rx += 0.045 * impulse * (1 - a * 0.74);
+    rz -= 0.013 * impulse * (1 - a);
+    if (this.state === 'bolt' && def.kind === 'sniper') {
+      const work = ramp(t, 0.08, 0.3) - ramp(t, 0.68, 0.93);
+      rz -= 0.08 * work; pos.y -= 0.01 * work;
     }
     if (this.state === 'switchOut') { rx += -1.0 * ease(t); pos.y -= 0.25 * ease(t); }
     if (this.state === 'switchIn') { rx += -1.0 * (1 - ease(t)); pos.y -= 0.25 * (1 - ease(t)); }
@@ -412,6 +415,11 @@ export class WeaponSystem {
     model.position.copy(pos);
     model.rotation.set(rx, ry, rz);
     model.visible = !this.scoped;
+    if (w.spent) {
+      const extracted = def.kind === 'sniper' ? ud.bolt.position.z > 0.138
+        : age >= (def.kind === 'shotgun' ? 0.034 : ud.feed ? 0.025 : 0.016);
+      if (extracted) this._eject(w);
+    }
     if (this.state === 'reload' && S) poseDrop(S, t, ud, model, w.reloadSt || (w.reloadSt = {}), P.camera);
     this._aimArms(model, hip);
     // reticle only meaningful while aiming

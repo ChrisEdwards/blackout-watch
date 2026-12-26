@@ -42,6 +42,7 @@ const SKEL_R = [
   ['toeR', 'footR', 0, -0.055, -0.13],
   ['rifle', 'root', 0, 0, 0],                    // weapon socket; both hands are IK'd to it
   ['ant', 'chest', -0.095, 0.235, 0.198],        // radio whip antenna (spring)
+  ['carrier', 'rifle', 0, 0, 0],                // AK reciprocating handle and carrier
 ];
 
 export const SKEL = [];

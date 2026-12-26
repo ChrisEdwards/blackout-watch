@@ -203,6 +203,7 @@ try {
       const A = Object.getPrototypeOf(async () => {}).constructor, names = ['g', 'p', 'm', 'ctx', 'V', 'shot'];
       let fn; try { fn = new A(...names, 'return (' + src + '\\n)'); } catch { fn = new A(...names, src); }
       const v = await fn(g, p, m, ctx, V, shot);
+      if (typeof v === 'string') return v; // a report: print its lines as they are
       try { return JSON.stringify(v, (_, x) => (typeof x === 'number' ? Math.round(x * 100) / 100 : x)); } catch { return '(result is not serializable: return plain values)'; }
     })()`);
     live = false; await pump;

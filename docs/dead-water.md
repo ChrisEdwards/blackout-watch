@@ -36,6 +36,7 @@ against the outside without poking inside. Lee drift: a dune on the SOUTH side r
 Break (x 4..18, open air, torn plates) → Hold 2 (x -15..4) → bulkhead doorway x=-15 → Hold 3 (x -34..-15, the server farm)
 → bulkhead doorway x=-34 → engine room (x -50..-34) → stairs y1→5→9 → A deck → B deck → bridge (x -56..-36).
 Main deck hatches are open to the sky over both holds; stairs from the deck go down into Hold 3 (second way in, via the drift).
+The outside ladder to the wing is caged and chained at its foot until the wing door is blown (hold, 11 s): one switch, `doors.wing.set`.
 
 ## Beats, intensity 0–5, what is new
 | Phase | Beat | Int. | New |
@@ -57,7 +58,7 @@ Checkpoints: hold, escape, extract. The storm's position is mission time driven,
 - `src/levels/index.js` mission list; `src/levels/<id>/index.js` descriptor (world, weather, mission, briefing, strings).
   `src/game.js` is level-agnostic. `?level=drysea` picks a level; switching reloads the page.
 - `src/levels/drysea/`: `layout.js` (coordinates), `terrain.js`, `ground.js` (terrain material), `recipes.js` (textures),
-  `ship.js`, `harbour.js` (quay, lighthouse, crane), `fleet.js` (trawlers, buoys, wreckage, containers), `radar.js`,
+  `ship.js`, `harbour.js` (quay, lighthouse), `crane.js`, `steelwork.js` (struts, lattices, painted marks), `fleet.js` (trawlers, buoys, wreckage, containers), `hulks.js` (far ships), `radar.js`,
   `storm.js` (weather table, wall, sand, sun path), `mission.js`, `comms.js`, `briefing.js`, `playtest.json`.
 - AI additions (`src/ai/ai.js`): `post: true` (holds position and peeks) and `path: [Vector3…]` (follows waypoints through
   the ship's decks, stopping to shoot). The straight-line AI can't use stairs otherwise.

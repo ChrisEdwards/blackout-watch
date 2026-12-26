@@ -147,6 +147,24 @@ const HAND = (() => {
   };
 })();
 
+// what counts as head under each kind of headgear: ellipsoids [centre, radii] in head-bone space, a few mm outside the mesh
+const HEAD_HIT = (() => {
+  const v = (...a) => new THREE.Vector3(...a);
+  const face = [v(0, 0.045, -0.014), v(0.084, 0.1, 0.106)], ears = [v(0, 0.08, 0.004), v(0.122, 0.052, 0.055)];
+  // the shell is cut high over the ears, so its ellipsoid sits high too; the nape and the lamp mount and battery pouch have their own
+  const helmet = [[v(0, 0.14, -0.012), v(0.135, 0.098, 0.152)], [v(0, 0.1, 0.05), v(0.112, 0.062, 0.095)], [v(0, 0.122, -0.004), v(0.056, 0.056, 0.186)], face, ears];
+  return {
+    helmet, helmetCover: helmet,
+    heavy: [[v(0, 0.112, -0.012), v(0.146, 0.13, 0.162)], [v(0, 0.122, -0.004), v(0.056, 0.056, 0.196)], [v(0, 0.045, -0.022), v(0.13, 0.12, 0.146)]],
+    beanie: [[v(0, 0.125, 0), v(0.1, 0.12, 0.118)], face, ears],
+    boonie: [[v(0, 0.155, -0.006), v(0.118, 0.096, 0.122)], face, ears, [v(0, 0.11, -0.006), v(0.182, 0.034, 0.192)]],
+  };
+})();
+
+// packs are two upright capsules side by side in chest space; limbs bend, so each has a capsule per bone
+const PACK_HIT = { pack: { x: 0.08, y0: -0.1, y1: 0.245, z: 0.2, r: 0.1 }, ruck: { x: 0.08, y0: -0.16, y1: 0.245, z: 0.25, r: 0.11 }, radio: { x: 0.05, y0: -0.1, y1: 0.12, z: 0.22, r: 0.1 } };
+const LIMB_HIT = [['thigh', 'shin', 0.09], ['shin', 'foot', 0.075], ['uArm', 'fArm', 0.07], ['fArm', 'hand', 0.06]];
+
 // ---------------------------------------------------------------- model
 let SEED = 1;
 const rand = () => { SEED = (SEED * 16807) % 2147483647; return SEED / 2147483647; };
@@ -172,7 +190,7 @@ export class SoldierModel {
       this.fireU.uBootTint.value.setRGB(1.4, 1.0, 0.6);
     }
     if (lo.heavy) this.fireU.uGearTint.value.setRGB(0.42, 0.46, 0.32);
-    this.fire = 0; this._lastFire = 0;
+    this.fire = 0; this.actionTime = Infinity;
     this.mat = makeMaterial(this.fireU);
     const root = this.root = new THREE.Group();
     // skeleton
@@ -231,8 +249,9 @@ export class SoldierModel {
   animate(dt, { speed = 0, crouch = 0, aim = 0, relax = 0, aimPitch = 0, firing = false, vx, vz, yaw, wantX, wantZ } = {}) {
     dt = Math.min(dt, 0.05);
     const B = this.b;
-    if (this.fire > this._lastFire + 0.5) this.recoil = 1;
-    this._lastFire = this.fire;
+    // The AI resets the flash to one on every shot, even mid-burst.
+    if (this.fire === 1) { this.recoil = 1; this.actionTime = 0; }
+    this.actionTime += dt;
     this.fire = Math.max(0, this.fire - dt * 2.2); this.fireU.uFire.value = this.dead ? 0 : this.fire;
     this.t += dt;
     if (this.dead) { this._animateDeath(dt); return; }
@@ -315,6 +334,8 @@ export class SoldierModel {
     const anchorRun = _j.set(0.12, B.hips.position.y + 0.1, B.hips.position.z - 0.2);
     const butt = anchorLow.clone().lerp(anchorRelax, rl).lerp(anchorRun, run * (1 - a)).lerp(anchor, a);
     const rPos = butt.sub(RIFLE.butt.clone().applyQuaternion(qR)).addScaledVector(new THREE.Vector3(0, 0, 1).applyQuaternion(qR), this.recoil * 0.04);
+    const stroke = Math.min(1, this.actionTime / 0.034, Math.max(0, (0.09 - this.actionTime) / 0.056));
+    B.carrier.position.z = 0.079 * stroke * (2 - stroke);
     B.rifle.position.copy(rPos); B.rifle.quaternion.copy(qR);
     B.rifle.updateMatrixWorld(true);
 
@@ -678,18 +699,22 @@ export class SoldierModel {
     } else R.quaternion.slerp(g.flat, k(6));
   }
 
-  // world-space hitboxes (sphere head, capsules torso + limbs)
+  // World-space hitboxes, checked against the drawn mesh by scripts/checks/headshots.js: ellipsoids that ride the head
+  // bone, one capsule for the neck, and a torso that stops at the collar. `pad` is how far a near miss may be forgiven at
+  // full aim assist.
   hitboxes(out) {
     const B = this.b;
     const wp = (o, x = 0, y = 0, z = 0) => o.localToWorld(new THREE.Vector3(x, y, z));
-    const H = this.loadout.heavy;
+    const H = this.loadout.heavy, inv = B.head.matrixWorld.clone().invert();
     out.length = 0;
-    out.push({ type: 's', c: wp(B.head, 0, 0.09, -0.012), r: H ? 0.155 : 0.14, zone: 'head' });
-    out.push({ type: 'c', a: wp(B.hips, 0, -0.02, 0), b: wp(B.chest, 0, 0.22, 0), r: H ? 0.24 : 0.22, zone: 'torso' });
-    for (const s of ['L', 'R']) {
-      out.push({ type: 'c', a: wp(B['thigh' + s]), b: wp(B['foot' + s]), r: 0.09, zone: 'limb' });
-      out.push({ type: 'c', a: wp(B['uArm' + s]), b: wp(B['hand' + s]), r: 0.07, zone: 'limb' });
-    }
+    for (const [c, r] of HEAD_HIT[this.loadout.head] ?? HEAD_HIT.helmet) out.push({ type: 'e', inv, c, r, pad: 0.04, zone: 'head' });
+    out.push({ type: 'c', a: wp(B.neck, 0, 0.062, 0), b: wp(B.head, 0, 0.02, 0), r: this.loadout.neck ? 0.092 : 0.08, pad: 0.04, zone: 'head' });
+    const r = H ? 0.24 : 0.22;
+    out.push({ type: 'c', a: wp(B.hips, 0, -0.02, 0), b: wp(B.chest, 0, 0.235 - r, 0), r, pad: r * 0.8, zone: 'torso' });
+    out.push({ type: 'c', a: wp(B.uArmL, 0.02, -0.03, 0), b: wp(B.uArmR, -0.02, -0.03, 0), r: 0.09, pad: 0.12, zone: 'torso' }); // shoulders
+    const pack = PACK_HIT[this.loadout.back];
+    if (pack) for (const x of [-pack.x, pack.x]) out.push({ type: 'c', a: wp(B.chest, x, pack.y0, pack.z), b: wp(B.chest, x, pack.y1, pack.z), r: pack.r, pad: 0.03, zone: 'torso' });
+    for (const s of ['L', 'R']) for (const [a, b, r] of LIMB_HIT) out.push({ type: 'c', a: wp(B[a + s]), b: wp(B[b + s]), r, pad: r * 0.8, zone: 'limb' });
     return out;
   }
 }

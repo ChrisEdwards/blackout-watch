@@ -243,9 +243,9 @@ class Casings {
     this.max = max;
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._s = new THREE.Vector3(1, 1, 1);
   }
-  spawn(pos, vel, shell = false) {
+  spawn(pos, vel, shell = false, pistol = false) {
     if (this.list.length >= this.max) this.list.shift();
-    this.list.push({ pos: pos.clone(), vel: vel.clone(), rot: new THREE.Vector3(Math.random() * 6, Math.random() * 6, 0), spin: new THREE.Vector3(30 * Math.random(), 20, 25), life: 0, landed: false, shell, sounded: 0 });
+    this.list.push({ pos: pos.clone(), vel: vel.clone(), rot: new THREE.Vector3(Math.random() * 6, Math.random() * 6, 0), spin: new THREE.Vector3(30 * Math.random(), 20, 25), life: 0, landed: false, shell, pistol, sounded: 0 });
   }
   update(dt, ctx) {
     let n = 0;
@@ -271,7 +271,7 @@ class Casings {
       }
       this._e.set(c.rot.x, c.rot.y, c.rot.z);
       this._q.setFromEuler(this._e);
-      this._s.set(c.shell ? 1.6 : 1, c.shell ? 3.2 : 1, c.shell ? 3.2 : 1);
+      this._s.set(c.shell ? 1.5 : c.pistol ? 0.42 : 1, c.shell ? 2.2 : 1, c.shell ? 2.2 : 1);
       this._m.compose(c.pos, this._q, this._s);
       this.mesh.setMatrixAt(n++, this._m);
     }

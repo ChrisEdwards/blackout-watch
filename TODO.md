@@ -1,3 +1,7 @@
+# Global Issues (level-agnostic)
+- [x] The loadout screen where you pick the archetype has too much on the screen. You have to scroll down to finish which is odd on a ps4 controller. Make it fit on one screen and perhaps split the choices between screens so the player can pick options without scrolling. Do what best-of-breed games do for these types of issues.
+
+# Level 1
 - [x] (M) Should not spawn with enemies directly around you. Enemies need to be cleared in the immediate area so you have time to get used to moving before being spotted and a grenade thrown at you. This happens immediately when entering the game sometimes and is frustrating.
 - [x] (M) There is too much talking when you die. and it should not be the same thing every time.
 - [x] (M) The gun sound on the sniper rifle could be better. It sounds really muted.
@@ -38,3 +42,26 @@
 - [x] When loading progressbar completes at "ready", the progressbar is not at 100%. Minor, but annoying.
 - [x] The loot pickup beacons can be toned down just a bit. Too thick and bright.
 - [x] There are weird black boinding boxes showing during the intro around the base, and cabin.
+- [x] Sometimes when I fire next to a tree, the bullet hits the tree, but a little out from the tree. YOu can see the scorch marks floating in mid air away fromt eh tree. I guess th bounding box is bigger than the tree.
+
+# Level 2
+- [x] The distant ships need more detail. They look too fake and blocky.
+- [x] When you walk to the edge of the dock, you can't walk back. Not sure why.
+- [x] If you fall off the edge of the dock, Wraith says "I'm hit" but he wasn't hit. That line should only occur if you are actually hit.
+- [x] The pistol of the recon player needs sights. It is just a flat square.
+- [x] When walking up stairs, it shakes...makes stairs smooth.
+- [x] Railings should keep you on the stairs, you should not be able to walk off the stairs through the railing (or through railings elsewhere).
+- [x] Headshots need to be mor consistent. I often shoot straight in the head and no headshot. Fix the killbox as its not aligned right.
+- [x] The "F" Key should be "E". E is the noremal "use" key. Make it configurable though (if its no already). If it is, make E the default.
+- [x] The room below the bridge that is very dark has light coming under the wall or around edges of the room. Its odd looking. 
+- [x] The stairway up to the bridge is confusing as the door is not open when you get up there. But is is after. Perhaps have it block the way to those stairs prior to getting in the bridge.
+- [x] The crane needs far more detail. It looks like a toy. 
+- [x] The radar truck needs far more detail. It also looks like a toy.
+- [x] The boat models have the floorboards from inside the bot protruding outside the hull. They should not.
+- [x] The sandbag walls have gaps where light protrudes from betweent the bags. This is not realistic at all. Study images of real standbags, and make the sandbags in the game ultra-realistic.
+- [x] The wind reactions of the camo netting near the radar site doesn't look real. Same for the one in the breach of the ship. Make the wind motions of the fabric look real. Reseearch best-of-breed game development practices for this. Continuously learn so you get better at this in the future.
+- [x] The rust teture on the ship looks great. Add that to a skill that can be reused about making great textures.
+- [x] The army tent at the radar site looks very plain and too simple. Make it real.
+- [x] When you jump while running, the jump slows you down.
+- [x] When you slide down a hill, you should slide for the duration of the hill, not the normal slide length. Take gravity into consideration.
+- [ ] 

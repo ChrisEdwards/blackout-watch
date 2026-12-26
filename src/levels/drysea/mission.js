@@ -17,7 +17,7 @@ const ALONG = [[-24.3, 5, -63.9], [-25.4, 5, -62.7], [-19.2, DECK, -62.7], [-19.
 export const ROUTES = {
   below: [[-35.6, 1, -75], [-41.9, 5, -75], [-43.4, 5, -76.7], [-49, 5, -75.6], [-51.2, 5, -75.4], [-54.15, 5, -75.3], [-54.15, DECK, -68.8], ...UP],
   deck: [...ALONG, [-51.9, DECK, -61.9], [-51.9, DECK, -64.8], ...UP],
-  wing: [...ALONG, [-51.6, DECK, -61.9], [-51.5, DECK, -62.95], [-46.6, 12.2, -62.98], [-41.7, BR, -62.9], [-40, BR, -62.3], [-40, BR, -64.6], [-42.4, BR, -67.8]],
+  wing: [...ALONG, [-51.6, DECK, -61.9], [-51.1, DECK, -63], [-46.6, 12.2, -62.98], [-41.7, BR, -62.9], [-40, BR, -62.3], [-40, BR, -64.6], [-42.4, BR, -67.8]],
 };
 export const aboard = p => p.x > SHIP.x0 - 7 && p.x < SHIP.x1 && p.z > SHIP.z0 - 0.5 && p.z < SHIP.z1 + 0.5;
 
@@ -161,7 +161,7 @@ export class DeadWater {
   }
   _wave(w) {
     const ctx = this.ctx, st = ctx.structures, T = st.terminal.pos;
-    if (w.door) { const d = st.doors[w.door]; if (d.open) return; d.set(true); this._boom(d.pos.clone(), 0.55, { vol: 1.1, near: 0.3 }); ctx.fx.sparks(d.pos, 40); this.radio(w.door === 'wing' ? 'k.wing' : 'k.adeck', 0.4, { priority: true }); return; }
+    if (w.door) { const d = st.doors[w.door]; if (d.open) return; d.set(true); this._boom(d.pos.clone(), 0.55, { vol: 1.1, near: 0.3 }); ctx.fx.sparks(d.pos, 40); if (w.door === 'wing') { this._boom(st.gate.pos.clone(), 0.5, { vol: 0.9 }); ctx.fx.sparks(st.gate.pos, 50); } this.radio(w.door === 'wing' ? 'k.wing' : 'k.adeck', 0.4, { priority: true }); return; }
     if (w.heavy) this.sayOnce('ow.heaviesK', 1);
     const path = ROUTES[w.via], s = w.via === 'below' ? [-35.6, 1, -72.4] : [-28.2, 5, -63.9], members = [];
     for (let i = 0; i < w.n; i++) members.push({ x: s[0] - (w.via === 'below' ? 0 : i * 1.3), y: s[1], z: s[2] + (w.via === 'below' ? i * 1.3 : 0), state: 'combat', heavy: w.heavy && i === 0, objective: v3(T.x, BR, T.z), path, grenades: 0 });

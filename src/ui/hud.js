@@ -21,7 +21,7 @@ export class HUD {
       <div id="markers"></div>
       <div id="dmgs"></div>
       <div id="detects"></div>
-      <div id="prompt" class="hidden"><span class="key">F</span><span class="txt"></span><div class="ring"><i></i></div></div>
+      <div id="prompt" class="hidden"><span class="key">E</span><span class="txt"></span><div class="ring"><i></i></div></div>
       <div id="healBar" class="hidden">APPLYING TOURNIQUET<div class="bar"><i></i></div></div>
       <div id="radio" style="opacity:0"><span class="who"></span><span class="txt"></span></div>
       <div id="toasts"></div>
@@ -306,7 +306,7 @@ export class HUD {
     if (it && it.target) {
       pe.classList.remove('hidden');
       pe.querySelector('.txt').textContent = it.target.prompt.toUpperCase();
-      pe.querySelector('.key').textContent = ctx.bindings ? ctx.bindings.labelFor('interact') : 'F';
+      pe.querySelector('.key').textContent = ctx.bindings ? ctx.bindings.labelFor('interact') : 'E';
       pe.querySelector('.ring i').style.width = (it.progress * 100) + '%';
     } else pe.classList.add('hidden');
     // healing

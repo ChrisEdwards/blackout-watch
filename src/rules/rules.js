@@ -76,7 +76,7 @@ export const WEAPONS = {
     damage: 16, head: 2.6, limb: 0.85, falloff: [20, 60, 0.6], rpm: 440, modes: ['semi'],
     mag: 17, reserve: 68, reload: 1.7, reloadEmpty: 2.0, velocity: 380, suppressed: false,
     recoil: { v: 1.0, h: 0.2, pattern: 'pistol', recover: 0.8 }, hipSpread: 1.7, adsTime: 0.13, zoom: [1.2], optic: 'iron',
-    sound: 'pistol', tracerEvery: 0, model: 'pistol', weight: 1.0,
+    sound: 'pistol', tracerEvery: 0, model: 'm9a3', weight: 1.0,
   },
   // Enemy service rifle (same TTK band as the player's rifles)
   AK: {

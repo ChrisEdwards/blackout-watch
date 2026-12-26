@@ -4,7 +4,7 @@
 // actual layout (AZERTY shows Z where QWERTY shows W) via navigator.keyboard.getLayoutMap().
 
 const STORE = 'blackoutwatch.controls';
-const VERSION = 1;
+const VERSION = 2; // 2: Interact moved from F to E
 
 // id, short tag (keyboard map), label, category, default [primary, alternate], optional hint
 export const ACTIONS = [
@@ -27,7 +27,7 @@ export const ACTIONS = [
   { id: 'gadget', short: 'GADGET', label: 'Class gadget', cat: 'gear', def: ['KeyQ', null], hint: 'Pulse dart (Recon) · claymore (Support)' },
   { id: 'ammoCrate', short: 'CRATE', label: 'Deploy ammo crate', cat: 'gear', def: ['KeyX', null] },
   { id: 'heal', short: 'MED', label: 'Apply med-pouch', cat: 'gear', def: ['KeyH', null] },
-  { id: 'interact', short: 'USE', label: 'Interact (hold)', cat: 'gear', def: ['KeyF', null], hint: 'Plant, loot crates, board' },
+  { id: 'interact', short: 'USE', label: 'Interact (hold)', cat: 'gear', def: ['KeyE', null], hint: 'Plant, loot crates, board' },
   { id: 'map', short: 'MAP', label: 'Tactical map', cat: 'interface', def: ['KeyM', 'Tab'] },
 ];
 export const ACTION = Object.fromEntries(ACTIONS.map(a => [a.id, a]));
@@ -100,10 +100,13 @@ export class Bindings {
     try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { saved = null; }
     this.binds = structuredClone(DEFAULT_BINDS);
     this.modes = Object.fromEntries(MODE_ACTIONS.map(m => [m.id, m.def]));
-    if (saved && saved.v === VERSION) {
+    if (saved && (saved.v === 1 || saved.v === VERSION)) {
       // only accept actions that still exist; new actions keep their defaults
       for (const [id, pair] of Object.entries(saved.binds || {})) if (ACTION[id] && Array.isArray(pair)) this.binds[id] = [pair[0] ?? null, pair[1] ?? null];
       for (const m of MODE_ACTIONS) if (saved.modes?.[m.id] === 'hold' || saved.modes?.[m.id] === 'toggle') this.modes[m.id] = saved.modes[m.id];
+      // everyone still on the old default moves to E with it, unless they use E for something else
+      const B = this.binds, use = B.interact;
+      if (saved.v === 1 && use[0] === 'KeyF' && !use[1] && !Object.values(B).flat().includes('KeyE')) use[0] = 'KeyE';
     }
     this._index();
   }

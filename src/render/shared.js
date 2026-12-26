@@ -152,7 +152,9 @@ const TREE_VERTEX = /* glsl */`
 // applied to every patched material, so hulls, crates and soldiers all darken together below decks. Set it before
 // anything compiles; without one, nothing changes.
 let AMBIENT = null;
-/** Steel stops lamps too. GLSL `float lightPass(vec3 wp, vec3 lw)`: how much of a point light at lw reaches wp (world; just off the lit face). */
+/** Steel stops lamps too. GLSL `float lightPass(vec3 wp, vec3 lw)`: how much of a point light at lw reaches wp (world; just off the lit face).
+ *  It may add `float sunPass(vec3 wp, vec3 dir)`: how much sun reaches wp. The shadow map's bias is a thicker slab than a steel wall, so
+ *  without it closed rooms get a strip of sun along the foot of the sunward walls. */
 let LIGHTPASS = null;
 export function setLightWalls(glsl) { LIGHTPASS = glsl; }
 export function setAmbientVolume(glsl, uniforms = {}) { AMBIENT = { glsl, uniforms }; }
@@ -230,10 +232,10 @@ export function patchMaterial(mat, opts = {}) {
       fs = fs.replace('void main() {', AMBIENT.glsl + '\nvoid main() {').replace('vec3 totalDiffuse =', '{ float amb = ambientAt(vFogWorld, normalize((vec4(normal, 0.0) * viewMatrix).xyz)); reflectedLight.indirectDiffuse *= amb; reflectedLight.indirectSpecular *= amb; }\n\tvec3 totalDiffuse =');
     }
     if (LIGHTPASS && fs.includes('#include <lights_fragment_begin>')) {
-      const call = 'getPointLightInfo( pointLight, geometryPosition, directLight );';
+      const call = 'getPointLightInfo( pointLight, geometryPosition, directLight );', sun = 'getDirectionalLightInfo( directionalLight, directLight );';
       fs = fs.replace('void main() {', LIGHTPASS + '\nvoid main() {').replace('#include <lights_fragment_begin>', 'vec3 lpAt = vFogWorld + normalize(cross(dFdx(vFogWorld), dFdy(vFogWorld))) * 0.14;\n' + (() => { // lamps out of range, or behind steel, skip the whole lighting sum
         const c = THREE.ShaderChunk.lights_fragment_begin, i = c.indexOf(call) + call.length, j = c.indexOf('RE_Direct(', i);
-        return c.slice(0, i) + '\n if (directLight.visible) { directLight.color *= lightPass(lpAt, cameraPosition + pointLight.position * mat3(viewMatrix)); directLight.visible = directLight.color != vec3(0.0); }' + c.slice(i, j) + 'if (directLight.visible) ' + c.slice(j);
+        return c.slice(0, i) + '\n if (directLight.visible) { directLight.color *= lightPass(lpAt, cameraPosition + pointLight.position * mat3(viewMatrix)); directLight.visible = directLight.color != vec3(0.0); }' + c.slice(i, j) + 'if (directLight.visible) ' + (LIGHTPASS.includes('float sunPass(') ? c.slice(j).replace(sun, sun + '\n directLight.color *= sunPass(lpAt, uSunDir);') : c.slice(j));
       })());
     }
     if (opts.vertHook) vs = opts.vertHook(vs);

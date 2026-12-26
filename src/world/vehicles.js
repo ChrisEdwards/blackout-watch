@@ -231,7 +231,7 @@ function loftX(secs, { seg = 48, dx = 0.12, scale = 1 } = {}) {
  * the tread built into the geometry: staggered lug blocks either side of a zig-zag centre groove and
  * shoulder lugs that wrap onto the sidewall. `flat` squashes the contact patch (a deflated tyre).
  */
-function tyreGeo(R, W, rimR, { lugs = 30, aSeg = 120, flat = 0, block = 0.014 } = {}) {
+export function tyreGeo(R, W, rimR, { lugs = 30, aSeg = 120, flat = 0, block = 0.014 } = {}) {
   const prof = [ // [radial 0..1 between rim and R, axial -1..1]
     [0.0, -0.86], [0.18, -0.97], [0.45, -1.0], [0.72, -0.97], [0.88, -0.9], [0.95, -0.78], [0.985, -0.6], [1, -0.4], [1, -0.18], [1, 0], [1, 0.18], [1, 0.4], [0.985, 0.6], [0.95, 0.78], [0.88, 0.9], [0.72, 0.97], [0.45, 1.0], [0.18, 0.97], [0.0, 0.86],
   ];

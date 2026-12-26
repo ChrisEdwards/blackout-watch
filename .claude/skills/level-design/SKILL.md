@@ -17,7 +17,8 @@ The level serves the mission. Nothing in it may contradict the briefing, and eve
 ## Metrics (from `src/player/player.js`, `src/world/physics.js`; check there if it matters to the call)
 
 - Eyes at 1.62 m, step-up 0.55 m, world edge ±205 m, warning at ±196.
-- Colliders are yaw-only boxes, cylinders and spheres. Anything walkable is a stack of level boxes: stairs of ≤ 0.35 m rise.
+- Colliders are yaw-only boxes, cylinders and spheres. Anything walkable is a stack of level boxes. Build stairs with
+  `site.stairs()`: treads, a hidden ramp that people walk on, and handrails that hold them (skill `player-movement`).
 - Low cover ≤ 1.2 m, full cover ≥ 1.75 m. Routes need 1.8 m clear, doorways 1.3 m, or `walk` snags.
 - On a deck or floor over a slope, movement ignores the slope beneath; beside a wall the heightfield's slope can still be steep, so walk it.
 - Enemies steer in straight lines and pick from `ctx.cover`. Inside buildings give them `post` or a `path` (`src/ai/ai.js`).
@@ -28,6 +29,8 @@ The level serves the mission. Nothing in it may contradict the briefing, and eve
 
 - Neighbouring beats differ in type or intensity. Start low, and follow each peak with a lull.
 - One big set piece per mission. The finale is the dramatic peak, not necessarily the hardest fight.
+- No climb to a door that won't open. Close a later route at its foot, with something that says why and names the way that is open, and
+  drive the block and the door from one switch so no checkpoint can split them (`ladderGate`, `src/levels/drysea/ship.js`).
 - Give the player at least two real approaches to an objective, and make them feel different (cover, height, exposure).
 - An optional objective must pay off visibly later.
 

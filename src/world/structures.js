@@ -10,6 +10,7 @@ import { SITES, ROAD, TOWER_TRAIL, smoothPoly, polyAt, polyLength } from './layo
 import { buildTOC } from './toc.js';
 import { buildMill as buildMillSite } from './mill.js';
 import { buildCommsTower, buildWatchtower } from './tower.js';
+import { Sandbags, N_BAG } from './sandbags.js';
 
 function pbrMat(set, extra = {}, wet = 1, key = '') {
   const m = new THREE.MeshStandardMaterial({
@@ -21,7 +22,7 @@ function pbrMat(set, extra = {}, wet = 1, key = '') {
 
 export function buildMaterials(tex) {
   const concrete = tex.get('concrete', 512), steel = tex.get('rustSteel', 512), paint = tex.get('paintedMetal', 512);
-  const cont = tex.get('container', 512), hesco = tex.get('hesco', 512), sand = tex.get('sandbag', 512);
+  const cont = tex.get('container', 512), hesco = tex.get('hesco', 512);
   const planks = tex.get('planks', 512), grating = tex.get('grating', 512), camo = tex.get('camo', 512);
   const mats = {
     concrete: pbrMat(concrete, {}, 1, 'concrete'),
@@ -32,7 +33,6 @@ export function buildMaterials(tex) {
     containerBlue: pbrMat(cont, { color: 0x3a5a78 }, 1, 'contB'),
     containerGreen: pbrMat(cont, { color: 0x4a5a3a }, 1, 'contG'),
     hesco: pbrMat(hesco, {}, 1, 'hesco'),
-    sandbag: pbrMat(sand, { metalness: 0 }, 1, 'sandbag'),
     planks: pbrMat(planks, { metalness: 0 }, 1, 'planks'),
     grating: pbrMat(grating, {}, 1, 'grating'),
     tarp: pbrMat(camo, { metalness: 0, color: 0x9a9a8a, side: THREE.DoubleSide }, 1, 'tarp'),
@@ -47,10 +47,10 @@ export function buildMaterials(tex) {
   };
   // re-rolled variants (different liner colour, rust, mud, sand spill) so no two baskets or bags read as the same photo
   for (let i = 0; i < N_HESCO; i++) mats['hesco' + i] = pbrMat(tex.get('hesco~' + i, 512), {}, 1, 'hesco');
-  for (let i = 0; i < N_BAG; i++) mats['sandbag' + i] = pbrMat(tex.get('sandbag~' + i, 512), { metalness: 0 }, 1, 'sandbag');
+  for (let i = 0; i < N_BAG; i++) mats['sandbag' + i] = pbrMat(tex.get('sandbag~' + i, 1024), { metalness: 0, vertexColors: true }, 1, 'sandbag');
   return mats;
 }
-const N_HESCO = 5, N_BAG = 6;
+const N_HESCO = 5;
 
 export class Structures {
   constructor(ctx) {
@@ -67,8 +67,7 @@ export class Structures {
     this.mats = ctx.mats = buildMaterials(ctx.tex);
     this.batch = new Batcher();
     this.rng = new RNG(99);
-    this._sandbagGeos = Array.from({ length: 4 }, (_, i) => this._makeSandbagGeo(i));
-    this.sandbags = [];
+    this.bags = new Sandbags({ palette: this.bagPalette });
     this.buildOutpost();
     this.buildTower();
     this.buildMill();
@@ -76,7 +75,7 @@ export class Structures {
     this.buildPowerLines();
     this.buildBridge();
     this.buildWreck();
-    this._flushSandbags();
+    this.bags.build(this.mats, this.group);
     this.batch.build(this.mats, this.group);
     return this.group;
   }
@@ -89,46 +88,15 @@ export class Structures {
     if (opts.collide !== false) this.ctx.physics.addBox(x, y + hgt / 2, z, w / 2, hgt / 2, d / 2, yaw, surface, { walkable: opts.walkable !== false });
   }
 
-  // A filled bag: a pillow with a pinched, tied end, a sagging belly, and a lumpy fill. Four shapes (seeded) so rows
-  // don't repeat; the sand's weight flattens the bottom and the top slumps toward the middle.
-  _makeSandbagGeo(seed) {
-    const g = new THREE.SphereGeometry(0.5, 14, 9);
-    const p = g.attributes.position;
-    const r = new RNG(700 + seed * 31);
-    const ph = [r.float(0, 6.28), r.float(0, 6.28), r.float(0, 6.28)], amp = r.float(0.03, 0.06);
-    for (let i = 0; i < p.count; i++) {
-      let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      const u = x * 2;                                  // -1..1 along the bag
-      x *= 1.3; y *= 0.44; z *= 0.78;
-      y = Math.sign(y) * Math.min(Math.abs(y), 0.15 + Math.abs(y) * 0.2);
-      if (y < 0) y *= 0.6;                              // flat bottom: sand settles
-      else y *= 1 - 0.25 * Math.abs(u) ** 2;            // the top slumps over the ends
-      const pinch = Math.abs(u) > 0.7 ? 1 - (Math.abs(u) - 0.7) * (seed % 2 ? 1.5 : 0.9) : 1;   // tied end narrows
-      z *= pinch; y *= 0.5 + 0.5 * pinch;
-      const lump = 1 + amp * (Math.sin(u * 7 + ph[0]) + Math.sin(z * 9 + ph[1]) * Math.cos(y * 8 + ph[2]));
-      p.setXYZ(i, x * 0.6 * (1 + (seed - 1.5) * 0.04), y * 0.9 * lump, z * 0.6 * lump);
-    }
-    g.computeVertexNormals();
-    const uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i), uv.getY(i));
-    return g;
-  }
+  /** [how common, r, g, b]: linear tints of the bags here. Mostly one issue, with a few from another batch */
+  get bagPalette() { return [[5, 0.44, 0.41, 0.28], [3, 0.36, 0.37, 0.24], [2, 0.55, 0.49, 0.36], [1, 0.30, 0.29, 0.24]]; }
 
   // Wall of stacked sandbags from a to b (world xz), rows high.
   sandbagWall(ax, az, bx, bz, rows = 3, cover = true) {
     const len = Math.hypot(bx - ax, bz - az);
     const yaw = -Math.atan2(bz - az, bx - ax);
-    const n = Math.max(1, Math.round(len / 0.7));
-    let maxY = -1e9;
-    for (let r = 0; r < rows; r++) {
-      for (let i = 0; i < n - (r % 2); i++) {
-        const t = (i + 0.5 + (r % 2) * 0.5) / n;
-        const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
-        const y = this.h(x, z) + 0.12 + r * 0.24;
-        this.sandbags.push({ x, y, z, yaw: yaw + this.rng.float(-0.12, 0.12), s: this.rng.float(0.95, 1.08) });
-        maxY = Math.max(maxY, y);
-      }
-    }
+    for (let r = 0, n = Math.max(1, Math.round(len / 0.7)); r < rows; r++) this.skipRng((n - (r % 2)) * 2);
+    this.bags.wall(ax, az, bx, bz, rows * 0.24 + 0.03, { ground: (x, z) => this.h(x, z) });
     const cx = (ax + bx) / 2, cz = (az + bz) / 2;
     const top = rows * 0.24 + 0.05;
     const gy = this.h(cx, cz);
@@ -144,25 +112,8 @@ export class Structures {
     }
   }
 
-  _flushSandbags() {
-    // each bag draws one of N_BAG weathered textures on one of four shapes, with its own slight tone; one instanced mesh per texture
-    const groups = Array.from({ length: N_BAG }, () => []);
-    this.sandbags.forEach((b) => groups[Math.floor(this.rng.float(0, N_BAG)) % N_BAG].push(b));
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color();
-    groups.forEach((list, v) => {
-      if (!list.length) return;
-      const im = new THREE.InstancedMesh(this._sandbagGeos[v % 4], this.mats['sandbag' + v], list.length);
-      list.forEach((b, i) => {
-        q.setFromEuler(new THREE.Euler(this.rng.float(-0.06, 0.06), b.yaw, this.rng.float(-0.06, 0.06)));
-        s.set(b.s * this.rng.float(0.94, 1.08), b.s * this.rng.float(0.9, 1.1), b.s * this.rng.float(0.92, 1.08)); p.set(b.x, b.y, b.z);
-        im.setMatrixAt(i, m4.compose(p, q, s));
-        const t = this.rng.float(0.82, 1.1); im.setColorAt(i, col.setRGB(t, t * this.rng.float(0.97, 1.03), t * this.rng.float(0.94, 1.04)));
-      });
-      im.castShadow = true; im.receiveShadow = true;
-      im.computeBoundingSphere();
-      this.group.add(im);
-    });
-  }
+  /** use up draws that once went to looks, so that everything placed after stays where it was */
+  skipRng(n) { while (n-- > 0) this.rng.next(); }
 
   // ---------------- OUTPOST ----------------
   buildOutpost() {
@@ -268,11 +219,7 @@ export class Structures {
     const tbY = wy + 4.6;
     for (const [ax, az, bx, bz] of [[-1.6, -1.6, 1.6, -1.6], [1.6, -1.6, 1.6, 1.6], [1.6, 1.6, -1.6, 1.6], [-1.6, 1.6, -1.6, -1.6]]) {
       const len = Math.hypot(bx - ax, bz - az), yaw = -Math.atan2(bz - az, bx - ax);
-      const n = 5;
-      for (let r = 0; r < 3; r++) for (let i = 0; i < n; i++) {
-        const t = (i + 0.5) / n;
-        this.sandbags.push({ x: wx + ax + (bx - ax) * t, y: tbY + 0.12 + r * 0.24, z: wz + az + (bz - az) * t, yaw, s: 0.9 });
-      }
+      this.bags.wall(wx + ax, wz + az, wx + bx, wz + bz, 0.76, { y: tbY, deep: false });
       this.ctx.physics.addBox(wx + (ax + bx) / 2, tbY + 0.4, wz + (az + bz) / 2, len / 2, 0.4, 0.3, yaw, 'sandbag');
     }
     // Comms mast (lattice) + dishes

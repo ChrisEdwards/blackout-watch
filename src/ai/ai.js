@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { buildPickup, Drop, Beacon, LOOT_SCALE } from '../world/pickups.js';
 import { SoldierModel } from './soldier.js';
 import { WEAPONS, HP_MAX, difficultyOf, SPAWN_SAFETY } from '../rules/rules.js';
-import { raySphere, rayCapsule, segPointDist } from '../weapons/ballistics.js';
+import { raySphere, segPointDist, hitZone } from '../weapons/ballistics.js';
 import { damp, clamp } from '../core/noise.js';
 import { Barks } from './barks.js';
 
@@ -323,7 +323,7 @@ export class AIManager {
     return best;
   }
 
-  // assist > 0 pads the player's hitboxes (a little extra at range) so near-misses on a body register
+  // assist > 0 forgives the player's near misses, a little more at range (hitZone in ballistics.js says how)
   raycast(o, d, maxT, shooter, assist = 0) {
     let best = null;
     for (const e of this.enemies) {
@@ -331,18 +331,12 @@ export class AIManager {
       if (e.pos.distanceToSquared(o) > (maxT + 3) * (maxT + 3)) continue;
       // quick bounding sphere reject
       const c = _v.set(e.pos.x, e.pos.y + 1, e.pos.z);
-      const pad = assist ? 1 + 0.8 * assist : 1, extra = assist ? assist * 0.0025 * Math.sqrt(e.pos.distanceToSquared(o)) : 0;
+      const extra = assist ? assist * 0.0025 * Math.sqrt(e.pos.distanceToSquared(o)) : 0;
       if (raySphere(o, d, c, 1.3 + (assist ? 0.5 + extra : 0)) < 0) continue;
+      // the bones still hold the pose of the last drawn frame, which is what the player aimed at
       e.model.root.updateMatrixWorld(true);
-      e.model.hitboxes(e.hitboxes);
-      for (const h of e.hitboxes) {
-        const rr = h.r * pad + extra;
-        const t = h.type === 's' ? raySphere(o, d, h.c, rr) : rayCapsule(o, d, h.a, h.b, rr);
-        if (t >= 0 && t < maxT && (!best || t < best.t)) {
-          const p = o.clone().addScaledVector(d, t);
-          best = { t, point: p, normal: d.clone().negate(), enemy: e, zone: h.zone };
-        }
-      }
+      const h = hitZone(o, d, e.model.hitboxes(e.hitboxes), assist, extra);
+      if (h && h.t < maxT && (!best || h.t < best.t)) best = { t: h.t, point: o.clone().addScaledVector(d, h.t), normal: d.clone().negate(), enemy: e, zone: h.zone };
     }
     return best;
   }

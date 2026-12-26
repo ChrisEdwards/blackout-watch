@@ -190,4 +190,49 @@ Object.assign(RECIPES, {
       vec3 c = mix(vec3(0.20, 0.30, 0.27), vec3(0.36, 0.34, 0.24), fbm(uv, 5.0, 3)); c = mix(c, vec3(0.45, 0.38, 0.27), weed);
       s.albedo = c * (0.75 + 0.35 * knot); s.height = a * 0.5 + knot * 0.3; s.rough = 0.95; s.ao = 1.0; s.metal = 0.0; s.alpha = a; return s;
     }` },
+  // desert garnish net, tile 1.3 m: 5 cm knotted net carrying cloth cut into curling tongues, laid like scales in three layers.
+  // Patches of three desert colours run across it; about a third of it is holes. Alpha = cloth or cord.
+  garnish: { n: 7.0, card: true, src: /* glsl */`
+    float tongue(vec2 p, float r){ // a leaf cut round three sides: broad, blunt, ragged at the tip
+      float w = 0.40 * r * (1.0 - 0.35 * smoothstep(-0.2, 0.75, p.y)); return max(abs(p.x) - w, abs(p.y - 0.12) - 0.56 * r);
+    }
+    Surf surf(vec2 uv){
+      Surf s;
+      const float N = 15.0; float top = -1.0, cover = 0.0, tone = 0.0, curl = 0.0; vec2 at = uv;
+      for (int l = 0; l < 3; l++) {
+        vec2 q = uv * N + float(l) * vec2(0.37, 0.61), i = floor(q);
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+          vec2 c = i + vec2(x, y), k = mod(c, vec2(N)) + float(l) * 31.0; vec2 h = hash22(k); float h3 = hash12(k + 7.7);
+          if (h3 < 0.42) continue;
+          vec2 p = q - c - 0.5 - (h - 0.5) * 0.7; float a = (h.x - 0.5) * 2.6 + (h.y > 0.5 ? 3.1416 : 0.0) + (gnoise(q * 0.4, vec2(N)) - 0.5) * 2.0; p = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
+          p.x += 0.16 * p.y * p.y * (h.x - 0.5) * 4.0; float d = tongue(p, 0.8 + 0.55 * h.y) + (gnoise(uv * 90.0, vec2(90.0)) - 0.5) * 0.10;
+          float z = float(l) * 0.3 + h3 * 0.28 + 0.25 * smoothstep(-0.4, 0.7, p.y);
+          if (d < 0.0 && z > top) { top = z; cover = 1.0; tone = h3; curl = smoothstep(-0.4, 0.75, p.y) - 0.6 * smoothstep(0.12, 0.0, -d); at = (c + 0.5) / N; }
+        }
+      }
+      vec2 g = uv * 26.0 + (vec2(fbm(uv, 4.0, 2), fbm(uv + 3.0, 4.0, 2)) - 0.5) * 1.4; vec2 e = 0.5 - abs(fract(g) - 0.5); float cord = smoothstep(0.075, 0.045, min(e.x, e.y));
+      float b1 = fbm(at + 1.0, 3.0, 3), b2 = fbm(at + 5.0, 4.0, 3);
+      vec3 c = vec3(0.70, 0.60, 0.44); c = mix(c, vec3(0.50, 0.39, 0.27), step(0.53, b1)); c = mix(c, vec3(0.46, 0.45, 0.32), step(0.58, b2));
+      c *= (0.84 + 0.30 * tone) * (0.72 + 0.36 * clamp(curl, 0.0, 1.0)); vec2 w = fract(uv * 512.0) - 0.5; c *= 0.94 + 0.10 * hash12(floor(uv * 512.0));
+      c = mix(vec3(0.34, 0.29, 0.20), c, cover);
+      s.albedo = c; s.height = cover > 0.5 ? 0.3 + top * 0.45 + curl * 0.22 : cord * 0.2; s.rough = 0.95; s.ao = cover > 0.5 ? 0.55 + 0.45 * clamp(top + 0.25, 0.0, 1.0) : 0.7; s.metal = 0.0; s.alpha = max(cover, cord); return s;
+    }` },
+  // proofed cotton duck, tile 2 m: 1 mm weave with slubs, puckers and creases from folding, sun-bleach, tide marks, grease and dust.
+  // Neutral: vertex colour is the cloth
+  duck: { n: 6.0, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      vec2 px = uv * 1024.0; float slubX = gnoise(vec2(uv.x * 512.0, uv.y * 24.0), vec2(512.0, 24.0)), slubY = gnoise(vec2(uv.x * 24.0, uv.y * 512.0), vec2(24.0, 512.0));
+      float wv = (slubX + slubY) * 0.5, fine = hash12(floor(px));
+      vec2 q = uv + (vec2(fbm(uv, 3.0, 2), fbm(uv + 4.0, 3.0, 2)) - 0.5) * 0.045;
+      // creases hang down the cloth (v) from wherever it is pulled: a few long sharp ones, many short soft ones, and some on the bias
+      float l1 = 1.0 - abs(gnoise(vec2(q.x * 9.0, q.y * 2.0), vec2(9.0, 2.0)) * 2.0 - 1.0), l2 = 1.0 - abs(gnoise(vec2(q.x * 26.0, q.y * 5.0 + 0.4), vec2(26.0, 5.0)) * 2.0 - 1.0), l3 = 1.0 - abs(gnoise(vec2((q.x + q.y) * 11.0, (q.x - q.y) * 4.0), vec2(22.0, 8.0)) * 2.0 - 1.0);
+      float cr = pow(l1, 9.0) + 0.45 * pow(l2, 7.0) * smoothstep(0.4, 0.6, fbm(uv + 3.0, 4.0, 2)) + 0.5 * pow(l3, 12.0), pk = pow(ridge(q + 0.3, 9.0, 3), 4.0), broad = fbm(uv + 6.0, 2.0, 4);
+      vec2 fo = abs(fract(uv * vec2(2.0, 2.5) + 0.25) - 0.5); float crease = max(smoothstep(0.012, 0.0, fo.x), smoothstep(0.015, 0.0, fo.y)) * smoothstep(0.45, 0.7, fbm(uv + 8.0, 5.0, 2));
+      vec3 c = vec3(0.76, 0.75, 0.71) * (0.90 + 0.18 * wv) * (0.96 + 0.08 * fine);
+      c *= 0.92 + 0.16 * broad; c *= 0.99 + 0.025 * cr - 0.04 * pk; c = mix(c, vec3(0.88, 0.86, 0.80), crease * 0.12);
+      float tide = fbm(uv + 2.7, 3.0, 5), edge = smoothstep(0.030, 0.0, abs(tide - 0.58)); c *= 1.0 - 0.05 * edge - 0.07 * smoothstep(0.52, 0.66, tide);
+      c = mix(c, vec3(0.30, 0.27, 0.22), smoothstep(0.68, 0.86, fbm(uv + 9.1, 7.0, 4)) * 0.16);
+      s.albedo = c; s.height = 0.3 + cr * 0.26 + pk * 0.06 + broad * 0.35 + crease * 0.08 + wv * 0.03; s.rough = 0.90; s.ao = 0.80 + 0.2 * clamp(cr + pk, 0.0, 1.0); s.metal = 0.0; s.alpha = 1.0; return s;
+    }` },
 });

@@ -1,12 +1,18 @@
 // First-person controller: ~0.13s acceleration, tactical sprint + combat slide, generous step-up,
 // 100ms coyote time + jump buffering, slope sliding, camera choreography, finite health & healing.
 import * as THREE from 'three';
-import { damp, clamp, lerp, spring, softAbsSin } from '../core/noise.js';
+import { damp, clamp, lerp, smoothstep, spring, softAbsSin } from '../core/noise.js';
 import { HP_MAX, MED, difficultyOf } from '../rules/rules.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const STAND = 1.64, CROUCH = 1.08, SLIDE = 0.78;
 const STICK_YAW = 3.5, STICK_PITCH = 0.65, STICK_ADS = 0.65; // full stick: rad/s across, share of it up and down, share of it aiming
+// jumping carries your speed: in the air, input only adds speed towards where you point it, up to your pace (Quake 3's
+// PM_Accelerate), and never takes you faster than you were already going (so no strafe-jumping)
+const GRAVITY = 17.5, AIR_ACCEL = 2.5;
+// a slide is a body on a slope: gravity along it, drag, and ground friction that lets go as the hill falls away under you,
+// so it lasts as long as the hill does (Apex Legends slides the same way). Friction 1/s; drag 1/m; grades are rise over run
+const SLIDE_FRICTION = 1.75, SLIDE_DRAG = 0.055, SLIDE_GRADE = [0.03, 0.12], SLIDE_END = 2.6, SLIDE_STEER = 0.7;
 const WIND_RECOVER = 0.3, REGEN_DELAY = 0.5, WIND_DELAY = 1.0; // stamina fraction to shake off winded; seconds before regen
 
 
@@ -23,9 +29,10 @@ export class Player {
     this.onGround = true; this.coyote = 0; this.jumpBuffer = 0;
     this.stance = 'stand'; // stand | crouch | slide
     this.eye = STAND; this.eyeSmooth = STAND;
-    this.stepSmooth = 0;
+    this.stepSmooth = { x: 0, v: 0 }; // what is left of a step the feet have taken and the eye hasn't
     this.camY = { x: 0, v: 0 }; this._footY = null; // ground follow spring for the eye (smooths terrain kinks)
-    this.slideT = 0;
+    this.slideT = 0; this.slideGrade = 0; // seconds into the slide; how steeply the ground falls away ahead
+    this.onSolid = false; // on a floor, deck or rock rather than the terrain
     this.stamina = cls.move.stamina; this.staminaMax = cls.move.stamina;
     this.sprinting = false;
     // winded: an emptied stamina bar locks sprint until it refills past WIND_RECOVER (hysteresis, as Apex / Battlefield do),
@@ -63,8 +70,8 @@ export class Player {
     this.pos.set(x, this.ctx.physics.groundAt(x, z, this.ctx.terrain.heightAt(x, z) + 0.3, 0.6).y, z);
     this.vel.set(0, 0, 0);
     this.yaw = yaw; this.pitch = 0;
-    this.onGround = true;
-    this._footY = null;
+    this.onGround = true; this.onSolid = false;
+    this._footY = null; this.stepSmooth.x = this.stepSmooth.v = 0;
   }
 
   get eyePos() { return this.camera.position; }
@@ -145,9 +152,9 @@ export class Player {
     this.trauma = Math.min(1, this.trauma + 0.25 + dmg / 80);
     this.healing = 0;
     if (fromPos) this.ctx.hud?.damageIndicator(fromPos);
-    this.ctx.audio?.play('impFlesh', { volume: 0.6 });
+    if (zone !== 'fall') this.ctx.audio?.play('impFlesh', { volume: 0.6 });
     this.ctx.input?.rumble(0.3 + dmg / 50, 0.5, 180);
-    this.ctx.events.emit('playerDamaged', { amount: dmg });
+    this.ctx.events.emit('playerDamaged', { amount: dmg, zone });
     if (this.hp <= 0) { this.hp = 0; this.alive = false; this.ctx.events.emit('playerDied'); }
   }
 
@@ -187,11 +194,11 @@ export class Player {
 
     // ---- stance / slide ----
     if (this.stance === 'slide') {
-      this.slideT -= dt;
-      if (this.slideT <= 0 || this.speed < 2.6 || jumpHit) this.stance = crouchHeld ? 'crouch' : (this._canStand() ? 'stand' : 'crouch');
+      this.slideT += dt;
+      if ((this.onGround && this.speed < SLIDE_END) || jumpHit || crouchHit) this.stance = crouchHeld ? 'crouch' : (this._canStand() ? 'stand' : 'crouch');
     } else if (crouchHit) {
       if (this.sprinting && this.onGround && this.speed > M.sprint * 0.8) {
-        this.stance = 'slide'; this.slideT = 0.9;
+        this.stance = 'slide'; this.slideT = 0; this.slideGrade = 0; this.slideSound = 0.55;
         const sp = Math.max(this.speed, 8.6);
         const d = this._v.set(this.vel.x, 0, this.vel.z).normalize();
         this.vel.x = d.x * sp; this.vel.z = d.z * sp;
@@ -210,9 +217,10 @@ export class Player {
     // a one-frame hop off a crest (coyote time) keeps the sprint; firing blocks it for a moment (sprintBlock)
     this.sprintBlock = Math.max(0, this.sprintBlock - dt);
     const wasSprinting = this.sprinting;
-    this.sprinting = wantsSprint && !this.winded && this.sprintBlock <= 0 && this.stance === 'stand' && this.stamina > 0 && (this.onGround || this.coyote > 0) && wishLen > 0;
+    this.sprinting = wantsSprint && !this.winded && this.sprintBlock <= 0 && this.stance === 'stand' && this.stamina > 0 && wishLen > 0
+      && (this.onGround || this.coyote > 0 || (wasSprinting && !input.act('aim'))); // a jump doesn't break the sprint
     if (this.sprinting) {
-      this.stamina = Math.max(0, this.stamina - dt);
+      if (this.onGround) this.stamina = Math.max(0, this.stamina - dt);
       if (this.stamina <= 0) { this.winded = true; ctx.audio?.play('breath', { volume: 0.45 }); }
     } else {
       // regen waits a beat after a sprint (longer when winded), then refills
@@ -232,20 +240,32 @@ export class Player {
     if (this.healing > 0) speed *= 0.5;
     if (this.inWater) speed *= 0.78;
     const n = ctx.terrain.normalAt(this.pos.x, this.pos.z, this._n);
-    // (a deck or floor over the slope is level ground, whatever the hill under it does)
-    const steep = (n.y < 0.72) && this.pos.y < ctx.terrain.heightAt(this.pos.x, this.pos.z) + 0.12;
+    // (a deck, floor or quay over the slope is level ground, whatever the hill under it does)
+    const steep = n.y < 0.72 && !this.onSolid;
     // ---- horizontal velocity ----
     if (this.stance === 'slide') {
-      const fr = 2.0;
-      this.vel.x *= Math.exp(-fr * dt); this.vel.z *= Math.exp(-fr * dt);
-      // downhill boosts the slide
-      this.vel.x += n.x * 14 * dt; this.vel.z += n.z * 14 * dt;
-    } else {
-      const k = this.onGround ? 22 : 3.2;
-      this.vel.x = damp(this.vel.x, wx * speed, k, dt);
-      this.vel.z = damp(this.vel.z, wz * speed, k, dt);
+      const v = this.speed || 1, ground = this.onGround, hill = ground && !this.onSolid;
+      const grade = hill ? (n.x * this.vel.x + n.z * this.vel.z) / (v * n.y) : 0;
+      this.slideGrade = damp(this.slideGrade, grade, 10, dt);
+      const slow = Math.exp(-((ground ? SLIDE_FRICTION * (1 - smoothstep(...SLIDE_GRADE, this.slideGrade)) : 0) + SLIDE_DRAG * v) * dt);
+      this.vel.x *= slow; this.vel.z *= slow;
+      if (hill) { const a = GRAVITY * n.y * dt; this.vel.x += n.x * a; this.vel.z += n.z * a; }
+      if (ground && fx) { // strafing leans the slide one way or the other
+        const t = -fx * push * SLIDE_STEER * dt, c = Math.cos(t), s = Math.sin(t), x = this.vel.x, z = this.vel.z;
+        this.vel.x = x * c + z * s; this.vel.z = -x * s + z * c;
+      }
+      if (ground && (this.slideSound -= dt) <= 0) { this.slideSound = 0.45; ctx.audio?.play('slide', { volume: Math.min(0.6, v * 0.05), vary: 0.12 }); }
+    } else if (this.onGround) {
+      this.vel.x = damp(this.vel.x, wx * speed, 22, dt);
+      this.vel.z = damp(this.vel.z, wz * speed, 22, dt);
+    } else if (wishLen > 0) {
+      const most = Math.max(this.speed, speed), add = Math.min(speed - (this.vel.x * wx + this.vel.z * wz), AIR_ACCEL * speed * dt);
+      if (add > 0) {
+        this.vel.x += wx * add; this.vel.z += wz * add;
+        const over = this.speed / most; if (over > 1) { this.vel.x /= over; this.vel.z /= over; }
+      }
     }
-    if (steep && this.onGround) {
+    if (steep && this.onGround && this.stance !== 'slide') {
       // smooth slide down steep slopes; can't climb them
       const into = this.vel.x * n.x + this.vel.z * n.z;
       if (into < 0) { this.vel.x -= n.x * into * 0.9; this.vel.z -= n.z * into * 0.9; }
@@ -259,13 +279,19 @@ export class Player {
       if (this.stance === 'slide') this.stance = 'stand';
       this.stamina = Math.max(0, this.stamina - 0.4);
     }
-    if (!this.onGround) this.vel.y -= 17.5 * dt;
+    if (!this.onGround) this.vel.y -= GRAVITY * dt;
 
     // ---- integrate + collide ----
     const prevY = this.pos.y;
-    this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt; this.pos.y += this.vel.y * dt;
-    const height = this.eye + 0.15;
-    physics.resolve(this.pos, this.radius, height, 0.55);
+    this.pos.y += this.vel.y * dt;
+    const height = this.eye + 0.15, hops = Math.max(1, Math.ceil(this.speed * dt / 0.2)); // never far enough in one go to skip a railing
+    for (let i = 0; i < hops; i++) {
+      const x = this.pos.x += this.vel.x * dt / hops, z = this.pos.z += this.vel.z * dt / hops;
+      if (!physics.resolve(this.pos, this.radius, height, 0.55, true) || this.stance !== 'slide') continue;
+      // a slide glances off what it meets, or stops against it
+      const nx = this.pos.x - x, nz = this.pos.z - z, d = Math.hypot(nx, nz), into = d > 1e-6 ? (this.vel.x * nx + this.vel.z * nz) / d : 0;
+      if (into < 0) { this.vel.x -= nx / d * into; this.vel.z -= nz / d * into; }
+    }
     // world boundary
     const lim = 205;
     if (Math.abs(this.pos.x) > lim) { this.pos.x = Math.sign(this.pos.x) * lim; this.vel.x = 0; }
@@ -274,8 +300,9 @@ export class Player {
     const wasGround = this.onGround;
     if (this.vel.y <= 0.01 && this.pos.y <= g.y + (wasGround ? 0.62 : 0.02)) {
       if (!wasGround) this._land(-this.vel.y);
-      const stepUp = g.y - this.pos.y;
-      if (stepUp > 0.05) this.stepSmooth -= stepUp; // hide step pops in the camera
+      // a kerb or a crate moves the feet at once; the eye follows on a spring. Slopes and stair ramps are already smooth
+      const step = g.y - this.pos.y;
+      if (wasGround && Math.abs(step) > 0.03 && (g.flat || (this.onFlat && !g.ramp))) { this.stepSmooth.x = clamp(this.stepSmooth.x - step, -0.7, 0.7); this.camY.x += step; if (this._footY != null) this._footY += step; }
       this.pos.y = g.y; this.vel.y = 0; this.onGround = true;
     } else {
       if (wasGround && this.vel.y <= 0) this.vel.y = Math.min(this.vel.y, -1);
@@ -283,6 +310,7 @@ export class Player {
       if (this.pos.y < g.y) { this.pos.y = g.y; this._land(-this.vel.y); this.vel.y = 0; this.onGround = true; }
     }
     if (this.vel.y > 0 && physics.ceilingAt(this.pos.x, this.pos.z, this.pos.y + 0.2, this.pos.y + height + 0.1, this.radius)) this.vel.y = 0;
+    this.onSolid = !!g.surface; this.onFlat = g.flat;
     this.surface = g.surface || ctx.terrain.surfaceAt(this.pos.x, this.pos.z);
     const wl = ctx.terrain.waterLevelAt(this.pos.x, this.pos.z);
     this.inWater = wl > this.pos.y + 0.05 && !g.surface;
@@ -331,14 +359,14 @@ export class Player {
     if (speed > 3) {
       this.dipVel -= Math.min(speed, 14) * 0.045;
       this.ctx.audio?.play('land', { volume: Math.min(1, speed / 10) });
-      if (speed > 11) this.takeDamage((speed - 11) * 9, null, 'limb');
+      if (speed > 11) this.takeDamage((speed - 11) * 9, null, 'fall');
     }
   }
 
   _updateCamera(dt) {
     const s = this.ctx.settings;
     this.eyeSmooth = damp(this.eyeSmooth, this.alive ? this.eye : 0.25, this.stance === 'slide' ? 14 : 10, dt);
-    this.stepSmooth = damp(this.stepSmooth, 0, 12, dt);
+    spring(this.stepSmooth, 0, 14, dt);
     // landing dip spring
     this.dipVel += (-this.dip * 140 - this.dipVel * 14) * dt;
     this.dip += this.dipVel * dt;
@@ -376,7 +404,7 @@ export class Player {
     this._footY = fy;
     c.position.set(
       this.pos.x + bobX * cosY,
-      cy.x + this.eyeSmooth + this.stepSmooth + bobY + this.dip,
+      cy.x + this.eyeSmooth + this.stepSmooth.x + bobY + this.dip,
       this.pos.z - bobX * sinY,
     );
     c.rotation.set(this.pitch + shy, this.yaw + shx, this.roll + shr);

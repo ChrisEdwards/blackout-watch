@@ -392,18 +392,14 @@ export function buildTOC(S) {
   sign(drawSign('stencil'), 1.5, 0.75, { pos: [B.x - 2.0, fy + 1.15, DZ + 0.004] }, true);
   // roof: sandbag rows on the exposed north and west edges, a SATCOM terminal, whip antennas, a heater flue
   const roofTop = RY + RT;
-  for (let r = 0; r < 2; r++) {
-    for (let i = 0; i < 14; i++) S.sandbags.push({ x: B.x - 4.6 + i * 0.7 + (r % 2) * 0.35, y: roofTop + 0.12 + r * 0.24, z: B.z - 3.35, yaw: S.rng.float(-0.1, 0.1), s: S.rng.float(0.95, 1.05) });
-    for (let i = 0; i < 9; i++) S.sandbags.push({ x: B.x - 4.95, y: roofTop + 0.12 + r * 0.24, z: B.z - 2.8 + i * 0.7 + (r % 2) * 0.35, yaw: Math.PI / 2 + S.rng.float(-0.1, 0.1), s: S.rng.float(0.95, 1.05) });
-  }
+  S.skipRng(92);
+  S.bags.wall(B.x - 4.9, B.z - 3.35, B.x + 4.85, B.z - 3.35, 0.49, { y: roofTop });
+  S.bags.wall(B.x - 4.95, B.z - 2.98, B.x - 4.95, B.z + 3.2, 0.49, { y: roofTop });
   phys.addBox(B.x, roofTop + 0.25, B.z - 3.35, 4.9, 0.25, 0.35, 0, 'sandbag');
   phys.addBox(B.x - 4.95, roofTop + 0.25, B.z, 0.35, 0.25, 3.3, 0, 'sandbag');
   // sandbag revetment against the side walls, four courses, stepped back like a real blast wall
   for (const sx of [-1, 1]) {
-    for (let r = 0; r < 4; r++) for (let i = 0; i < 10 - (r % 2); i++) {
-      const z = B.z - 3.3 + i * 0.7 + (r % 2) * 0.35;
-      S.sandbags.push({ x: B.x + sx * (5.33 - r * 0.06), y: by + 0.12 + r * 0.23, z, yaw: Math.PI / 2 + S.rng.float(-0.1, 0.1), s: S.rng.float(0.95, 1.06) });
-    }
+    S.skipRng(76); S.bags.wall(B.x + sx * 5.33, B.z - 3.4, B.x + sx * 5.33, B.z + 3.35, 0.95, { ground: () => by, open: sx > 0 ? [0, 1] : [1, 0], batter: 0.012 });
     phys.addBox(B.x + sx * 5.33, by + 0.48, B.z, 0.35, 0.48, 3.4, 0, 'sandbag', { walkable: true });
   }
   // SATCOM: 1.2 m offset dish on a tripod ballasted with sandbags, looking south at 31 degrees
@@ -411,7 +407,7 @@ export function buildTOC(S) {
   for (let k = 0; k < 3; k++) {
     const a = k * Math.PI * 2 / 3 + 0.4;
     put(cylGeo(0.02, 0.02, 1.15, 6, 1), 'tocZinc', [sat[0] + Math.cos(a) * 0.35, sat[1] + 0.5, sat[2] + Math.sin(a) * 0.35], [Math.sin(a) * 0.55, 0, -Math.cos(a) * 0.55, 'XYZ']);
-    S.sandbags.push({ x: sat[0] + Math.cos(a) * 0.68, y: roofTop + 0.12, z: sat[2] + Math.sin(a) * 0.68, yaw: a, s: 0.9 });
+    S.bags.bag({ x: sat[0] + Math.cos(a) * 0.68, z: sat[2] + Math.sin(a) * 0.68, y0: roofTop, t: 0.17, L: 0.54, D: 0.36, yaw: a });
   }
   const dish = new THREE.SphereGeometry(0.62, 28, 10, 0, Math.PI * 2, 0, 0.62); dish.scale(1, 0.55, 1);
   const dishRot = [Math.PI / 2 - 0.54, 0, 0];

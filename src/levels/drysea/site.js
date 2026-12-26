@@ -7,6 +7,8 @@ import { Batcher, cylGeo, makeGlow } from '../../world/kit.js';
 import { RNG } from '../../core/noise.js';
 import { patchMaterial } from '../../render/shared.js';
 import { STORM_U } from './storm.js';
+import { Sandbags } from '../../world/sandbags.js';
+import { ClothSheet, WindField, netMaterials } from './fabric.js';
 
 export const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const BOX = new Map();
@@ -110,7 +112,7 @@ function ledMaterial() {
 }
 
 export class Site extends Structures {
-  constructor(ctx) { super(ctx); this.k = new KitBatch(); this.lamps = []; this.updaters = []; this.floorY = null; this.vrng = new RNG(77); /* looks only: never moves anything you can bump into */ }
+  constructor(ctx) { super(ctx); this.k = new KitBatch(); this.lamps = []; this.updaters = []; this.sheets = []; this.air = new WindField(); this.floorY = null; this.vrng = new RNG(77); /* looks only: never moves anything you can bump into */ }
 
   makeMaterials() {
     const tex = this.ctx.tex, M = this.mats = this.ctx.mats = buildMaterials(tex);
@@ -133,6 +135,7 @@ export class Site extends Structures {
     M.warm = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 0.82, 0.34) });
   }
 
+  get bagPalette() { return [[7, 0.46, 0.405, 0.32], [3, 0.55, 0.50, 0.41], [1.2, 0.33, 0.32, 0.24], [2, 0.37, 0.315, 0.245]]; }
   h(x, z) { return this.floorY ?? this.ctx.terrain.heightAt(x, z); }
   // every solid thing goes through here. x0..x1, y0..y1, z0..z1 in the world; key = material, tint = [r,g,b] or grey
   slab(x0, x1, y0, y1, z0, z1, key = 'steelP', tint = 0.5, { solid = 'metal', extra = null, geo = true } = {}) {
@@ -197,11 +200,18 @@ export class Site extends Structures {
   /** a flight up from (x, y, z) in direction dir ('+x','-x','+z','-z'): n steps of rise x tread, width w; solid treads you can see through */
   stairs(x, y, z, dir, n, rise, tread, w, { key = 'gratingK', tint = 0.55, railL = true, railR = true } = {}) {
     const ax = dir[1] === 'x', s = dir[0] === '+' ? 1 : -1;
+    (this.flights ??= []).push({ x, y, z, dir, n, rise, tread, w, railL, railR }); // for the movement checks
     for (let i = 0; i < n; i++) {
       const p = (i + 0.5) * tread * s, top = y + (i + 1) * rise, cx = ax ? x + p : x, cz = ax ? z : z + p, hx = ax ? tread / 2 : w / 2, hz = ax ? w / 2 : tread / 2;
       this.slab(cx - hx, cx + hx, top - 0.04, top, cz - hz, cz + hz, key, tint, { solid: null });
-      this.ctx.physics.addBox(cx, top - 0.1, cz, hx, 0.1, hz, 0, 'metal', { walkable: true });
+      this.ctx.physics.addBox(cx, top - 0.1, cz, hx, 0.1, hz, 0, 'metal', { walkable: true, tread: true });
     }
+    // people walk a ramp through the middle of the treads (half a tread early, so it starts and ends level with the floors),
+    // and the handrails keep them on it
+    const run = n * tread / 2, up = rise / tread, yaw = ax ? (s > 0 ? 0 : Math.PI) : -s * Math.PI / 2, sheared = (o, dy, hy, hz, back, extra) =>
+      this.ctx.physics.addBox(ax ? x + s * (run - back) : x + o, y + n * rise / 2 + dy, ax ? z + o : z + s * (run - back), run, hy, hz, yaw, 'metal', { slope: up, noRay: true, ...extra });
+    sheared(0, -0.1, 0.1, w / 2, tread / 2, { ramp: true, noBlock: true, lip: tread / 2 });
+    for (const [side, on] of [[-1, railL], [1, railR]]) if (on) sheared(side * (w / 2 + 0.01), 0.55, 0.5, 0.03, 0, { walkable: false, playerClip: true });
     const L = n * tread * s, H = n * rise, at = (t, o, h) => ax ? [x + L * t, y + H * t + h, z + o] : [x + o, y + H * t + h, z + L * t];
     for (const [side, on] of [[-1, railL], [1, railR]]) {
       const o = side * w / 2; this.bar(at(0, o, -0.02), at(1, o, -0.02), 0.05, 0.24, 'steelP', [0.5, 0.42, 0.16]);
@@ -213,6 +223,7 @@ export class Site extends Structures {
   /** guard rail between two points at deck height y: stops bodies, not bullets */
   rail(ax, az, bx, bz, y, { tint = [0.5, 0.42, 0.16], chain = false } = {}) {
     const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 1.6));
+    (this.rails ??= []).push([ax, az, bx, bz, y]);
     for (let i = 0; i <= n; i++) { const t = i / n; this.pipe([ax + (bx - ax) * t, y, az + (bz - az) * t], [ax + (bx - ax) * t, y + 1.05, az + (bz - az) * t], 0.022, 'steelP', tint, 6); }
     if (!chain) for (const h of [0.55, 1.05]) this.pipe([ax, y + h, az], [bx, y + h, bz], 0.022, 'steelP', tint, 6);
     this.ctx.physics.addBox((ax + bx) / 2, y + 0.55, (az + bz) / 2, L / 2, 0.5, 0.04, -Math.atan2(bz - az, bx - ax), 'metal', { walkable: false, noRay: true });
@@ -248,17 +259,18 @@ export class Site extends Structures {
     this.xf = old; this.ctx.physics.addBox(x, y + h / 2, z, w / 2, h / 2, d / 2, yaw, 'wood', { walkable: true });
   }
 
-  /** netting hung on four corner poles and a taller middle one: it peaks at each and sags between */
+  /** garnish net over four corner poles (at w/2 - 0.45, d/2 - 0.45) and a taller middle one, hung and blown by a real cloth
+   *  solver. Each pole carries a spreader, so the net domes over it; guys run from the corners to stakes */
   camoNet(x, y, z, w, d) {
-    super.camoNet(x, y, z, w, d); const m = this.group.children[this.group.children.length - 1], g = new THREE.PlaneGeometry(w, d, 40, 34); g.rotateX(-Math.PI / 2);
-    const p = g.attributes.position, sway = new Float32Array(p.count * 2), px = w / 2 - 0.45, pz = d / 2 - 0.45;
-    for (let i = 0; i < p.count; i++) {
-      const X = p.getX(i), Z = p.getZ(i), rc = Math.hypot(X, Z), re = Math.hypot(Math.abs(X) - px, Math.abs(Z) - pz), out = Math.max(Math.abs(X) - px, Math.abs(Z) - pz, 0);
-      const h = Math.max(0.25 - 1.55 * (1 - Math.exp(-rc * 0.42)), -0.85 - 1.0 * (1 - Math.exp(-re * 0.5))); p.setY(i, h - out * 0.9 + Math.sin(X * 2.3 + Z) * Math.cos(Z * 2.1) * 0.05);
-      sway[i * 2] = 0.08 + Math.min(re, rc) * 0.08; sway[i * 2 + 1] = 0.6;
+    const px = w / 2 - 0.45, pz = d / 2 - 0.45, M = (this.mats.garnish ??= netMaterials(this.ctx.tex)), pins = [[0, 0, 0.25, 0.42]], top = y - 0.85;
+    this.pipe([x, y - 4.6, z], [x, y + 0.2, z], 0.045, 'board', 0.8);
+    for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.4, c = Math.cos(a) * 0.46, s = Math.sin(a) * 0.46; this.bar([x - c * 0.1, y + 0.21, z - s * 0.1], [x + c, y + 0.2, z + s], 0.05, 0.025, 'board', 0.7); }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      pins.push([sx * px, sz * pz, -0.85, 0.3]); const X = x + sx * px, Z = z + sz * pz, q = 0.24;
+      this.bar([X - q, top - 0.03, Z - q], [X + q, top - 0.03, Z + q], 0.05, 0.025, 'board', 0.7); this.bar([X - q, top - 0.03, Z + q], [X + q, top - 0.03, Z - q], 0.05, 0.025, 'board', 0.7);
+      for (const [gx, gz] of [[1.5, 0.5], [0.4, 1.6]]) { const ex = X + sx * gx, ez = Z + sz * gz, ey = this.h(ex, ez); this.wire([[X, top - 0.05, Z], [(X + ex) / 2, (top + ey) / 2 - 0.06, (Z + ez) / 2], [ex, ey + 0.1, ez]], 0.007, 'board'); this.bar([ex + sx * 0.06, ey - 0.2, ez + sz * 0.06], [ex - sx * 0.02, ey + 0.16, ez - sz * 0.02], 0.045, 0.03, 'board', 0.6); }
     }
-    g.setAttribute('aSway', new THREE.BufferAttribute(sway, 2)); g.computeVertexNormals(); m.geometry.dispose(); m.geometry = g; m.material.color.set(0xb09a72);
-    this.pipe([x, y - 4.6, z], [x, y + 0.25, z], 0.05, 'board', 0.8);
+    const sheet = new ClothSheet({ w, d, origin: v3(x, y, z), pins, slack: 1.03, material: M.net, depth: M.depth }); this.group.add(sheet.mesh); this.sheets.push(sheet);
   }
 
   // ---- fittings (drawn only, except the lockers: nothing here snags a boot)
@@ -306,9 +318,9 @@ export class Site extends Structures {
 
   build(parts) {
     this.makeMaterials(); this.batch = new Batcher(); this.rng = new RNG(4071);
-    this._sandbagGeos = Array.from({ length: 4 }, (_, i) => this._makeSandbagGeo(i)); this.sandbags = [];
+    this.bags = new Sandbags({ palette: this.bagPalette, dust: [0.52, 0.42, 0.30, 0.45] });
     for (const f of parts) f(this);
-    this._flushSandbags(); this.batch.build(this.mats, this.group); this.k.build(this.mats, this.group);
+    this.bags.build(this.mats, this.group); this.batch.build(this.mats, this.group); this.k.build(this.mats, this.group);
     return this.group;
   }
   update(dt, t) {
@@ -317,6 +329,7 @@ export class Site extends Structures {
       const f = l.pulse ? 0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(t * l.pulse), 2) : l.flicker && Math.sin(t * 13.7 + l.base) * Math.sin(t * 5.1 + 2) > 1 - l.flicker ? 0.15 : 1;
       l.k = l.on ? f * (l.power ?? 1) : 0; l.L.intensity = l.base * l.k; l.g.material.uniforms.uIntensity.value = 3.4 * l.k;
     }
+    this.air.tick(dt, this.ctx.weather); for (const c of this.sheets) c.update(dt, this.air, this.ctx.camera.position);
     for (const f of this.updaters) f(dt, t);
   }
 }

@@ -15,7 +15,7 @@ export class Comms {
     // Overwatch calls "you've been made" when an enemy actually opens fire on Wraith with eyes on, not when one merely notices
     ev.on('enemyFiredOnPlayer', () => { if (this.m.phase === 'insertion') this.spotted = true; });
     ev.on('enemyKilled', ({ shooter }) => { if (shooter === 'player') this.onKill(); });
-    ev.on('playerDamaged', ({ amount }) => this.onHurt(amount));
+    ev.on('playerDamaged', ({ amount, zone }) => this.onHurt(amount, zone));
   }
 
   get radio() { return this.ctx.radio; }
@@ -28,12 +28,13 @@ export class Comms {
     if (t - this.killT > 22 && Math.random() < 0.4 && !this.radio.busy) { this.killT = t; this.radio.say(pick(['ow.kill1', 'ow.kill2', 'ow.kill3', 'ow.kill4']), { delay: 0.8 }); }
   }
 
-  onHurt(amount) {
+  onHurt(amount, zone) {
     const P = this.ctx.player, t = this.ctx.time;
     if (!P.alive) return;
-    // Wraith's own grunts: not every hit, never a machine gun of them
-    if (amount > 6 && t - this.gruntT > 2.5 && Math.random() < 0.6) { this.gruntT = t; this.ctx.audio.playVoice?.(amount > 30 ? 'wr.hurt4' : pick(['wr.hurt1', 'wr.hurt2', 'wr.hurt3'])); }
-    if (P.hp < 35 && P.hp > 0 && t - this.hurtT > 50) { this.hurtT = t; this.radio.say(pick(['ow.hurt1', 'ow.hurt2', 'ow.hurt3']), { delay: 1.2 }); }
+    // Wraith's own grunts: not every hit, never a machine gun of them. A bad landing hurts, but nobody has been hit
+    const fell = zone === 'fall';
+    if (amount > 6 && t - this.gruntT > 2.5 && (fell || Math.random() < 0.6)) { this.gruntT = t; this.ctx.audio.playVoice?.(amount > 30 && !fell ? 'wr.hurt4' : pick(['wr.hurt1', 'wr.hurt2', 'wr.hurt3'])); }
+    if (P.hp < 35 && P.hp > 0 && t - this.hurtT > 50) { this.hurtT = t; this.radio.say(fell ? 'ow.hurt1' : pick(['ow.hurt1', 'ow.hurt2', 'ow.hurt3']), { delay: 1.2 }); }
   }
 
   update(dt) {
