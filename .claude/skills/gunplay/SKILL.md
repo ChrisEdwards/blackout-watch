@@ -58,3 +58,7 @@ Change `CLS`, `PRIMARY`, `SIDEARM` at its top for another gun. Judge shape in `d
 - Inspect the port with the flash hidden, then check a normal first-person shot. Stacking the world sprite on the viewmodel flash obscured the G19 slide at 25 ms. Use `muzzleLight` alone for the player's world lighting.
 - Pin `yaw` on `ctx.ai.spawn` as well as `animate`. Random facing put the sun behind the AK in one of two identical runs. Use `--sheet --size 960x460 --run scripts/checks/rifle.js` for both sides, receiver and furniture.
 - Check the Armory pose separately from firing. The M9A3 measured 230 mm cocked and 217 mm hammer down. The profile check covers the starting pose and the action check covers recocking.
+
+## First-person hands
+- Run `npm run -s playtest -- drysea --size 840x490 --sheet --run scripts/checks/hands.js`. The hip view hid two floating MK18 fingertips. Check the far side and front-lit wrist before judging the grip.
+- Use a continuous sweep per finger and map [suede, mesh and guards](https://www.mechanix.com/us-en/tactical-and-military-gloves/MPT-72-008.html) into separate UV bands. Keep the moving index separate. The G19 went from 26 visible meshes to 24 at a cost of 5,740 extra triangles.

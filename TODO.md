@@ -1,5 +1,6 @@
 # Global Issues (level-agnostic)
 - [x] The loadout screen where you pick the archetype has too much on the screen. You have to scroll down to finish which is odd on a ps4 controller. Make it fit on one screen and perhaps split the choices between screens so the player can pick options without scrolling. Do what best-of-breed games do for these types of issues.
+- [x] The hands on the guns look very poor. Improve both the model and the textures so the hands and arms look absolutely realistic. Research how other games do this or how 3d models of hands are best accomplished in best-of-breed game development. Make it awesome and photo-realistic!
 
 # Level 1
 - [x] (M) Should not spawn with enemies directly around you. Enemies need to be cleared in the immediate area so you have time to get used to moving before being spotted and a grenade thrown at you. This happens immediately when entering the game sometimes and is frustrating.
@@ -67,4 +68,3 @@
 - [x] When you slide down a hill, you should slide for the duration of the hill, not the normal slide length. Take gravity into consideration.
 - [x] I can walk right into the boats. They don’t stop me.
 - [x] When I try to shoot a person on the ground I have a hard time hitting them when I am aimed right on them.
-- [ ] 

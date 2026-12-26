@@ -5,13 +5,14 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { patchMaterial } from '../render/shared.js';
 import { engraving, stamp, finishUV, wornFinish } from './finishes.js';
+import { hands } from './hands.js';
 
 let M = null;
 export function initWeaponMaterials(tex) {
   const poly = tex.get('polymer', 512),
     gm = tex.get('phosphate', 1024),
     fde = tex.get('fde', 512),
-    camo = tex.get('camo', 512);
+    camo = tex.get('clothCamo', 1024);
   const mk = (set, extra, key) =>
     patchMaterial(
       new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.orm, metalnessMap: set.orm, roughness: 1, metalness: 1, ...extra }),
@@ -28,8 +29,8 @@ export function initWeaponMaterials(tex) {
     metal: mk(gm, {}, 'metal'),
     fde: mk(fde, {}, 'fde'),
     od: mk(fde, { color: 0x89925e }, 'od'),
-    glove: mk(tex.get('leather', 512), { color: 0x736754, normalScale: new THREE.Vector2(0.45, 0.45), metalness: 0 }, 'glove'),
-    sleeve: mk(camo, { metalness: 0, color: 0xaaaaaa }, 'sleeve'),
+    glove: mk(tex.get('tacticalGlove', 1024), { vertexColors: true, normalScale: new THREE.Vector2(0.65, 0.65), metalness: 0 }, 'glove'),
+    sleeve: mk(camo, { metalness: 0, vertexColors: true, color: 0xd2d2c9 }, 'sleeve'),
     brass: patchMaterial(new THREE.MeshStandardMaterial({ color: 0x98733a, metalness: 0.68, roughness: 0.64 }), { fog: false, key: 'vmbrass' }),
     lens: new THREE.MeshPhysicalMaterial({
       color: 0x2a3a30,
@@ -623,76 +624,6 @@ function knurl(k, m, r, z, y, len, count = 36) {
     k.box(m, 1.9, 1.4, len, -r * Math.sin(a), y + r * Math.cos(a), z, 0, 0, 0, a);
   }
 }
-function hands(g, rightAt, leftAt, opts = {}) {
-  // right hand on the pistol grip, left on the handguard. Each forearm is a separate object that
-  // the weapon system aims from the wrist toward an off-screen elbow, so it bends at the wrist
-  // instead of swinging rigidly with every hand rotation.
-  const mkHand = (side, at) => {
-    const h = new THREE.Group();
-    h.position.copy(at.pos);
-    h.rotation.copy(at.rot);
-    const k = kit(h);
-    // Cupped palm, wrapped fingers with individual knuckle pads and a broad cuff.
-    const palm = new THREE.SphereGeometry(1, 18, 12).scale(23, 41, 49);
-    k.put(M.glove, palm, 0, -1, 0);
-    k.box(M.glove, 33, 67, 45, 0, 0, -16, 14);
-    if (side === 1) {
-      // Fit the index pad to this weapon's trigger in hand space. Keep it
-      // parented to the glove when the hand leaves the grip to cycle the M24.
-      const finger = assembly(h, 'index', 8, 25, -19);
-      const pad = g.userData.trigger.position.clone();
-      pad.y -= 0.014;
-      pad.z -= 0.013;
-      pad.sub(h.position).applyQuaternion(h.quaternion.clone().invert()).sub(h.userData.index.position).multiplyScalar(1000);
-      const joint = (a, b, r) => {
-        const axis = b.clone().sub(a);
-        const geo = new THREE.CapsuleGeometry(r, axis.length(), 3, 8);
-        geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize()));
-        const mid = a.clone().lerp(b, 0.5);
-        finger.put(M.glove, geo, mid.x, mid.y, mid.z);
-      };
-      const knuckle = new THREE.Vector3(1, pad.y * 0.7, pad.z * 0.7);
-      joint(new THREE.Vector3(), knuckle, 9);
-      joint(knuckle, pad, 8.5);
-      joint(pad, pad.clone().add(new THREE.Vector3(-12, -2, 4)), 8);
-      finger.done();
-    }
-    for (let i = side === 1 ? 1 : 0; i < 4; i++) {
-      const y = 27 - 18 * i,
-        reach = i === 3 ? 48 : 58;
-      const joint = (r, len, x, y, z, angle) => k.put(M.glove, new THREE.CapsuleGeometry(r, len, 3, 8), x, y, z, halfPi, 0, angle);
-      joint(9, 26, 0, y, -35, side * 0.1);
-      joint(8.7, 21, -side * 12, y, -reach, side * 1.08);
-      joint(8.3, 13, -side * 31, y, -reach + 2, side * 2);
-      k.box(M.polymer, 6, 14, 22, side * 15, y, -21, 2.5);
-    }
-    k.put(M.glove, new THREE.CapsuleGeometry(15, 37, 4, 10), -side * 12, 19, 9, 0.87, 0, side * 0.43);
-    k.put(M.glove, new THREE.CapsuleGeometry(11, 39, 4, 10), -side * 18, 32, -17, 1.45, 0, -side * 0.1);
-    k.drum(M.glove, 31, 35, 0, -11, 41, 0, -0.12, 34);
-    k.drum(M.polymer, 35, 17, 0, -9, 54, 0, -0.12, 36);
-    for (const z of [46, 59]) k.drum(M.glove, 36, 2, 0, -9, z, 0, -0.12, 36);
-    k.box(M.glove, 8, 27, 17, side * 33, -9, 54, 2);
-    k.done();
-    g.add(h);
-    // forearm sleeve: local +z runs from the wrist (z = 0) toward the elbow
-    const arm = new THREE.Group();
-    const sleeve = new THREE.CylinderGeometry(0.045, 0.036, 0.46, 12);
-    sleeve.rotateX(Math.PI / 2);
-    sleeve.translate(0, 0, 0.23);
-    part(arm, sleeve, M.sleeve, 0, 0, 0);
-    g.add(arm);
-    h.userData.arm = arm;
-    h.userData.wrist = new THREE.Vector3(0, -0.015, 0.05);
-    return h;
-  };
-  g.userData.rightHand = mkHand(1, rightAt);
-  g.userData.leftHand = mkHand(-1, leftAt);
-  if (opts.noLeft) {
-    g.userData.leftHand.visible = false;
-    g.userData.leftHand.userData.arm.visible = false;
-  }
-}
-
 // a loose item (round / shell / belt) the support hand carries while reloading; hidden unless animated
 function prop(g, name, build) {
   const o = new THREE.Group();
@@ -1502,34 +1433,34 @@ export function buildWeaponModel(kind) {
   if (kind === 'mk18') {
     ar15(g, true);
     holoSight(g, 0.02, 0.083);
-    hands(g, R(0.021, -0.065, 0.075, 0.25, 0, 0), R(-0.02, 0.005, -0.21, 0.1, 0.25, -0.5));
+    hands(g, R(0.021, -0.065, 0.075, 0.25, 0, 0), R(-0.030, -0.009, -0.21, -1.52, -1.79, 0.24), M);
   } else if (kind === 'm4') {
     ar15(g, false);
     lpvo(g, -0.06, 0.18, 0.118);
-    hands(g, R(0.021, -0.065, 0.075, 0.25, 0, 0), R(-0.005, -0.025, -0.23, 0.6, 0.0, -0.2));
+    hands(g, R(0.021, -0.065, 0.075, 0.25, 0, 0), R(-0.030, -0.009, -0.23, -1.52, -1.79, 0.24), M);
   } else if (kind === 'm24') {
     m24(g);
     lpvo(g, -0.12, 0.17, 0.1, true);
-    hands(g, R(0.022, -0.06, 0.1, 0.35, 0, 0), R(-0.02, -0.01, -0.25, 0.3, 0.1, -0.5));
+    hands(g, R(0.022, -0.06, 0.1, 0.35, 0, 0), R(-0.030, -0.009, -0.25, -1.52, -1.79, 0.24), M);
     prop(g, 'round', (o) => {
       part(o, cylz(0.0047, 0.05, 10), M.brass, 0, 0, 0.012);
       part(o, cylz(0.0001, 0.026, 10, 0.0042), M.metal, 0, 0, -0.026);
     });
   } else if (kind === 'm249') {
     saw(g);
-    hands(g, R(0.021, -0.07, 0.09, 0.3, 0, 0), R(-0.03, -0.015, -0.22, 0.4, 0.2, -0.6));
+    hands(g, R(0.021, -0.07, 0.09, 0.3, 0, 0), R(-0.030, -0.017, -0.22, -1.52, -1.79, 0.24), M);
   } else if (kind === 'benelli') {
     benelli(g);
     const hull = patchMaterial(new THREE.MeshStandardMaterial({ color: 0x9a1a10, roughness: 0.5 }), { fog: false, key: 'vmshell' });
 
-    hands(g, R(0.021, -0.07, 0.09, 0.3, 0, 0), R(-0.005, -0.01, -0.22, 0.4, 0.1, -0.3));
+    hands(g, R(0.021, -0.07, 0.09, 0.3, 0, 0), R(-0.030, -0.009, -0.22, -1.52, -1.79, 0.24), M);
     prop(g, 'shell', (o) => {
       part(o, cylz(0.0098, 0.052, 12), hull, 0, 0, -0.006);
       part(o, cylz(0.0102, 0.016, 12), M.brass, 0, 0, 0.026);
     });
   } else {
     pistolBody(g, kind);
-    hands(g, R(0.019, 0.01, 0.005, 0.27, -0.09, -0.12), R(-0.023, 0.005, -0.017, 0.29, 0.18, 0.18));
+    hands(g, R(0.019, 0.01, 0.005, 0.27, -0.09, -0.12), R(-0.029, -0.009, -0.008, 0.18, 0.06, 0.1), M, true);
   }
   flashMesh(g, g.userData.muzzle);
   const ud = g.userData;

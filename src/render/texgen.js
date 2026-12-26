@@ -858,6 +858,49 @@ export const RECIPES = {
       s.albedo = c; s.height = rib*0.5 + stitch*0.3 + fuzz*0.1; s.rough = 0.97; s.ao = 0.6 + 0.4*rib; s.metal = 0.0; s.alpha = 1.0;
       return s;
     }` },
+  // UV bands in weapons/hands.js. Keep seam relief, thread and wear registered
+  // to the same cut lines on the palm, digits and moulded knuckle pads.
+  tacticalGlove: { n: 2.6, src: /* glsl */`
+    Surf surf(vec2 uv){
+      Surf s;
+      float u=abs(uv.x-0.5), v=uv.y;
+      float grain=hash12(floor(uv*uRes))-0.5;
+      float nap=fbm(uv,64.,3)-0.5, dirt=fbm(uv,9.,4)-0.5;
+      float knit=sin(uv.x*1068.14+1.5*sin(v*1120.))*cos(v*860.);
+      float edge=u-0.185+0.036*cos(22.*v)+0.012*sin(v*52.);
+      float cut=min(-edge,0.32-v-0.05*cos(u*19.));
+      float run=v*61.;
+      if(v>0.5){
+        cut=min((0.255-u)*0.35,0.713-v+0.012*cos(u*13.));
+        run=v*88.;
+      }
+      float suede=1.-smoothstep(-0.002,0.002,cut);
+      float seam=abs(cut);
+      float rubber=0.;
+      if(v>0.34 && v<0.5){
+        seam=abs(abs(v-0.433)-0.049);
+        run=uv.x*66.;
+        rubber=1.-smoothstep(0.047,0.05,abs(v-0.433));
+      }
+      if(v>0.81){
+        rubber=1.;
+        seam=abs(v-0.90)>0.026 ? abs(fract(v*60.)-0.5)*0.016 : 0.1;
+      }
+      float groove=1.-smoothstep(0.001,0.005,seam);
+      float thread=(1.-smoothstep(0.0007,0.0026,abs(seam-0.009)))*
+                   smoothstep(0.08,0.22,abs(fract(run)-0.5))*step(v,0.81);
+      float wear=smoothstep(0.10,0.38,dirt+nap*0.6+0.2*(1.-smoothstep(0.,0.024,seam)));
+      vec3 c=mix(vec3(0.61,0.52,0.38),vec3(0.45,0.36,0.26),suede);
+      c=mix(c,vec3(0.31,0.26,0.20),rubber);
+      float relief=mix(knit*0.14,nap*0.35,suede)*(1.-rubber)+grain*0.16;
+      c*=1.+relief+0.36*dirt-0.5*groove;
+      c=mix(c,vec3(0.77,0.66,0.48),0.23*wear+0.67*thread);
+      s.albedo=c;
+      s.height=0.5+relief-0.28*groove+0.24*thread;
+      s.rough=0.9-0.19*rubber-0.1*wear;
+      s.ao=1.-0.46*groove; s.metal=0.; s.alpha=1.;
+      return s;
+    }` },
   // roughout leather / suede (boots, gloves). Tile = 0.2 m.
   leather: { n: 3.5, src: /* glsl */`
     Surf surf(vec2 uv){
