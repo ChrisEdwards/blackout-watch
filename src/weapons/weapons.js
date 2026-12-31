@@ -81,7 +81,7 @@ export class WeaponSystem {
     const P = this.player, w = this.w, def = w.def, ctx = this.ctx;
     this.clock.tick(dt); // the cyclic-rate clock (fireClock.js)
     this.throwCD = Math.max(0, this.throwCD - dt);
-    const canAct = !blocked && P.alive && P.healing === 0;
+    const canAct = !blocked && P.alive && P.healing === 0 && !P.shifting; // getting down or up takes both hands
     // ---- state machine ----
     this.stateT += dt;
     if (this.state === 'reload') this._updateReload(dt);
@@ -234,7 +234,7 @@ export class WeaponSystem {
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
     const moving = Math.min(1, P.speed / 5);
-    const hipSpread = def.hipSpread * (1 + moving * 0.8) * (P.stance === 'crouch' ? 0.7 : 1) * (P.onGround ? 1 : 2) + this.spreadBloom;
+    const hipSpread = def.hipSpread * (1 + moving * 0.8) * (P.stance === 'prone' ? 0.5 + P.crawlK * 0.6 : P.stance === 'crouch' ? 0.7 : 1) * (P.onGround ? 1 : 2) + this.spreadBloom;
     const spread = lerp(hipSpread, 0, ease(this.ads)) * DEG;
     const muzzle = this.muzzleWorld();
     const pellets = def.pellets || 1;
@@ -250,7 +250,9 @@ export class WeaponSystem {
     this.spreadBloom = Math.min(3, this.spreadBloom + 0.35);
     // recoil
     const k = recoilKick(def, w.shots - 1);
-    const stab = (P.stance === 'crouch' ? 0.78 : 1) * (def.bipod && P.stance === 'crouch' && this.ads > 0.5 ? 0.5 : 1) * lerp(1, 0.8, this.ads);
+    // both elbows on the ground, and the M249's bipod planted
+    const low = P.stance === 'prone' ? 0.6 : P.stance === 'crouch' ? 0.78 : 1;
+    const stab = low * (def.bipod && low < 1 && this.ads > 0.5 ? 0.5 : 1) * lerp(1, 0.8, this.ads);
     P.addRecoil(k.v * stab, k.h * stab);
     this.kickVel += def.kind === 'sniper' || def.kind === 'shotgun' ? 2.4 : 0.9;
     this.kickRotVel += def.kind === 'sniper' || def.kind === 'shotgun' ? 9 : 3 + Math.random();
@@ -340,7 +342,7 @@ export class WeaponSystem {
     const hold = def.holdBreath && this.ads > 0.6 && input.act('holdBreath');
     this.holdBreath = hold ? Math.min(4, this.holdBreath + dt) : Math.max(0, this.holdBreath - dt * 0.5);
     const steady = hold && this.holdBreath < 3.5 ? 0.15 : (this.holdBreath >= 3.5 ? 1.8 : 1);
-    const bAmp = (def.kind === 'sniper' ? 0.0035 : 0.0014) * steady * (P.stance === 'crouch' ? 0.6 : 1) * (1 + P.suppression) * (1 + (1 - P.stamina / P.staminaMax) * 1.5);
+    const bAmp = (def.kind === 'sniper' ? 0.0035 : 0.0014) * steady * (P.stance === 'prone' ? 0.3 : P.stance === 'crouch' ? 0.6 : 1) * (1 + P.suppression) * (1 + (1 - P.stamina / P.staminaMax) * 1.5);
     const bx = Math.sin(this.time * 0.9) * bAmp + Math.sin(this.time * 2.1) * bAmp * 0.3;
     const by = Math.sin(this.time * 1.4 + 1) * bAmp * 0.8;
     // breathing actually moves the aim when ADS (subtle, learnable)
@@ -357,7 +359,7 @@ export class WeaponSystem {
     let rx = 0, ry = 0, rz = 0;
     // pose blends ride critically damped springs: they ease in and out, so a sprint ending (or a throw) never pops the gun
     this.sprintPose = spring(this._sprS ??= { x: 0, v: 0 }, P.sprinting && this.state !== 'reload' ? 1 : 0, 13, dt);
-    this.lowered = spring(this._lowS ??= { x: 0, v: 0 }, P.healing > 0 || this.state === 'throw' ? 1 : 0, 13, dt);
+    this.lowered = spring(this._lowS ??= { x: 0, v: 0 }, P.healing > 0 || this.state === 'throw' || (P.shifting && this.state !== 'reload') ? 1 : 0, 13, dt);
     const sp = this.sprintPose;
     pos.x += -0.06 * sp; pos.y += -0.05 * sp; rx += -0.35 * sp; ry += 0.75 * sp; rz += 0.25 * sp;
     // state animations
@@ -406,6 +408,12 @@ export class WeaponSystem {
     rz += (Math.random() - 0.5) * this.kickRot * 0.003;
     // tilt with strafe
     rz += P.roll * 1.5 * (1 - a);
+    // a lean starts at the hips, so the gun trails the head and then settles canted a touch further over
+    rz += (P.leanS.v * 0.018 - P.lean * 0.05) * (1 - a * 0.8); pos.x -= P.leanS.v * 0.0035 * (1 - a * 0.7);
+    // prone: propped on the elbows, rolled in off the ground; crawling, the gun rides up across the forearms, side to side
+    const lie = P.proneK * (1 - a) * (1 - g), crawl = P.crawlK * lie, elbow = Math.sin(Math.PI * P.crawlT);
+    rz += 0.16 * lie + 0.1 * elbow * crawl; pos.y += 0.022 * lie - 0.05 * crawl + 0.02 * Math.abs(elbow) * crawl;
+    ry += 0.42 * crawl; rx += -0.1 * crawl; pos.x += (-0.03 + 0.03 * elbow) * crawl;
     const age = this.time - (w.firedAt ?? -Infinity);
     const impulse = poseAction(w, age, this.state, t, input.act('fire'), this.clock.cooldown);
     pos.z += 0.017 * impulse * (1 - a * 0.62);
@@ -631,14 +639,14 @@ export class Throwables {
   explode(pos, owner = 'player') {
     const ctx = this.ctx;
     ctx.fx.explosion(pos, 1);
-    ctx.audio.play3D('explosion', pos, { volume: 1.2, reverb: 1.0, maxDist: 800, absorb: 300, hrtf: true });
+    ctx.audio.play3D('explosion', pos, { volume: 1.2, reverb: 1.0, maxDist: 800, absorb: 300 });
     ctx.events.emit('noise', { pos: pos.clone(), radius: 220, kind: 'explosion' });
     ctx.ai?.explosionDamage(pos, 9, 150, owner);
     const P = ctx.player;
     const d = P.camera.position.distanceTo(pos);
     if (d < 9) {
       const blocked = ctx.physics.segmentBlocked(pos.clone().add(new THREE.Vector3(0, 0.3, 0)), P.camera.position, { noTerrain: false });
-      const dmg = 150 * Math.pow(1 - d / 9, 1.6) * (blocked ? 0.25 : 1);
+      const dmg = 150 * Math.pow(1 - d / 9, 1.6) * (blocked ? 0.25 : 1) * (P.stance === 'prone' && d > 2.5 ? 0.6 : 1); // flat on the ground, most of it goes over you
       if (dmg > 1) P.takeDamage(dmg, pos, 'torso');
     }
     if (d < 30) { P.shake(Math.max(0, 1 - d / 30) * 0.9); ctx.hearingLoss = Math.max(ctx.hearingLoss || 0, Math.max(0, 1 - d / 20)); }

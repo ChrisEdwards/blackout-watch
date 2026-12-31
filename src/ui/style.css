@@ -180,6 +180,11 @@ canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
 #meds b { color: var(--text); font-family: var(--mono); font-size: 16px; margin-left: 4px; }
 #meds .k, #gadgets .k { font-family: var(--mono); font-size: 10px; color: var(--amber); border: 1px solid rgba(255,179,71,0.4); padding: 0 4px; margin-right: 4px; letter-spacing: 0.05em; }
 #meds .k { margin: 0 0 0 -8px; align-self: center; }
+#stance { position: absolute; left: 312px; bottom: 0; width: 46px; height: 46px; fill: var(--text); stroke: var(--text); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; filter: drop-shadow(0 0 3px rgba(0,0,0,0.6)); }
+#stance path { fill: none; } #stance circle { stroke: none; }
+#stance .lean { transform-origin: 24px 44px; }
+#stance .lean > g { opacity: 0; transition: opacity 0.16s; }
+#stance[data-pose=stand] .stand, #stance[data-pose=crouch] .crouch, #stance[data-pose=prone] .prone { opacity: 1; }
 #classTag { font-family: var(--mono); font-size: 11px; letter-spacing: 0.3em; color: var(--amber); margin-bottom: 4px; }
 #weapon { position: absolute; right: 28px; bottom: 26px; text-align: right; }
 #wName { font-size: 18px; letter-spacing: 0.16em; font-weight: 600; }
@@ -345,7 +350,9 @@ canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
 .mouse .mb[data-code=Mouse4] text, .mouse .mb[data-code=Mouse3] text { text-anchor: end; }
 .mouse .mb.hot path { fill: color-mix(in srgb, var(--cc, var(--amber)) 45%, transparent); filter: drop-shadow(0 0 6px var(--cc, var(--amber))); }
 .ctl-sub { font-family: var(--mono); font-size: 11px; letter-spacing: 0.35em; color: var(--amber); margin-top: 10px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
-.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.modes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.modes button { padding-left: 0; padding-right: 0; letter-spacing: 0.08em; }
+.modes span, .modes label { letter-spacing: 0.08em; white-space: nowrap; }
 .mode span { display: block; font-size: 13px; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; margin-bottom: 4px; }
 .seg { display: flex; border: 1px solid var(--line); }
 .seg button { flex: 1; background: none; border: none; color: var(--dim); font-family: var(--mono); font-size: 11px; letter-spacing: 0.18em; padding: 6px 0; cursor: pointer; transition: all 0.12s; }

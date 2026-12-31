@@ -4,7 +4,7 @@
 // actual layout (AZERTY shows Z where QWERTY shows W) via navigator.keyboard.getLayoutMap().
 
 const STORE = 'blackoutwatch.controls';
-const VERSION = 2; // 2: Interact moved from F to E
+const VERSION = 3; // 2: Interact moved from F to E. 3: Q and E lean, so Interact is F again and the gadget is T
 
 // id, short tag (keyboard map), label, category, default [primary, alternate], optional hint
 export const ACTIONS = [
@@ -14,6 +14,9 @@ export const ACTIONS = [
   { id: 'moveRight', short: 'RIGHT', label: 'Strafe right', cat: 'movement', def: ['KeyD', 'ArrowRight'] },
   { id: 'sprint', short: 'SPRINT', label: 'Tactical sprint', cat: 'movement', def: ['ShiftLeft', null] },
   { id: 'crouch', short: 'CROUCH', label: 'Crouch / slide', cat: 'movement', def: ['KeyC', 'ControlLeft'], hint: 'Press while sprinting to slide' },
+  { id: 'prone', short: 'PRONE', label: 'Go prone / dive', cat: 'movement', def: ['KeyZ', null], hint: 'Press while sprinting to dive. Crouch rises to a crouch' },
+  { id: 'leanLeft', short: 'LEAN L', label: 'Lean left', cat: 'movement', def: ['KeyQ', null] },
+  { id: 'leanRight', short: 'LEAN R', label: 'Lean right', cat: 'movement', def: ['KeyE', null] },
   { id: 'jump', short: 'JUMP', label: 'Jump', cat: 'movement', def: ['Space', null] },
   { id: 'fire', short: 'FIRE', label: 'Fire', cat: 'combat', def: ['Mouse0', null] },
   { id: 'aim', short: 'ADS', label: 'Aim down sights', cat: 'combat', def: ['Mouse2', null] },
@@ -24,10 +27,10 @@ export const ACTIONS = [
   { id: 'sidearm', short: 'SIDE', label: 'Sidearm', cat: 'combat', def: ['Digit2', null] },
   { id: 'swapWeapon', short: 'SWAP', label: 'Swap weapon', cat: 'combat', def: [null, null], hint: 'Toggles primary / sidearm (mouse wheel also swaps)' },
   { id: 'grenade', short: 'NADE', label: 'Throw grenade', cat: 'gear', def: ['KeyG', null] },
-  { id: 'gadget', short: 'GADGET', label: 'Class gadget', cat: 'gear', def: ['KeyQ', null], hint: 'Pulse dart (Recon) · claymore (Support)' },
+  { id: 'gadget', short: 'GADGET', label: 'Class gadget', cat: 'gear', def: ['KeyT', null], hint: 'Pulse dart (Recon) · claymore (Support)' },
   { id: 'ammoCrate', short: 'CRATE', label: 'Deploy ammo crate', cat: 'gear', def: ['KeyX', null] },
   { id: 'heal', short: 'MED', label: 'Apply med-pouch', cat: 'gear', def: ['KeyH', null] },
-  { id: 'interact', short: 'USE', label: 'Interact (hold)', cat: 'gear', def: ['KeyE', null], hint: 'Plant, loot crates, board' },
+  { id: 'interact', short: 'USE', label: 'Interact (hold)', cat: 'gear', def: ['KeyF', null], hint: 'Plant, loot crates, board' },
   { id: 'map', short: 'MAP', label: 'Tactical map', cat: 'interface', def: ['KeyM', 'Tab'] },
 ];
 export const ACTION = Object.fromEntries(ACTIONS.map(a => [a.id, a]));
@@ -45,6 +48,8 @@ export const RESERVED = new Set(['Escape']);
 export const MODE_ACTIONS = [
   { id: 'aim', label: 'Aim down sights', def: 'hold' },
   { id: 'crouch', label: 'Crouch', def: 'toggle' },
+  { id: 'prone', label: 'Prone', def: 'toggle' },
+  { id: 'lean', label: 'Lean', def: 'hold' },
   { id: 'sprint', label: 'Sprint', def: 'hold' },
 ];
 
@@ -56,23 +61,40 @@ export const PRESETS = {
     name: 'ESDF · more keys under the fingers',
     binds: P({
       moveForward: ['KeyE', 'ArrowUp'], moveBack: ['KeyD', 'ArrowDown'], moveLeft: ['KeyS', 'ArrowLeft'], moveRight: ['KeyF', 'ArrowRight'],
-      sprint: ['ShiftLeft', null], crouch: ['KeyA', 'KeyV'], jump: ['Space', null],
+      sprint: ['ShiftLeft', null], crouch: ['KeyA', 'KeyV'], prone: ['KeyX', null], leanLeft: ['KeyW', null], leanRight: ['KeyR', null], jump: ['Space', null],
       fire: ['Mouse0', null], aim: ['Mouse2', null], holdBreath: ['ShiftLeft', null],
-      reload: ['KeyR', null], fireMode: ['KeyB', null], primary: ['Digit2', null], sidearm: ['Digit3', null], swapWeapon: ['Digit1', null],
-      grenade: ['KeyT', null], gadget: ['KeyW', null], ammoCrate: ['KeyC', null], heal: ['KeyH', null], interact: ['KeyG', null], map: ['KeyM', 'Tab'],
+      reload: ['KeyT', null], fireMode: ['KeyB', null], primary: ['Digit2', null], sidearm: ['Digit3', null], swapWeapon: ['Digit1', null],
+      grenade: ['KeyH', null], gadget: ['KeyY', null], ammoCrate: ['KeyC', null], heal: ['KeyJ', null], interact: ['KeyG', null], map: ['KeyM', 'Tab'],
     }),
   },
   southpaw: {
     name: 'Left-handed · IJKL, mouse on the left',
     binds: P({
       moveForward: ['KeyI', 'ArrowUp'], moveBack: ['KeyK', 'ArrowDown'], moveLeft: ['KeyJ', 'ArrowLeft'], moveRight: ['KeyL', 'ArrowRight'],
-      sprint: ['ShiftRight', null], crouch: ['KeyN', 'ControlRight'], jump: ['Space', null],
+      sprint: ['ShiftRight', null], crouch: ['KeyN', 'ControlRight'], prone: ['Slash', null], leanLeft: ['KeyU', null], leanRight: ['KeyO', null], jump: ['Space', null],
       fire: ['Mouse0', null], aim: ['Mouse2', null], holdBreath: ['ShiftRight', null],
-      reload: ['KeyU', null], fireMode: ['KeyB', null], primary: ['Digit7', null], sidearm: ['Digit8', null], swapWeapon: [null, null],
-      grenade: ['KeyY', null], gadget: ['KeyO', null], ammoCrate: ['Period', null], heal: ['KeyP', null], interact: ['KeyH', null], map: ['KeyM', 'Backslash'],
+      reload: ['KeyY', null], fireMode: ['KeyB', null], primary: ['Digit7', null], sidearm: ['Digit8', null], swapWeapon: [null, null],
+      grenade: ['KeyG', null], gadget: ['KeyT', null], ammoCrate: ['Period', null], heal: ['KeyP', null], interact: ['KeyH', null], map: ['KeyM', 'Backslash'],
     }),
   },
 };
+
+/** Bring controls saved by an older version up to date: whoever kept a default moves with it, and nobody's own choice is overruled. */
+function migrate(B, v) {
+  const at = (id, code) => B[id][0] === code && !B[id][1], used = code => Object.values(B).some(p => p.includes(code));
+  // a whole preset, as it was, becomes that preset as it is now (told apart by the keys that had to move)
+  if (B.moveForward[0] === 'KeyE' && B.moveBack[0] === 'KeyD') {
+    if (B.gadget[0] === 'KeyW' && B.reload[0] === 'KeyR' && B.grenade[0] === 'KeyT') { Object.assign(B, structuredClone(PRESETS.esdf.binds)); return; }
+  } else if (B.moveForward[0] === 'KeyI' && B.moveBack[0] === 'KeyK') {
+    if (B.gadget[0] === 'KeyO' && B.reload[0] === 'KeyU' && B.grenade[0] === 'KeyY') { Object.assign(B, structuredClone(PRESETS.southpaw.binds)); return; }
+  }
+  // the lean keys push out only the two actions that sat on Q and E by default
+  for (const id of ['prone', 'leanLeft', 'leanRight']) B[id] = [null, null];
+  if (at('interact', v === 1 ? 'KeyF' : 'KeyE') && (v === 1 || !used('KeyF'))) B.interact[0] = 'KeyF';
+  if (at('gadget', 'KeyQ') && !used('KeyT')) B.gadget[0] = 'KeyT';
+  // a new action takes its default key only if that is free; otherwise the menu flags it as unbound
+  for (const [id, code] of [['leanLeft', 'KeyQ'], ['leanRight', 'KeyE'], ['prone', 'KeyZ']]) if (!used(code)) B[id][0] = code;
+}
 
 const MOUSE_LABEL = ['LMB', 'MMB', 'RMB', 'MOUSE 4', 'MOUSE 5'];
 const NAMED = {
@@ -100,13 +122,11 @@ export class Bindings {
     try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { saved = null; }
     this.binds = structuredClone(DEFAULT_BINDS);
     this.modes = Object.fromEntries(MODE_ACTIONS.map(m => [m.id, m.def]));
-    if (saved && (saved.v === 1 || saved.v === VERSION)) {
+    if (saved && saved.v >= 1 && saved.v <= VERSION) {
       // only accept actions that still exist; new actions keep their defaults
       for (const [id, pair] of Object.entries(saved.binds || {})) if (ACTION[id] && Array.isArray(pair)) this.binds[id] = [pair[0] ?? null, pair[1] ?? null];
       for (const m of MODE_ACTIONS) if (saved.modes?.[m.id] === 'hold' || saved.modes?.[m.id] === 'toggle') this.modes[m.id] = saved.modes[m.id];
-      // everyone still on the old default moves to E with it, unless they use E for something else
-      const B = this.binds, use = B.interact;
-      if (saved.v === 1 && use[0] === 'KeyF' && !use[1] && !Object.values(B).flat().includes('KeyE')) use[0] = 'KeyE';
+      if (saved.v < VERSION) migrate(this.binds, saved.v);
     }
     this._index();
   }

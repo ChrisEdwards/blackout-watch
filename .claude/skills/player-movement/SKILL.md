@@ -1,6 +1,6 @@
 ---
 name: player-movement
-description: How walking, stairs, jumping, sliding, railings and the eye camera work in this game, and how to prove a change with numbers. Use when changing `src/player/` or movement in `src/world/physics.js`, building stairs or railings, or when movement shakes, sticks, slips or feels wrong.
+description: How walking, stairs, jumping, sliding, leaning, going prone, railings and the eye camera work in this game, and how to prove a change with numbers. Use when changing `src/player/` or movement in `src/world/physics.js`, building stairs or railings, or when movement shakes, sticks, slips or feels wrong.
 ---
 
 # Player movement
@@ -22,6 +22,15 @@ About a minute. Run it before you touch anything: most movement complaints show 
 | Slide on flat / 12° down / 12° up | 0.6 s / the whole hill / 0.4 s | always ≤ 0.9 s |
 | Pushes through stair and guard rails | 0 on drawn rails | about half |
 
+Leaning and prone: `--hud --sheet --size 640x360 --run scripts/checks/stances.js` (13 s, either level). Keys and pad: `scripts/checks/controls.js`.
+
+| Number | Now |
+|---|---|
+| Lean, standing / crouched / prone | 0.46 / 0.40 / 0.30 m, 13° / 12° / 9°, 90% there in 0.27 s |
+| Closest the leaning eye comes to a wall | 20 cm |
+| Down to prone / up again | 0.62 / 0.58 s, eye 1.64 → 0.34 m, crawl 1.1 m/s |
+| What shows, standing / prone from the front | 0.86 / 0.19 m² |
+
 ## Rules
 
 - **Stairs are a ramp for bodies and treads for everything else.** Smoothing the camera over real treads always leaves either
@@ -41,10 +50,19 @@ About a minute. Run it before you touch anything: most movement complaints show 
 - `takeDamage` zone `'fall'` must never trigger a line about being hit (`src/mission/comms.js`).
 - Changing a default key: bump `VERSION` in `src/core/bindings.js` and move saved players who still have the old default.
 
+- **A lean moves the eye and the body that can be hit, not the feet.** Feeler rays shorten it at walls. `P.hitShapes()` is what bullets
+  hit and `P.aimPoint()` what soldiers see and aim at. Anything that needs the player's body asks those two, never `pos` + a height.
+- **Prone has length.** The legs swing out of walls and the body lies on the slope. It won't start on steep ground or in deep water, and it won't
+  stand up under a low roof. No firing while `P.shifting`.
+- **A dive needs a fresh sprint press to get up again**: with sprint still held, players landed and stood straight back up.
+
 ## Traps
 
+- Prone fits where nothing did before. After adding props or floors run `scripts/checks/crawlspaces.js`: it found the mill's slab was hollow.
+
 - After changing stairs, doors on the ship or `resolve`, run `--run .claude/skills/player-movement/boarders.js` (30 s): 28 soldiers on the
-  hold's timetable. 27 or 28 arrive; one now and then is jostled off a stair's foot and stays below. Send them in waves, as the mission does:
+  hold's timetable. 26 to 28 arrive, by the seed; one now and then is jostled off a stair's foot and stays below. Any
+  extra `Math.random` call shifts the dice, so compare trees by `SEED`, not by one run (25 against 28 was only luck). Send them in waves, as the mission does:
   two squads on the same spot jam by themselves.
 - Keep a route point 1 m from any open doorway it only passes. The ring round it (0.75 m) let soldiers through the door and into the wall behind.
 - To block a way for a while, use a full collider for the gate and `playerClip` for the panels beside it. Then try it: 324 pushes (walk,

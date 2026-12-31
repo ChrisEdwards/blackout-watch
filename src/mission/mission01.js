@@ -196,13 +196,13 @@ export class Mission01 {
     setTimeout(() => ctx.fx.explosion(p.clone().add(v3(-3, 0.5, 1)), 2.2), 250);
     ctx.fx.addFire(p.clone().add(v3(0, -0.6, 0)), 1.6, 600);
     if (ctx.audio.has('explosionBig')) {
-      ctx.audio.play3D('explosionBig', p, { volume: 1.7, reverb: 1.0, maxDist: 1200, absorb: 400, hrtf: true });
+      ctx.audio.play3D('explosionBig', p, { volume: 1.7, reverb: 1.0, maxDist: 1200, absorb: 400 });
       ctx.audio.play3D('explosion', p, { volume: 0.8, reverb: 1.0, maxDist: 1200, absorb: 400, rate: 0.8, delay: 0.25 });
     } else {
-      ctx.audio.play3D('explosion', p, { volume: 1.6, reverb: 1.2, maxDist: 1200, absorb: 400, rate: 0.7, hrtf: true });
+      ctx.audio.play3D('explosion', p, { volume: 1.6, reverb: 1.2, maxDist: 1200, absorb: 400, rate: 0.7 });
       ctx.audio.play3D('explosion', p, { volume: 1.0, reverb: 1.2, maxDist: 1200, absorb: 400, rate: 0.55, delay: 0.3 });
     }
-    st.tanker.fireLoop = ctx.audio.loop('fireLoop', { pos: p, volume: 1.0, ref: 6, reverb: 0.2 });
+    st.tanker.fireLoop = ctx.audio.loop('fireLoop', { pos: p, volume: 1.0, ref: 6, size: 4, reverb: 0.2 });
     // scorch + tilt the wreck
     st.tanker.model.scorch(1);
     st.tanker.group.rotation.x += 0.07; st.tanker.group.position.y -= 0.22; // tyres burnt out, the rig settles onto one side

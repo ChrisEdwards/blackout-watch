@@ -21,12 +21,15 @@ export class HUD {
       <div id="markers"></div>
       <div id="dmgs"></div>
       <div id="detects"></div>
-      <div id="prompt" class="hidden"><span class="key">E</span><span class="txt"></span><div class="ring"><i></i></div></div>
+      <div id="prompt" class="hidden"><span class="key">F</span><span class="txt"></span><div class="ring"><i></i></div></div>
       <div id="healBar" class="hidden">APPLYING TOURNIQUET<div class="bar"><i></i></div></div>
       <div id="radio" style="opacity:0"><span class="who"></span><span class="txt"></span></div>
       <div id="toasts"></div>
       <div id="oob" class="hidden">RETURN TO THE MISSION AREA</div>
-      <div id="vitals"><div id="classTag"></div><div id="hpRow"><div id="hpNum">100</div><div id="hpBar"></div></div><div id="stam"><i></i></div><div id="meds"></div></div>
+      <div id="vitals"><svg id="stance" viewBox="0 0 48 48" aria-hidden="true"><g class="lean">
+        <g class="stand"><circle cx="24" cy="7" r="4"/><path d="M24 12 V28 M24 28 L19 44 M24 28 L29 44 M24 16 L33 21 M24 16 L18 25"/></g>
+        <g class="crouch"><circle cx="25" cy="17" r="4"/><path d="M24 22 L20 34 M20 34 L31 33 L29 44 M20 34 L14 44 M24 25 L34 28"/></g>
+        <g class="prone"><circle cx="37" cy="31" r="4"/><path d="M32 35 L18 39 L4 42 M31 36 L36 43 L43 41"/></g></g></svg><div id="classTag"></div><div id="hpRow"><div id="hpNum">100</div><div id="hpBar"></div></div><div id="stam"><i></i></div><div id="meds"></div></div>
       <div id="weapon"><div id="wMode"></div><div id="wName"></div><div id="wCal"></div><div id="ammo"></div><div id="gadgets"></div></div>
       <div id="fps" class="hidden"></div>
     `;
@@ -144,6 +147,9 @@ export class HUD {
     $('#hpBar').classList.toggle('low', P.hp < 35);
     $('#stam i').style.width = (P.stamina / P.staminaMax * 100) + '%';
     $('#stam').classList.toggle('winded', !!P.winded);
+    const st = this._stanceEl ??= $('#stance'), pose = P.stance === 'slide' ? 'crouch' : P.stance;
+    if (st.dataset.pose !== pose) st.dataset.pose = pose;
+    st.firstElementChild.style.transform = `rotate(${(P.lean * (pose === 'prone' ? 9 : 20)).toFixed(1)}deg)`;
     $('#classTag').textContent = `${P.cls.name} · ${P.cls.tier}`;
     // weapon
     const wp = W.w, def = wp.def;
@@ -168,8 +174,8 @@ export class HUD {
     $('#meds').innerHTML = `MED-POUCH <b>${P.meds}</b><span class="k">${esc(B ? B.labelFor('heal') : 'H')}</span>`;
     // crosshair: dynamic gap, hidden in ADS / sprint
     const ch = $('#crosshair');
-    const gap = 6 + P.speed * 1.4 + W.spreadBloom * 4 + (P.onGround ? 0 : 10);
-    ch.style.opacity = W.ads > 0.4 || P.sprinting || W.scoped ? 0 : 0.85;
+    const gap = (P.stance === 'prone' ? 4 : 6) + P.speed * 1.4 + W.spreadBloom * 4 + (P.onGround ? 0 : 10);
+    ch.style.opacity = W.ads > 0.4 || P.sprinting || W.scoped || P.shifting ? 0 : 0.85;
     const [, l, r, t, b] = ch.children;
     l.style.cssText = `width:7px;height:2px;left:${-gap - 7}px;top:-1px`; r.style.cssText = `width:7px;height:2px;left:${gap}px;top:-1px`;
     t.style.cssText = `width:2px;height:7px;left:-1px;top:${-gap - 7}px`; b.style.cssText = `width:2px;height:7px;left:-1px;top:${gap}px`;
@@ -306,7 +312,7 @@ export class HUD {
     if (it && it.target) {
       pe.classList.remove('hidden');
       pe.querySelector('.txt').textContent = it.target.prompt.toUpperCase();
-      pe.querySelector('.key').textContent = ctx.bindings ? ctx.bindings.labelFor('interact') : 'E';
+      pe.querySelector('.key').textContent = ctx.bindings ? ctx.bindings.labelFor('interact') : 'F';
       pe.querySelector('.ring i').style.width = (it.progress * 100) + '%';
     } else pe.classList.add('hidden');
     // healing

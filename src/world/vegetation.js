@@ -709,7 +709,7 @@ export function createGrass(ctx, look = {}) {
     vertHook: vs => vs
       .replace('#include <common>', `#include <common>
         attribute vec4 aOff; varying float vGT; varying vec3 vGCol;
-        uniform sampler2D uHeightTex; uniform sampler2D uMaskTex; uniform sampler2D uMask2Tex; uniform vec2 uTerrainOrigin; uniform float uTerrainSize; uniform vec3 uPlayerPos; uniform vec4 uNoGrass[8];
+        uniform sampler2D uHeightTex; uniform sampler2D uMaskTex; uniform sampler2D uMask2Tex; uniform vec2 uTerrainOrigin; uniform float uTerrainSize; uniform vec3 uPlayerPos; uniform float uPlayerLie; uniform vec4 uNoGrass[8];
         float terrainH(vec2 p){
           vec2 g = p - uTerrainOrigin; vec2 i = floor(g); vec2 f = g - i;
           ivec2 c = ivec2(i);
@@ -733,7 +733,8 @@ export function createGrass(ctx, look = {}) {
         float gHide = step(hgt, 0.004);
         float yaw = aOff.z * 47.0;
         float t = position.y;
-        vec3 bp = vec3(position.x * (0.028 + 0.022 * aOff.w), 0.0, 0.0);
+        float pressed = 1.0 - 0.88 * uPlayerLie * smoothstep(1.7, 0.8, length(wxz - uPlayerPos.xz)); hgt *= pressed;
+        vec3 bp = pressed * vec3(position.x * (0.028 + 0.022 * aOff.w), 0.0, 0.0);
         bp = vec3(bp.x * cos(yaw), 0.0, bp.x * sin(yaw));
         vec3 base = vec3(wxz.x, terrainH(wxz), wxz.y);
         vec3 tip = base + vec3(0.0, hgt, 0.0);

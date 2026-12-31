@@ -26,6 +26,7 @@ export const U = {
   uTerrainSize: { value: 441 },
   uPush: { value: new THREE.Vector4(0, -1000, 0, 0) },   // xyz pos, w strength (rotor downwash)
   uPlayerPos: { value: new THREE.Vector3() },
+  uPlayerLie: { value: 0 }, // 1 = prone: grass presses flat under the body and in front of the eye
   // axis-aligned footprints (cx, cz, half x, half z) where the procedural grass field never grows: slabs and floors
   uNoGrass: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) },
   // camera-occluder dither: xyz subject the camera must see, w strength; radii (core, soft) round the sight line

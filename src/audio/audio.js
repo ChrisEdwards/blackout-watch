@@ -1,6 +1,8 @@
 // Procedural audio: every sound is synthesized at load (no assets). Layered gunshots with a valley
 // convolution reverb + ridge echoes, speed-of-sound delay, distance air absorption, surface footsteps,
 // brass casings (rock vs mud), weather beds (rain / gusting wind), heartbeat & breathing.
+// Everything in the world is a voice in 3D (_place): binaural on headphones, routed round walls and through doorways
+// (propagation.js) and, if it lasts, re-routed as it and you move.
 import * as THREE from 'three';
 import { analyzeTake, toneMatch } from './takeAnalysis.js';
 
@@ -313,20 +315,48 @@ function makeRoomIR(ctx) {
   return ir;
 }
 
+// A steel ship's hold (about 25 x 16 x 8 m): sparse, hard early echoes, then a long ringing decay that keeps its brightness
+// and hums on the plates' own low modes.
+function makeHallIR(ctx) {
+  const sr = ctx.sampleRate, ir = ctx.createBuffer(2, Math.floor(2.4 * sr), sr);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = ir.getChannelData(ch); let y = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr, k = Math.exp(-6.9 * t / 1.9) * Math.min(1, t / 0.03);
+      y += ((Math.random() * 2 - 1) * k - y) * (0.16 + 0.6 * Math.exp(-t * 2.2)); d[i] = y * 0.42;
+      for (const [f, g] of [[87, 0.05], [143, 0.035], [231, 0.02]]) d[i] += Math.sin(2 * Math.PI * f * (1 + ch * 0.004) * t) * g * k;
+    }
+    for (const [tt, g] of ch ? [[0.021, 0.4], [0.047, 0.32], [0.071, 0.26], [0.118, 0.2], [0.166, 0.14]] : [[0.024, 0.4], [0.043, 0.34], [0.079, 0.25], [0.109, 0.2], [0.173, 0.13]]) {
+      const o = Math.floor(tt * sr); for (let j = 0; j < 500 && o + j < d.length; j++) d[o + j] += (Math.random() * 2 - 1) * g * Math.exp(-j / 110);
+    }
+  }
+  return ir;
+}
+
+const SOUND = 343, MAX_VOICES = 56, ROUTES = 3; // m/s; world voices alive at once; lasting voices re-routed per frame
+const HRTF_VOICES = { low: 10, medium: 16, high: 24, ultra: 32 };
+// seconds a lasting sound takes to follow a new route: quick for a small change, slower when a way opens or shuts altogether
+export const glide = (from, to) => 0.09 + 0.2 * Math.min(1, Math.abs(Math.log2(Math.max(0.03, to) / Math.max(0.03, from))) / 4);
+const step01 = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
 export class Audio {
   constructor() {
     this.ready = false;
     this.listener = { pos: new THREE.Vector3(), fwd: new THREE.Vector3(0, 0, -1) };
+    this.world = null;           // Propagation: set once the level's colliders exist; without it sound is free-field
+    this.live = new Set();       // world voices playing now
+    this.output = 'headphones';  // 'headphones': binaural (HRTF); 'speakers': level panning, which is all speakers can use
+    this.maxHrtf = HRTF_VOICES.high; this.hrtf = 0; this._next = 0;
     this.volume = 0.8;
     this.loops = {};
   }
 
   // Builds the graph and the synth fallbacks, then decodes the ElevenLabs recordings in public/audio
   // (scripts/audio) over them by name, then starts the ambience beds. Missing files just keep the synth.
-  async init({ base = import.meta.env.BASE_URL, onProgress, beds = true, recordings = true } = {}) {
+  async init({ base = import.meta.env.BASE_URL, onProgress, beds = true, recordings = true, context } = {}) {
     if (this.ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
-    this.ctx = new AC({ latencyHint: 'interactive' });
+    this.ctx = context ?? new AC({ latencyHint: 'interactive' }); // (an OfflineAudioContext in scripts/checks/sound.js)
     SR = this.ctx.sampleRate;
     const c = this.ctx;
     this.master = c.createGain(); this.master.gain.value = this.volume;
@@ -359,7 +389,11 @@ export class Audio {
     this.roomVerb = c.createConvolver(); this.roomVerb.buffer = makeRoomIR(c);
     this.roomOut = c.createGain(); this.roomOut.gain.value = 0;
     this.roomVerb.connect(this.roomOut).connect(this.gunMuffle);
-    this.sfxRoom = c.createGain(); this.sfxRoom.gain.value = 0; this.sfx.connect(this.sfxRoom).connect(this.roomVerb); // footsteps, brass, voices
+    this.hallVerb = c.createConvolver(); this.hallVerb.buffer = makeHallIR(c); // the same, for big steel spaces
+    this.hallOut = c.createGain(); this.hallOut.gain.value = 0;
+    this.hallVerb.connect(this.hallOut).connect(this.gunMuffle);
+    this.sfxRoom = c.createGain(); this.sfxRoom.gain.value = 0; this.sfx.connect(this.sfxRoom).connect(this.roomVerb); this.sfxRoom.connect(this.hallVerb); // footsteps, brass, voices
+    { const warm = c.createPanner(); warm.panningModel = 'HRTF'; warm.connect(this.sfx); setTimeout(() => warm.disconnect(), 3000); } // the browser fetches its ear model on first use: have it ready
     this.tailFilt = c.createBiquadFilter(); this.tailFilt.type = 'lowpass'; this.tailFilt.frequency.value = 20000;
     this.tailGain = c.createGain(); this.tailFilt.connect(this.tailGain).connect(this.gunBus);
     this.shapers = {};
@@ -482,19 +516,23 @@ export class Audio {
     if (P.mech && MECH[name]) layer(MECH[name], P.mech[0] * (1 + room * 0.3), P.mech[1], P.mech[2]);
     // stereo slapback: the treeline throws the blast back a few tens of ms later, darker, split left / right
     if (P.slap > 0 && out > 0.05) {
-      const lpF = bq('lowpass', 2400, 0, 0.7);
-      g.connect(lpF);
-      [[0.024 + Math.random() * 0.01, -0.8], [0.037 + Math.random() * 0.015, 0.8]].forEach(([dt, panv]) => {
-        const d = c.createDelay(0.2); d.delayTime.value = dt;
-        const pn = c.createStereoPanner(); pn.pan.value = panv;
-        const sg = c.createGain(); sg.gain.value = P.slap * out;
-        lpF.connect(d).connect(pn).connect(sg).connect(this.gunBus);
-      });
+      // where there is a real wall, hull or hillside to answer, it answers: from its side, as late as it is far and as bright
+      // as it is hard (Modern Warfare 2019 traces its weapon reflections the same way). Otherwise the treeline does.
+      const real = this.world?.reflections(this.listener.yaw ?? 0) ?? [];
+      for (const side of [-1, 1]) {
+        const R = real.find(q => q.side === side);
+        const dt = R ? 0.004 + 2 * R.dist / SOUND : side < 0 ? 0.024 + Math.random() * 0.01 : 0.037 + Math.random() * 0.015;
+        const lpF = bq('lowpass', R ? 1300 + 4200 * R.bright : 2400, 0, 0.7);
+        const d = c.createDelay(0.25); d.delayTime.value = dt;
+        const pn = c.createStereoPanner(); pn.pan.value = R ? R.pan * 0.9 : side * 0.8;
+        const sg = c.createGain(); sg.gain.value = P.slap * out * (R ? 0.5 + 1.6 * R.gain : 1);
+        g.connect(lpF).connect(d).connect(pn).connect(sg).connect(this.gunBus);
+      }
       // a little of it feeds the valley reverb too
       const rv = c.createGain(); rv.gain.value = 0.3 * P.tail * out; g.connect(rv).connect(this.reverb);
     }
     // indoors: the room's own reflections
-    if (room > 0.05) { const rs = c.createGain(); rs.gain.value = 0.55 * room; g.connect(rs).connect(this.roomVerb); }
+    if (room > 0.05) { const rs = c.createGain(); rs.gain.value = 0.55 * room; g.connect(rs).connect(this.roomVerb); rs.connect(this.hallVerb); }
     // HDR duck of the world (deeper indoors, where the shot is louder still)
     const duck = P.duck + room * 3;
     if (duck > 0.5) {
@@ -516,10 +554,15 @@ export class Audio {
   // inside (1) or out (0): eased, so stepping through the bunker door opens the sound up rather than switching it
   setRoom(target, dt) {
     if (!this.ready) return;
+    // the fan knows how closed in this spot is and how big: an alley between containers rings a little, a hold rings long
+    const S = this.world && !this.bypass ? this.world.space : { closed: 0, size: 6 };
+    target = Math.max(target, 0.5 * step01(0.6, 0.95, S.closed));
+    this.hall = (this.hall ?? 0) + (step01(4.5, 9.5, S.size) - (this.hall ?? 0)) * (1 - Math.exp(-3 * dt));
     this.room += (target - this.room) * (1 - Math.exp(-6 * dt));
     if (Math.abs(this.room - target) < 0.002) this.room = target;
     const t = this.ctx.currentTime, r = this.room;
-    this.roomOut.gain.setTargetAtTime(r * 0.9, t, 0.05);
+    this.roomOut.gain.setTargetAtTime(r * 0.9 * (1 - 0.85 * this.hall), t, 0.05);
+    this.hallOut.gain.setTargetAtTime(r * 0.8 * this.hall, t, 0.05);
     this.sfxRoom.gain.setTargetAtTime(r * 0.22, t, 0.05);
     this.tailGain.gain.setTargetAtTime(1 - r * 0.8, t, 0.05);
     this.tailFilt.frequency.setTargetAtTime(20000 * Math.pow(0.09, r), t, 0.05);
@@ -561,38 +604,136 @@ export class Audio {
     return src;
   }
 
-  // Spatial one-shot with distance attenuation, air absorption, speed-of-sound delay, valley reverb.
+  // ---------------- sound in the world ----------------
+  /** 'headphones' or 'speakers'; what is already playing changes over too */
+  setOutput(mode, quality) {
+    this.output = mode; if (quality) this.maxHrtf = HRTF_VOICES[quality] ?? this.maxHrtf;
+    if (mode === 'speakers') for (const v of this.live) if (v.hrtf) { v.pan.panningModel = 'equalpower'; v.hrtf = false; this.hrtf--; }
+    if (mode === 'headphones') for (const v of this.live) if (v.loop && !v.hrtf && v.opts.route !== false) { v.pan.panningModel = 'HRTF'; v.hrtf = true; this.hrtf++; }
+  }
+
+  // Where a sound seems to come from and what is left of it: the way it takes round the level, the air it crosses, the ears it meets
+  _hear(pos, opts, out) {
+    if (this.world && !this.bypass && opts.route !== false) this.world.route(pos, out);
+    else { out.pos.copy(pos); out.dist = pos.distanceTo(this.listener.pos); out.gain = 1; out.cutoff = 20000; out.open = 1; }
+    const L = this.listener, dx = out.pos.x - L.pos.x, dy = out.pos.y - L.pos.y, dz = out.pos.z - L.pos.z, d = Math.hypot(dx, dy, dz) || 1;
+    out.up = dy / d;
+    out.front = (dx * L.fwd.x + dy * L.fwd.y + dz * L.fwd.z) / d;
+    // Someone else's ears never quite fit: with a generic ear model, front and back are what get confused. Real ears shade what
+    // is behind them, so shade it a little more than the model does.
+    const shade = 1 - 0.55 * step01(0.1, 0.9, -out.front) * step01(0.5, 3, d);
+    out.cutoff = Math.max(320, Math.min(20000, out.cutoff, 20000 * Math.exp(-out.dist / (opts.absorb ?? 90))) * shade);
+    return out;
+  }
+
+  // The nodes of one world voice: input → dulling → panner → level → bus, plus a share to the valley reverb, which walls
+  // hold back less than they hold back the direct sound (that is what makes a sound next door sound next door)
+  _place(pos, opts, loop) {
+    const c = this.ctx, t = c.currentTime;
+    const v = { pos: pos.clone(), opts, loop, heard: this._hear(pos, opts, { pos: new THREE.Vector3() }), t0: t, last: t };
+    v.filt = c.createBiquadFilter(); v.filt.type = 'lowpass'; v.filt.Q.value = 0.5; v.filt.frequency.value = v.heard.cutoff;
+    // energy around 8 kHz is heard as height, wherever it comes from (Blauert's directional bands): a cue the generic ears lack
+    v.high = c.createBiquadFilter(); v.high.type = 'peaking'; v.high.frequency.value = 8000; v.high.Q.value = 0.8; v.high.gain.value = this._lift(v.heard);
+    v.near = c.createGain(); v.near.gain.value = v.heard.gain;
+    v.pan = c.createPanner();
+    v.hrtf = this.output === 'headphones' && !opts.plain && (loop || this.hrtf < this.maxHrtf);
+    if (v.hrtf) this.hrtf++;
+    v.pan.panningModel = v.hrtf ? 'HRTF' : 'equalpower';
+    v.pan.distanceModel = 'inverse'; v.pan.refDistance = opts.ref ?? 4; v.pan.rolloffFactor = opts.rolloff ?? 1.1; v.pan.maxDistance = 10000;
+    const q = v.heard.pos; v.pan.positionX.value = q.x; v.pan.positionY.value = q.y; v.pan.positionZ.value = q.z;
+    v.in = v.filt; v.filt.connect(v.high).connect(v.near).connect(v.pan); v.out = v.pan;
+    if (opts.size) { // something big and close is all around you, not a point: part of it leaves the panner as you come up to it
+      v.wide = c.createGain(); v.wide.gain.value = 0; v.near.connect(v.wide); this._spread(v, 0);
+    }
+    this.live.add(v);
+    return v;
+  }
+  _lift(h) { return h.up > 0 ? 9 * step01(0.12, 0.8, h.up) : -9 * step01(0.12, 0.7, -h.up); }
+  _spread(v, tau) {
+    const d = v.heard.dist, k = 1 - step01(0.35 * v.opts.size, 1.3 * v.opts.size, d), ref = v.pan.refDistance;
+    const g = Math.sin(k * Math.PI / 2) * 0.7 * ref / (ref + v.pan.rolloffFactor * Math.max(0, d - ref)), t = this.ctx.currentTime;
+    if (tau) v.wide.gain.setTargetAtTime(g, t, tau); else v.wide.gain.value = g;
+    v.k = Math.cos(k * Math.PI / 2 * 0.8);
+  }
+  _drop(v) {
+    if (!this.live.delete(v)) return;
+    if (v.hrtf) this.hrtf--;
+    for (const n of [v.filt, v.high, v.near, v.pan, v.wide, v.level, v.wet]) try { n?.disconnect(); } catch (e) { /* gone */ }
+  }
+
+  // Re-route what lasts longer than a moment, a few a frame: a shout follows the man running with it, an engine comes out from
+  // behind the hill, and a siren opens up as you step through the door.
+  _updateVoices() {
+    const list = this._lasting ??= []; list.length = 0;
+    for (const v of this.live) if (v.lasting) list.push(v);
+    if (!list.length) return;
+    const t = this.ctx.currentTime;
+    for (let k = 0; k < Math.min(ROUTES, list.length); k++) {
+      const v = list[this._next++ % list.length], el = t - v.last; if (el < 0.03) continue;
+      if (v.opts.follow) { v.pos.copy(v.opts.follow); v.pos.y += v.opts.lift ?? 0; }
+      const was = v.heard.gain, h = this._hear(v.pos, v.opts, v.heard), tau = glide(v.glided ?? was, h.gain);
+      v.glided = (v.glided ?? was) + (h.gain - (v.glided ?? was)) * (1 - Math.exp(-el / tau)); // where the level really is by now
+      v.filt.frequency.setTargetAtTime(h.cutoff, t, tau); v.pan.positionX.setTargetAtTime(h.pos.x, t, tau); v.pan.positionY.setTargetAtTime(h.pos.y, t, tau); v.pan.positionZ.setTargetAtTime(h.pos.z, t, tau);
+      if (v.wide) this._spread(v, tau);
+      v.high.gain.setTargetAtTime(this._lift(h), t, tau);
+      v.near.gain.setTargetAtTime(h.gain * (v.k ?? 1), t, tau);
+      // Doppler, from how fast the path itself grows or shrinks. A jump (a new way round, a checkpoint) is not a speed
+      const real = v.pos.distanceTo(this.listener.pos), vr = el > 0 ? (real - (v.real ?? real)) / el : 0; v.real = real;
+      if (v.loop && v.src.detune) v.src.detune.setTargetAtTime(Math.abs(vr) < 90 ? 1200 * Math.log2(SOUND / (SOUND + vr)) : 0, t, 0.15);
+      v.last = t;
+    }
+  }
+
+  // Too many at once is mud, and more than a small machine can mix: the faintest gives way, or the newcomer if that is it
+  _makeRoom(loud) {
+    if (this.live.size < MAX_VOICES) return true;
+    let low = null; for (const v of this.live) if (!v.loop && (!low || v.loud < low.loud)) low = v;
+    if (!low || low.loud >= loud) return false;
+    try { low.src.stop(); } catch (e) { /* not started */ } this._drop(low); return true;
+  }
+
+  /**
+   * A one-shot in the world: binaural direction, distance, air, speed-of-sound delay, reverb, and the way round whatever is between.
+   * opts: volume, rate, vary, delay, noDelay, reverb, maxDist, ref, rolloff, absorb (m), far: [name, beyond m], buffer, chain,
+   *   follow: a live Vector3 to stay on (+ lift, m up)     move: { to, dur } fly somewhere, for a bullet going past
+   *   threat: 0..1, how much this matters to staying alive  plain: true for small change (brass): no ear model, no routing
+   */
   play3D(name, pos, opts = {}) {
     if (!this.ready) return null;
     const c = this.ctx;
     const dist = pos.distanceTo(this.listener.pos);
-    const maxD = opts.maxDist ?? 300;
-    if (dist > maxD) return null;
+    if (dist > (opts.maxDist ?? 300)) return null;
     // far variant: a recording made at range (rolling valley echo) beats filtering a close one
     if (opts.far && dist > opts.far[1] && this.buffers[opts.far[0]]) { name = opts.far[0]; opts = { ...opts, absorb: (opts.absorb ?? 90) * 2.5, reverb: (opts.reverb ?? 0.3) * 0.5 }; }
     if (!opts.buffer && !this.buffers[name]) return null;
+    if (opts.plain) opts = { ...opts, route: false };
+    const threat = opts.threat ?? 0, ref = opts.ref ?? 4;
+    const buffer = opts.buffer ?? this._buf(name);
+    const vol = (opts.volume ?? 1) * (this.gains[name] ?? 1) * (this.takeGain?.get(buffer) ?? 1) * (1 + 0.6 * threat);
+    const loud = vol * (1 + threat) * ref / Math.max(ref, dist);
+    if (!this._makeRoom(loud)) return null;
     const src = c.createBufferSource();
-    src.buffer = opts.buffer ?? this._buf(name);
+    src.buffer = buffer;
     src.playbackRate.value = (opts.rate ?? 1) * (1 + (opts.vary ?? 0.05) * (Math.random() * 2 - 1));
-    const filt = c.createBiquadFilter(); filt.type = 'lowpass';
-    const absorb = 20000 * Math.exp(-dist / (opts.absorb ?? 90));
-    filt.frequency.value = Math.max(350, Math.min(20000, absorb * (opts.occluded ? 0.25 : 1)));
-    const pan = c.createPanner();
-    pan.panningModel = opts.hrtf ? 'HRTF' : 'equalpower';
-    pan.distanceModel = 'inverse'; pan.refDistance = opts.ref ?? 4; pan.rolloffFactor = opts.rolloff ?? 1.1; pan.maxDistance = 10000;
-    pan.positionX.value = pos.x; pan.positionY.value = pos.y; pan.positionZ.value = pos.z;
-    const vol = (opts.volume ?? 1) * (this.gains[name] ?? 1) * (this.takeGain?.get(src.buffer) ?? 1);
-    const g = c.createGain(); g.gain.value = vol;
+    const v = this._place(pos, opts, false), h = v.heard;
+    v.src = src; v.loud = loud;
+    const g = v.level = c.createGain(); g.gain.value = vol;
     let head = src;
     if (opts.chain) head = opts.chain(src); // e.g. a hostile's handheld radio
-    head.connect(filt).connect(pan).connect(g).connect(this.sfx);
+    head.connect(v.in); v.out.connect(g).connect(this.sfx);
     const wet = (opts.reverb ?? 0.3) * Math.min(1, 0.25 + dist / 60);
-    if (wet > 0.01) { const s = c.createGain(); s.gain.value = wet * vol * Math.min(1, 12 / Math.max(4, dist) + 0.15); filt.connect(s).connect(this.reverb); }
-    const delay = opts.noDelay ? 0 : (dist > 25 ? dist / 343 : 0);
-    src.start(c.currentTime + delay + (opts.delay ?? 0));
+    if (wet > 0.01) { const s = v.wet = c.createGain(); s.gain.value = wet * vol * Math.sqrt(h.gain) * Math.min(1, 12 / Math.max(4, h.dist) + 0.15); v.filt.connect(s).connect(this.reverb); }
+    const at = c.currentTime + (opts.noDelay ? 0 : h.dist / SOUND) + (opts.delay ?? 0);
+    src.start(at);
+    if (opts.move) for (const [k, p] of [['x', v.pan.positionX], ['y', v.pan.positionY], ['z', v.pan.positionZ]]) { p.setValueAtTime(h.pos[k], at); p.linearRampToValueAtTime(opts.move.to[k], at + opts.move.dur); }
+    else v.lasting = opts.route !== false && buffer.duration + (opts.delay ?? 0) > 0.7;
+    src.onended = () => this._drop(v);
+    // Overwatch's lesson ("The Elusive Goal: Play by Sound", GDC 2016): what can kill you is mixed over what can't
+    if (threat > 0.1) { const a = this.amb.gain; a.cancelScheduledValues(at); a.setTargetAtTime(1 - 0.4 * threat, at, 0.03); a.setTargetAtTime(1, at + 0.3, 0.35); }
     return src;
   }
 
+  /** a looped sound. With opts.pos it stands in the world like play3D's (move it with setPos); size (m) is how big the thing is */
   loop(name, opts = {}) {
     if (!this.ready || !this.buffers[name]) return null;
     const c = this.ctx;
@@ -601,22 +742,21 @@ export class Audio {
     const filt = c.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = opts.cutoff ?? 20000;
     const k = this.gains[name] ?? 1;
     const g = c.createGain(); g.gain.value = (opts.volume ?? 0) * k;
-    let out = g;
-    let pan = null;
-    if (opts.pos) {
-      pan = c.createPanner(); pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = opts.ref ?? 6; pan.rolloffFactor = opts.rolloff ?? 1;
-      pan.positionX.value = opts.pos.x; pan.positionY.value = opts.pos.y; pan.positionZ.value = opts.pos.z;
-      g.connect(pan); out = pan;
-    }
+    const bus = opts.bus === 'amb' ? this.amb : this.sfx;
     src.connect(filt).connect(g);
-    out.connect(opts.bus === 'amb' ? this.amb : this.sfx);
-    if (opts.reverb) { const s = c.createGain(); s.gain.value = opts.reverb; out.connect(s).connect(this.reverb); }
+    let out = g, v = null;
+    if (opts.pos) {
+      v = this._place(opts.pos, { ref: 6, rolloff: 1, absorb: 260, ...opts }, true);
+      v.src = src; v.lasting = true; g.connect(v.in); out = v.out; v.wide?.connect(bus);
+    }
+    out.connect(bus);
+    if (opts.reverb) { const s = c.createGain(); s.gain.value = opts.reverb; out.connect(s).connect(this.reverb); if (v) v.wet = s; }
     src.start(c.currentTime + Math.random() * 0.1);
     const h = {
-      src, gain: g, filt, pan,
-      set: (v, t = 0.2) => g.gain.setTargetAtTime(v * k, c.currentTime, t),
-      setPos: (p) => { if (pan) { pan.positionX.value = p.x; pan.positionY.value = p.y; pan.positionZ.value = p.z; } },
-      stop: () => { g.gain.setTargetAtTime(0, c.currentTime, 0.3); setTimeout(() => { try { src.stop(); } catch (e) { /* already stopped */ } }, 1500); },
+      src, gain: g, filt, pan: v?.pan, voice: v,
+      set: (x, t = 0.2) => g.gain.setTargetAtTime(x * k, c.currentTime, t),
+      setPos: (p) => { v?.pos.copy(p); },
+      stop: () => { g.gain.setTargetAtTime(0, c.currentTime, 0.3); setTimeout(() => { try { src.stop(); } catch (e) { /* already stopped */ } if (v) this._drop(v); }, 1500); },
     };
     return h;
   }
@@ -688,7 +828,7 @@ export class Audio {
   }
 
   attachCreek(points) {
-    this.creekSrc = this.loop('creekLoop', { bus: 'amb', volume: 0.0, pos: new THREE.Vector3(), ref: 3, rolloff: 2, cutoff: 4500 });
+    this.creekSrc = this.loop('creekLoop', { bus: 'amb', volume: 0.0, pos: new THREE.Vector3(), ref: 3, rolloff: 2, cutoff: 4500, route: false, size: 4 });
     this.creekPts = points;
   }
 
@@ -699,13 +839,17 @@ export class Audio {
     if (!this.ready) return;
     const l = this.ctx.listener;
     const p = camera.position, f = camera.getWorldDirection(this._f || (this._f = new THREE.Vector3()));
-    this.listener.pos.copy(p);
-    const t = this.ctx.currentTime;
+    const L = this.listener, t = this.ctx.currentTime, up = (this._up ??= new THREE.Vector3()).set(0, 1, 0).applyQuaternion(camera.quaternion);
+    L.pos.copy(p); L.fwd.copy(f); if (Math.hypot(f.x, f.z) > 0.01) L.yaw = Math.atan2(-f.x, -f.z);
+    this.bypass = !!extra.bypass; // in a cabin nothing is routed: the airframe's own walls would swallow the engines
+    if (this.world && !this.bypass) this.world.update(p, Math.min(0.1, Math.max(0, t - (this._heardAt ?? t)) || 0.016));
+    this._heardAt = t;
+    this._updateVoices();
     if (l.positionX) {
       l.positionX.setTargetAtTime(p.x, t, 0.02); l.positionY.setTargetAtTime(p.y, t, 0.02); l.positionZ.setTargetAtTime(p.z, t, 0.02);
       l.forwardX.setTargetAtTime(f.x, t, 0.02); l.forwardY.setTargetAtTime(f.y, t, 0.02); l.forwardZ.setTargetAtTime(f.z, t, 0.02);
-      l.upX.value = 0; l.upY.value = 1; l.upZ.value = 0;
-    } else { l.setPosition(p.x, p.y, p.z); l.setOrientation(f.x, f.y, f.z, 0, 1, 0); }
+      l.upX.setTargetAtTime(up.x, t, 0.02); l.upY.setTargetAtTime(up.y, t, 0.02); l.upZ.setTargetAtTime(up.z, t, 0.02); // ears tilt with a lean
+    } else { l.setPosition(p.x, p.y, p.z); l.setOrientation(f.x, f.y, f.z, up.x, up.y, up.z); }
     if (weather) {
       const rain = weather.rainAmount, wind = weather.windStrength + weather.gustLevel * 0.6;
       const shelter = extra.sheltered ? 0.35 : 1;
@@ -738,7 +882,7 @@ export class Audio {
   casing(pos, surface, shell, n) {
     const hard = surface === 'rock' || surface === 'concrete' || surface === 'metal' || surface === 'gravel' || surface === 'wood';
     const name = shell ? (hard ? 'shellHard' : 'casingSoft') : (hard ? 'casingHard' : 'casingSoft');
-    this.play3D(name, pos, { volume: (hard ? 0.35 : 0.5) * (n ? 0.5 : 1), maxDist: 30, ref: 1, reverb: 0.05 });
+    this.play3D(name, pos, { volume: (hard ? 0.35 : 0.5) * (n ? 0.5 : 1), maxDist: 30, ref: 1, reverb: 0.05, plain: true });
   }
 }
 

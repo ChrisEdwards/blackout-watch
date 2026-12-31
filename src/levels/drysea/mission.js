@@ -133,14 +133,14 @@ export class DeadWater {
   }
   _boom(p, size, { vol = 1.4, dmg = 0, radius = 14, near = 0 } = {}) {
     const ctx = this.ctx, P = ctx.player, A = ctx.audio; ctx.fx.explosion(p, size, { light: aboard(P.pos) ? 0.06 : 1 }); // below decks there is steel between you and the blast
-    A.play3D(A.has('explosionBig') && size > 1.5 ? 'explosionBig' : 'explosion', p, { volume: vol, reverb: 1, maxDist: 1200, absorb: 400, hrtf: true });
+    A.play3D(A.has('explosionBig') && size > 1.5 ? 'explosionBig' : 'explosion', p, { volume: vol, reverb: 1, maxDist: 1200, absorb: 400 });
     const d = P.pos.distanceTo(p); if (dmg) { ctx.ai.explosionDamage(p, radius, dmg, 'player'); if (d < radius) P.takeDamage(dmg * 0.6 * (1 - d / radius), p, 'torso'); }
     P.shake(Math.max(near, (1 - d / (40 * size)) * Math.min(1, size * 0.5)));
   }
   _detonateRadar() {
     const ctx = this.ctx, st = ctx.structures, p = st.radar.pos.clone(); ctx.scene.remove(this.charge.mesh); this.charge = null;
     this._boom(p, 2.8, { vol: 1.7, dmg: 260 }); setTimeout(() => ctx.fx.explosion(p.clone().add(v3(2.4, 0.5, 1)), 1.8), 260);
-    ctx.fx.addFire(p.clone().add(v3(0, -0.4, 0)), 1.5, 600); st.radar.scorch(); ctx.audio.loop('fireLoop', { pos: p, volume: 1, ref: 6, reverb: 0.2 });
+    ctx.fx.addFire(p.clone().add(v3(0, -0.4, 0)), 1.5, 600); st.radar.scorch(); ctx.audio.loop('fireLoop', { pos: p, volume: 1, ref: 6, size: 4, reverb: 0.2 });
     ctx.events.emit('noise', { pos: p, radius: 210, kind: 'explosion' });
     this.flags.radar = true; ctx.player.meds += 2; ctx.weapons.refill(); this.radio('k.radarDown', 1.2); this.enemyNet('k.hqRadar', 5);
     ctx.hud.toast('DUST RADAR DESTROYED  ·  +2 MED-POUCHES  ·  AMMO RESUPPLIED', 5); this.setObjectives();

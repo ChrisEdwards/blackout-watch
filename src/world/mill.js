@@ -49,7 +49,7 @@ export function buildMill(S, M) {
   const fy = sy + 0.12;
   // slab: thickened edge, sawdust drifts on top
   box(W + 1.2, 0.7, D + 1.2, 'conc', [sx, fy - 0.35, sz], null, 0.95, 2.44);
-  phys.addBox(sx, fy - 0.35, sz, (W + 1.2) / 2, 0.35, (D + 1.2) / 2, 0, 'concrete', { walkable: true });
+  phys.addBox(sx, fy - 1.5, sz, (W + 1.2) / 2, 1.5, (D + 1.2) / 2, 0, 'concrete', { walkable: true }); // solid into the hill: a prone player could crawl in under a thin one
   ctx.noGrass?.push([sx, sz, (W + 1.2) / 2 + 0.2, (D + 1.2) / 2 + 0.2]);
   const xs = []; for (let x = -W / 2; x <= W / 2 + 0.01; x += 4) xs.push(sx + x);
   const zs = [sz - D / 2, sz + D / 2];

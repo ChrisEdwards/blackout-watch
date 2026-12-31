@@ -14,6 +14,7 @@ import { AmbientOcclusion } from './render/ao.js';
 import { Weather, createRain } from './world/weather.js';
 import { FX } from './fx/fx.js';
 import { audio } from './audio/audio.js';
+import { Propagation } from './audio/propagation.js';
 import { Radio } from './audio/radio.js';
 import { Player } from './player/player.js';
 import { WeaponSystem, Throwables } from './weapons/weapons.js';
@@ -88,6 +89,8 @@ export class Game {
     await step(0.88, 'Loading field recordings and radio traffic');
     await audio.init({ recordings: !this.manual, onProgress: (k) => progress(0.88 + k * 0.06, `Loading field recordings and radio traffic  ${Math.round(k * 100)}%`) });
     audio.setVolume(this.settings.volume);
+    audio.setOutput(this.settings.audioOutput, this.settings.quality);
+    audio.world = new Propagation(ctx.physics);
     if (terrain.creekPts) audio.attachCreek(terrain.creekPts);
     audio.setBiome(this.level.beds);
     this.ballistics = ctx.ballistics = new Ballistics(ctx);
@@ -309,6 +312,7 @@ export class Game {
     const el = $('#settingsRows');
     el.innerHTML = rows.map(([k, l, a, b, st]) => `<div class="row"><label>${l}</label><input type="range" min="${a}" max="${b}" step="${st}" value="${s[k]}" data-k="${k}"><span class="val">${(+s[k]).toFixed(st < 1 ? 2 : 0)}</span></div>`).join('')
       + `<div class="row"><label>Difficulty (applies from the next deploy or checkpoint)</label><select data-k="difficulty">${Object.entries(DIFFICULTY).map(([v, d]) => `<option value="${v}" ${s.difficulty === v ? 'selected' : ''}>${d.label}</option>`).join('')}</select></div>`
+      + `<div class="row"><label>Sound output (headphones place enemies all around you, above and below)</label><select data-k="audioOutput">${[['headphones', 'Headphones · 3D'], ['speakers', 'Speakers']].map(([v, l]) => `<option value="${v}" ${s.audioOutput === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`
       + `<div class="row"><label>Enemy fire markers (show where shots come from)</label><input type="checkbox" data-k="fireMarkers" ${s.fireMarkers ? 'checked' : ''}></div>`
       + `<div class="row"><label>Mouse, keyboard and controller</label><button class="btn small" data-act="toControls">Controls ▸</button></div>`
       + `<div class="row"><label>Show FPS</label><input type="checkbox" data-k="showFps" ${s.showFps ? 'checked' : ''}></div>`
@@ -320,6 +324,7 @@ export class Game {
       else if (inp.tagName === 'SELECT') s[k] = inp.value;
       else { s[k] = parseFloat(inp.value); inp.nextElementSibling.textContent = s[k].toFixed(inp.step < 1 ? 2 : 0); }
       if (k === 'volume') audio.setVolume(s.volume);
+      if (k === 'audioOutput') audio.setOutput(s.audioOutput);
       if (k === 'rawInput') this.input.raw = s.rawInput;
       s.save();
     }));
@@ -381,7 +386,7 @@ export class Game {
   // controller first: menus read it before the game does
   _pollPad(dt) {
     const input = this.input, pad = input.pad, wasPad = input.device === 'pad';
-    input.poll(dt, { canInteract: this.mode === 'play' && !!this.ctx.interaction?.target, zoomable: !!this.weapons?.zoomable });
+    input.poll(dt, { canInteract: this.mode === 'play' && !!this.ctx.interaction?.target, zoomable: !!this.weapons?.zoomable, stance: this.player?.stance, aiming: (this.weapons?.ads ?? 0) > 0.3, steady: !!this.weapons?.def.holdBreath });
     if (pad.hits.size) audio.resume(); // browsers that count a button press as a user gesture let sound start here
     if (pad.lost && wasPad) this._pause();
     const inMenu = !!this.padMenu.screen;
@@ -530,7 +535,7 @@ export class Game {
       F.uSkyTint.value.copy(this.hemi.color).multiplyScalar(0.35 * this.hemi.intensity / 2);
       F.uHeal.value = P.healing > 0 ? 1 : 0;
       ctx.hearingLoss = Math.max(0, (ctx.hearingLoss || 0) - dt * 0.25);
-      audio.updateListener(cam, this.weather, { sheltered, muffle: Math.max(ctx.hearingLoss, P.alive ? low * 0.35 : 0.8) });
+      audio.updateListener(cam, this.weather, { sheltered, bypass: !!P.ride, muffle: Math.max(ctx.hearingLoss, P.alive ? low * 0.35 : 0.8) });
       audio.setRoom(P.ride ? 0 : this._enclosure(P.pos), dt || 0.016);
       // ease the gun's lighting so crossing a roof edge, canopy patch or floodlight cone never pops the brightness
       const shelterT = Math.max(sheltered ? 1 : 0, ctx.terrain.canopyAt(P.pos.x, P.pos.z) * 0.8);

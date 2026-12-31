@@ -62,7 +62,7 @@ export class Helicopter {
     const d = _v.subVectors(pts[1], pts[0]);
     this.yaw = Math.atan2(-d.x, -d.z);
     this.vel.copy(d).normalize().multiplyScalar(40);
-    this.sound = ctx.audio.loop('heliLoop', { pos: this.group.position, volume: 1.6, ref: 25, rolloff: 0.9, reverb: 0.4 });
+    this.sound = ctx.audio.loop('heliLoop', { pos: this.group.position, volume: 1.6, ref: 25, rolloff: 0.9, size: 16, absorb: 500, reverb: 0.4 });
     this.spot.intensity = 3200 * this.searchK;
     this.search.material.uniforms.uIntensity.value = 0.35;
   }
@@ -141,7 +141,7 @@ export class Helicopter {
     c.fov = THREE.MathUtils.damp(c.fov, this.ctx.settings.fov, 4, dt); c.updateProjectionMatrix();
     c.updateMatrixWorld(true);
     P.pos.set(c.position.x, c.position.y - 1.6, c.position.z);
-    this.ctx.uniforms.uPlayerPos.value.copy(P.pos);
+    this.ctx.uniforms.uPlayerPos.value.copy(P.pos); this.ctx.uniforms.uPlayerLie.value = 0;
   }
 
   // ---------------------------------------------------------------- departure

@@ -45,7 +45,7 @@ game time (Dead Water's storm closes in), so take before/after pictures in a cal
 
 In scope: `g` (the Game), `m` (mission), `ctx`, `p` (`src/dev/playtest.js`), `V` (Vector3), `await shot(name)`. A bare
 expression is printed; with statements, `return` what you need (a string prints as it is, so join your lines). Checks worth keeping
-live in `scripts/checks/`: `headshots.js`, `sights.js` (skill `gunplay`).
+live in `scripts/checks/`: `headshots.js`, `sights.js` (skill `gunplay`), `stances.js`, `controls.js` (skill `player-movement`), `sound.js` (skill `spatial-audio`).
 
 ```sh
 -e 'm.phase'
@@ -73,7 +73,7 @@ once shove each other past obstacles, so one lucky pass on HEAD looked like a re
 
 ## What it can't tell you
 
-Sound (recordings aren't loaded), how mouse look and hits feel, real frame rate under the browser's own compositor. Say in
+How a sound sounds (recordings aren't loaded; direction, walls and voices are measured by `sound.js`), how mouse look and hits feel, real frame rate under the browser's own compositor. Say in
 your report what you couldn't check.
 
 ## Keep this cheap

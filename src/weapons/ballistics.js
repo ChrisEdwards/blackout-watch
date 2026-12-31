@@ -61,18 +61,13 @@ export class Ballistics {
   }
 
   _rayPlayer(o, d, maxT) {
-    const P = this.ctx.player;
-    const head = _a.copy(P.camera.position);
-    const feet = P.pos;
-    const crouch = P.eyeSmooth < 1.3;
-    // head sphere
-    const hc = head.clone().add(new THREE.Vector3(0, 0.04, 0));
-    let t = raySphere(o, d, hc, 0.16);
-    if (t >= 0 && t < maxT) return { t, point: o.clone().addScaledVector(d, t), normal: d.clone().negate(), player: true, zone: 'head' };
-    const a = new THREE.Vector3(feet.x, feet.y + 0.35, feet.z), b = new THREE.Vector3(feet.x, feet.y + (crouch ? 0.95 : 1.4), feet.z);
-    t = rayCapsule(o, d, a, b, 0.28);
-    if (t >= 0 && t < maxT) return { t, point: o.clone().addScaledVector(d, t), normal: d.clone().negate(), player: true, zone: t > 0 && o.clone().addScaledVector(d, t).y < feet.y + 0.8 ? 'limb' : 'torso' };
-    return null;
+    const { head, body } = this.ctx.player.hitShapes();
+    const at = (t, zone) => ({ t, point: o.clone().addScaledVector(d, t), normal: d.clone().negate(), player: true, zone });
+    let t = raySphere(o, d, head.c, head.r);
+    if (t >= 0 && t < maxT) return at(t, 'head');
+    let best = null;
+    for (const h of body) { t = rayCapsule(o, d, h.a, h.b, h.r); if (t >= 0 && t < (best?.t ?? maxT)) best = at(t, h.zone); }
+    return best;
   }
 
   _resolve(hit, def, shooter, dist, dir) {
@@ -106,7 +101,9 @@ export class Ballistics {
     const r = segPointDist(a, b, ctx.player.camera.position);
     if (r.d < 2.4 && r.t > 0.02 && r.t < 0.999) {
       const p = new THREE.Vector3().lerpVectors(a, b, r.t);
-      ctx.audio.play3D('snap', p, { volume: 0.9 * (1 - r.d / 2.4) + 0.2, noDelay: true, ref: 1.5, reverb: 0.1 });
+      // the crack goes past: it starts ahead of the ear, on the side the round passes, and leaves behind it
+      const way = new THREE.Vector3().subVectors(b, a).normalize();
+      ctx.audio.play3D('snap', p.clone().addScaledVector(way, -1.6), { volume: 0.9 * (1 - r.d / 2.4) + 0.2, noDelay: true, ref: 1.5, reverb: 0.1, route: false, move: { to: p.clone().addScaledVector(way, 5), dur: 0.09 } });
       ctx.player.suppress(0.32 * (1 - r.d / 2.4) + 0.08);
     }
   }

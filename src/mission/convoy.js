@@ -46,7 +46,7 @@ export class Convoy {
     if (this.state !== 'parked') return;
     this.state = 'driving'; this.t = 0;
     T.setLights(true);
-    this.sound = ctx.audio.loop('truckLoop', { pos: T.root.position, volume: 0, ref: 9, reverb: 0.15 });
+    this.sound = ctx.audio.loop('truckLoop', { pos: T.root.position, volume: 0, ref: 9, size: 5, reverb: 0.15 });
     T.root.updateMatrixWorld(true);
     const objective = this.objective?.clone() ?? new THREE.Vector3(SITES.terminal.x, SITES.terminal.y ?? T.rig.y, SITES.terminal.z);
     const members = T.seats.map((s, i) => { const w = this._seatWorld(i, _w); return { x: w.x, z: w.z, y: w.y, state: 'combat', heavy: i < 2, objective: objective.clone() }; });

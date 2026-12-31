@@ -567,7 +567,7 @@ export class AIManager {
       e.suppression = Math.max(0, e.suppression - dt * 0.35);
       if (e.suppression > 0.6 && !e._pinned) { e._pinned = true; this.barks.say(e, 'suppressed', { chance: 0.6, cd: 8 }); }
       else if (e.suppression < 0.3) e._pinned = false;
-      const aimPitch = e.know.pos ? Math.atan2((P.pos.y + 1.2) - (e.pos.y + 1.4), Math.hypot(P.pos.x - e.pos.x, P.pos.z - e.pos.z)) : 0;
+      const aimPitch = e.know.pos ? Math.atan2((P.pos.y + P.eyeSmooth * 0.73) - (e.pos.y + 1.4), Math.hypot(P.pos.x - e.pos.x, P.pos.z - e.pos.z)) : 0;
       const d2 = e.pos.distanceToSquared(P.pos);
       e.model.setDetail(d2 < 28 * 28 ? 0 : 1);
       const gnd = e.model.groundAt; if (d2 > 35 * 35) e.model.groundAt = null;
@@ -618,13 +618,13 @@ export class AIManager {
     const wv = ctx.weather.visibility;
     const D = difficultyOf(ctx.settings);
     let range = wv * 1.05 * D.vis * this.concealment();
-    if (P.stance !== 'stand') range *= 0.68;
+    if (P.stance === 'prone') range *= 0.42; else if (P.stance !== 'stand') range *= 0.68;
     if (P.sprinting) range *= 1.2;
     if (ctx.player.litByFlood) range *= 1.35;
     if (e.state === 'combat') range *= 1.35;
     // concealment in dense undergrowth
     const veg = ctx.terrain.grassAt(P.pos.x, P.pos.z) * 0.3 + ctx.terrain.canopyAt(P.pos.x, P.pos.z) * 0.25;
-    if (P.stance !== 'stand') range *= 1 - veg;
+    if (P.stance !== 'stand') range *= 1 - (P.stance === 'prone' ? Math.min(0.75, veg * 1.6) : veg);
     let visible = false;
     if (d < range) {
       const dx = P.pos.x - e.pos.x, dz = P.pos.z - e.pos.z;
@@ -633,8 +633,10 @@ export class AIManager {
       const fov = e.state === 'combat' ? -0.2 : 0.42;
       if (cos > fov || d < 4) {
         const eye = e.eye.clone();
-        const chest = new THREE.Vector3(P.pos.x, P.pos.y + P.eyeSmooth * 0.75, P.pos.z);
-        const blocked = ctx.physics.segmentBlocked(eye, target, { ignore: c => c.noBlock }) && ctx.physics.segmentBlocked(eye, chest, { ignore: c => c.noBlock });
+        const chest = P.aimPoint('chest'), hid = q => ctx.physics.segmentBlocked(eye, q, { ignore: c => c.noBlock });
+        // remember which part shows: a head leaned round a corner is what gets shot at, not the wall the body is behind
+        const headHid = hid(target), chestHid = hid(chest), blocked = headHid && chestHid;
+        e.know.part = chestHid ? 'head' : headHid ? 'chest' : null;
         if (!blocked && !ctx.fx.smokeBlocks(eye, target)) visible = true;
       }
     }
@@ -831,9 +833,13 @@ export class AIManager {
         e.stepDist = 0;
         const d = e.pos.distanceTo(ctx.player.pos);
         if (d < 32) {
-          const s = ctx.terrain.surfaceAt(e.pos.x, e.pos.z);
-          const name = { mud: 'stepMud', gravel: 'stepGravel', sand: 'stepDirt', concrete: 'stepRock', grass: 'stepGrass', water: 'stepWater', rock: 'stepRock', dirt: 'stepDirt' }[s] || 'stepForest';
-          ctx.audio.play3D(name, e.pos, { volume: (e.run ? 0.8 : 0.45) * (1 - ctx.weather.rainAmount * 0.6), maxDist: 32, ref: 2, noDelay: true, reverb: 0.05 });
+          // the floor they are really on: boots on the steel overhead say "above you" before any ear model does
+          const s = g.surface || ctx.terrain.surfaceAt(e.pos.x, e.pos.z);
+          const name = { mud: 'stepMud', gravel: 'stepGravel', sand: 'stepDirt', sandbag: 'stepDirt', concrete: 'stepConcrete', metal: 'stepMetal', wood: 'stepWood', grass: 'stepGrass', water: 'stepWater', rock: 'stepRock', dirt: 'stepDirt' }[s] || 'stepForest';
+          // a hostile closing in unseen is what you most need to hear
+          const P = ctx.player, f = P.forward, ahead = ((e.pos.x - P.pos.x) * f.x + (e.pos.z - P.pos.z) * f.z) / (d || 1);
+          const threat = e.state === 'combat' || e.state === 'suspicious' ? Math.max(0, 1 - d / 18) * (ahead > 0.6 && e.know.visible ? 0.4 : 1) * (e.run ? 1 : 0.75) : 0;
+          ctx.audio.play3D(name, e.pos, { volume: (e.run ? 0.8 : 0.45) * (1 - ctx.weather.rainAmount * 0.6), maxDist: 32, ref: 2, reverb: 0.05, threat });
         }
       }
     }
@@ -879,10 +885,10 @@ export class AIManager {
     // accuracy model
     const muzzle = e.model.b.muzzle.getWorldPosition(new THREE.Vector3());
     const aimPoint = vis
-      ? new THREE.Vector3(P.pos.x, P.pos.y + P.eyeSmooth * (Math.random() < 0.18 ? 1.0 : 0.72), P.pos.z)
+      ? P.aimPoint(e.know.part === 'head' && Math.random() < 0.45 ? 'head' : e.know.part !== 'chest' && Math.random() < 0.18 ? 'head' : 'chest')
       : target.clone().add(new THREE.Vector3(0, 1.2, 0));
     const weatherK = 1 + (1 - ctx.weather.visibility / 150) * 0.6;
-    const err = (0.22 + d * 0.016 + Math.min(1, P.speed / 6) * 0.5 + e.suppression * 0.9 + (vis ? 0 : 1.6) + (P.stance !== 'stand' ? 0.12 : 0)) * weatherK / (e.accuracy * D.acc) * (e.shotIdx < 3 ? 1.35 : 1);
+    const err = (0.22 + d * 0.016 + Math.min(1, P.speed / 6) * 0.5 + e.suppression * 0.9 + (vis ? 0 : 1.6) + (P.stance === 'prone' ? 0.22 : P.stance !== 'stand' ? 0.12 : 0)) * weatherK / (e.accuracy * D.acc) * (e.shotIdx < 3 ? 1.35 : 1);
     aimPoint.x += (Math.random() - 0.5) * 2 * err; aimPoint.y += (Math.random() - 0.5) * 1.6 * err; aimPoint.z += (Math.random() - 0.5) * 2 * err;
     if (e.missBurst) {
       // a warning burst: snaps past and kicks up the dirt beside you, never into you
@@ -895,7 +901,7 @@ export class AIManager {
     ctx.ballistics.fire({ origin: from, dir, def: e.weapon, shooter: e, tracer: e.shotIdx % 3 === 0, muzzle });
     ctx.fx.muzzle(muzzle, dir, 1, false);
     if (vis) ctx.events.emit('enemyFiredOnPlayer', { enemy: e });   // overwatch's "you've been made" keys off this, not off being merely seen
-    ctx.audio.play3D('enemyRifle', muzzle, { volume: 1.0, maxDist: 650, reverb: 0.9, absorb: 140, hrtf: d < 60, far: ['enemyRifleFar', 130] });
+    ctx.audio.play3D('enemyRifle', muzzle, { volume: 1.0, maxDist: 650, reverb: 0.9, absorb: 140, far: ['enemyRifleFar', 130] });
   }
 }
 

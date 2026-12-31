@@ -37,7 +37,7 @@ export class Barks {
     this.last[cat] = i;
     const head = e.pos.clone(); head.y += e.crouch > 0.5 ? 1.1 : 1.6;
     const vol = (QUIET.has(cat) ? 0.5 : 1) * (1 - ctx.weather.rainAmount * 0.3);
-    a.voice3D(id, head, { volume: vol, ref: QUIET.has(cat) ? 3 : 6, rolloff: 1.15, maxDist: QUIET.has(cat) ? 40 : 90, reverb: QUIET.has(cat) ? 0.15 : 0.4, absorb: 160, delay: opts.delay ?? 0 });
+    a.voice3D(id, head, { volume: vol, ref: QUIET.has(cat) ? 3 : 6, rolloff: 1.15, maxDist: QUIET.has(cat) ? 40 : 90, reverb: QUIET.has(cat) ? 0.15 : 0.4, absorb: 160, delay: opts.delay ?? 0, follow: e.pos, lift: head.y - e.pos.y });
     e.barkT = now;
     this.nextAny = now + (opts.delay ?? 0) + buf.duration * 0.7 + 0.25;
     return true;
@@ -62,7 +62,7 @@ export class Barks {
       return lp;
     };
     a.play3D('squelchOpen', pos, { volume: 0.5, ref: 2, maxDist: 45, delay, noDelay: true, reverb: 0.05 }) || a.play3D('squelch', pos, { volume: 0.4, maxDist: 45, delay });
-    a.play3D('__voice', pos, { buffer: buf, chain, volume: 0.85, ref: 2.5, rolloff: 1.3, maxDist: 50, reverb: 0.1, delay: delay + 0.12, noDelay: true, vary: 0 });
+    a.play3D('__voice', pos, { buffer: buf, chain, volume: 0.85, ref: 2.5, rolloff: 1.3, maxDist: 50, reverb: 0.1, delay: delay + 0.12, noDelay: true, vary: 0, follow: e.pos, lift: 1.3 });
     a.play3D('squelchClose', pos, { volume: 0.45, ref: 2, maxDist: 45, delay: delay + 0.15 + buf.duration, noDelay: true, reverb: 0.05 });
     return true;
   }

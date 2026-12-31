@@ -29,9 +29,9 @@ const CAP = {
 };
 // the controller page: [button, what it does, note]
 const PAD_ROWS = [
-  ['Sticks', [['LEFT STICK', 'Move', 'Push gently to walk slowly'], ['RIGHT STICK', 'Look'], ['l3', 'Sprint · hold breath', 'Hold while aiming to steady a scoped rifle']]],
+  ['Sticks', [['LEFT STICK', 'Move', 'Push gently to walk slowly'], ['RIGHT STICK', 'Look'], ['l3', 'Sprint · lean left while aiming', 'With a scope, hold it to steady the rifle'], ['r3', 'Lean right while aiming', 'Click again to straighten up']]],
   ['Shoulders', [['l2', 'Aim down sights'], ['r2', 'Fire'], ['l1', 'Class gadget', 'Pulse dart (Recon) · claymore (Support)'], ['r1', 'Throw grenade']]],
-  ['Buttons', [['cross', 'Jump'], ['circle', 'Crouch / slide', 'Press while sprinting to slide'], ['square', 'Reload · hold to interact'], ['triangle', 'Swap weapon']]],
+  ['Buttons', [['cross', 'Jump'], ['circle', 'Crouch / slide · hold to go prone', 'Press while sprinting to slide'], ['square', 'Reload · hold to interact'], ['triangle', 'Swap weapon']]],
   ['D-pad and centre', [['up', 'Apply med-pouch'], ['right', 'Deploy ammo crate'], ['left', 'Fire mode · optic zoom', 'Changes magnification while aiming'], ['touch', 'Tactical map', 'Share opens it too'], ['options', 'Pause']]],
 ];
 const CAT_OF = Object.fromEntries(ACTIONS.map(a => [a.id, a.cat]));
