@@ -269,6 +269,6 @@ export class Armory {
     el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap');
   }
 
-  // build every schematic up front (a few ms each) so hovering is instant
-  prewarm() { for (const id of ARSENAL) this.schematic(id); }
+  // build every schematic up front so hovering is instant, letting the page breathe between them
+  async prewarm() { for (const id of ARSENAL) { this.schematic(id); await new Promise(r => setTimeout(r, 0)); } }
 }

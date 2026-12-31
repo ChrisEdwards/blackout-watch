@@ -1,7 +1,7 @@
 // Weapon handling: viewmodel scene, ADS with optics + variable zoom, learnable recoil, breathing sway,
 // procedural reload / bolt / switch animations, muzzle flash, brass ejection, gadgets & grenades.
 import * as THREE from 'three';
-import { WEAPONS, recoilKick } from '../rules/rules.js';
+import { WEAPONS, CLASSES, recoilKick } from '../rules/rules.js';
 import { buildWeaponModel, initWeaponMaterials, setScopeAim } from './models.js';
 import { buildReloadScript, poseReload, poseDrop, ramp } from './reloadAnims.js';
 import { poseAction } from './action.js';
@@ -18,20 +18,28 @@ const _wm = new THREE.Vector3(), _wc = new THREE.Vector3(), _rc = new THREE.Vect
 const _Z = new THREE.Vector3(0, 0, 1);
 const ELBOW_L = new THREE.Vector3(-0.02, -0.5, -0.26), ELBOW_R = new THREE.Vector3(0.27, -0.5, -0.12);
 
+// the hands' own little scene and its lamps
+function viewmodelRig() {
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.01, 10);
+  const hemi = new THREE.HemisphereLight(0x8090b0, 0x302820, 0.6), sun = new THREE.DirectionalLight(0xffb070, 2);
+  const flashLight = new THREE.PointLight(0xffa040, 0, 3, 2), fill = new THREE.PointLight(0xffc890, 0, 6, 2), rim = new THREE.DirectionalLight(0x9fb4d8, 0.9);
+  flashLight.position.set(0.1, 0.0, -0.7); rim.position.set(-1, 1.2, 0.6);
+  scene.add(hemi, sun, flashLight, fill, rim);
+  return { scene, cam, hemi, sun, flashLight, fill, rim };
+}
+/** every gun in the hands' light, for the loading screen to draw once (src/render/warmup.js) */
+export function viewmodelStandIn(tex) {
+  initWeaponMaterials(tex);
+  const rig = viewmodelRig();
+  for (const def of new Set(Object.values(CLASSES).flatMap(c => [...c.primaries, c.secondary]).map(id => WEAPONS[id].model))) rig.scene.add(buildWeaponModel(def));
+  return rig;
+}
+
 export class WeaponSystem {
   constructor(ctx, player, cls, primaryId) {
     this.ctx = ctx; this.player = player; this.cls = cls;
     initWeaponMaterials(ctx.tex);
-    this.scene = new THREE.Scene();
-    this.cam = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.01, 10);
-    this.hemi = new THREE.HemisphereLight(0x8090b0, 0x302820, 0.6);
-    this.sun = new THREE.DirectionalLight(0xffb070, 2);
-    this.flashLight = new THREE.PointLight(0xffa040, 0, 3, 2);
-    this.flashLight.position.set(0.1, 0.0, -0.7);
-    this.fill = new THREE.PointLight(0xffc890, 0, 6, 2);
-    this.rim = new THREE.DirectionalLight(0x9fb4d8, 0.9);
-    this.rim.position.set(-1, 1.2, 0.6);
-    this.scene.add(this.hemi, this.sun, this.flashLight, this.fill, this.rim);
+    Object.assign(this, viewmodelRig());
     this.root = new THREE.Group();
     this.scene.add(this.root);
     const ids = [primaryId, cls.secondary];
@@ -69,8 +77,12 @@ export class WeaponSystem {
 
   resize(a) { this.cam.aspect = a; this.cam.updateProjectionMatrix(); }
 
+  /** is there anything a resupply would add? */
+  get full() {
+    return this.weapons.every(w => w.reserve >= w.def.reserve) && Object.entries(this.cls.gadgets).every(([k, n]) => (this.gadgets[k] ?? 0) >= n);
+  }
   refill() {
-    for (const w of this.weapons) { w.reserve = w.def.reserve; }
+    for (const w of this.weapons) w.reserve = Math.max(w.reserve, w.def.reserve); // loot can carry it past a full loadout: never take that away
     this.gadgets = { ...this.cls.gadgets };
   }
 
@@ -521,6 +533,15 @@ export class Throwables {
       green: new THREE.MeshStandardMaterial({ color: 0x2a6a2a, roughness: 0.5, metalness: 0.4 }),
       pulse: new THREE.MeshStandardMaterial({ color: 0x222222, emissive: new THREE.Color(4, 1.2, 0.2), roughness: 0.4 }),
     };
+  }
+
+  /** one of each thing it can put in the world, for the loading screen to draw once */
+  standIns() {
+    const g = new THREE.Group(), mesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; g.add(m); };
+    for (const k of Object.keys(this.geo)) mesh(this.geo[k], this.mats[k]);
+    mesh(new THREE.BoxGeometry(0.7, 0.42, 0.45), this.ctx.mats.olive);
+    mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshStandardMaterial()); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial())); // charges, claymores and their lamps
+    return g;
   }
 
   throw(kind, pos, vel, opts = {}) {

@@ -45,7 +45,8 @@ game time (Dead Water's storm closes in), so take before/after pictures in a cal
 
 In scope: `g` (the Game), `m` (mission), `ctx`, `p` (`src/dev/playtest.js`), `V` (Vector3), `await shot(name)`. A bare
 expression is printed; with statements, `return` what you need (a string prints as it is, so join your lines). Checks worth keeping
-live in `scripts/checks/`: `headshots.js`, `sights.js` (skill `gunplay`), `stances.js`, `controls.js` (skill `player-movement`), `sound.js` (skill `spatial-audio`).
+live in `scripts/checks/`: `headshots.js`, `sights.js` (skill `gunplay`), `stances.js`, `controls.js` (skill `player-movement`), `sound.js` (skill `spatial-audio`),
+`hitches.js` (skill `gpu-cost`), `reach.js` (pickups and ammo), `hull-walls.js`.
 
 ```sh
 -e 'm.phase'

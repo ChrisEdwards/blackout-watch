@@ -1,6 +1,6 @@
 // Orchestrates world construction, the title cinematic, deployment, the frame loop and menus.
 import * as THREE from 'three';
-import { updatePickupHighlight, Beacon } from './world/pickups.js';
+import { updatePickupHighlight, Beacon, buildPickup } from './world/pickups.js';
 import { Events } from './core/events.js';
 import { Input, Settings, QUALITY } from './core/input.js';
 import { Bindings } from './core/bindings.js';
@@ -11,13 +11,14 @@ import { TexGen } from './render/texgen.js';
 import { Sky, SKY_U } from './render/sky.js';
 import { Post } from './render/post.js';
 import { AmbientOcclusion } from './render/ao.js';
+import { warmUp } from './render/warmup.js';
 import { Weather, createRain } from './world/weather.js';
 import { FX } from './fx/fx.js';
 import { audio } from './audio/audio.js';
 import { Propagation } from './audio/propagation.js';
 import { Radio } from './audio/radio.js';
 import { Player } from './player/player.js';
-import { WeaponSystem, Throwables } from './weapons/weapons.js';
+import { WeaponSystem, Throwables, viewmodelStandIn } from './weapons/weapons.js';
 import { Ballistics } from './weapons/ballistics.js';
 import { AIManager } from './ai/ai.js';
 import { prewarmSoldiers } from './ai/soldier.js';
@@ -50,8 +51,10 @@ export class Game {
     this.ctx.sitesExclusion = level.exclusion; // (x, z, margin) => keep scattered nature out of built sites
   }
 
-  async load(progress) {
+  async load(report) {
     const ctx = this.ctx, q = this.quality;
+    // building the world is the first 60 % of the bar; making the graphics card ready for it is the rest
+    const progress = (k, label) => report(k * 0.6, label);
     const step = async (k, label) => { progress(k, label); await nextFrame(); };
     await step(0.02, 'Initializing renderer');
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
@@ -101,27 +104,18 @@ export class Game {
     this.map = buildMapCanvas(terrain, this.level.map);
     // cinematic camera for the title screen
     this.cineCam = ctx.camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 4500);
-    await step(0.95, 'Compiling shaders');
+    await step(0.95, 'Preparing the extraction');
+    this._nextMission = this.level.createMission(ctx); // its helicopter and truck bring lamps, and shaders are built for an exact number of lamps
     this.weather.update(0.016, 0);
     this._applyLighting();
     this.sky.updateEnvironment(scene, true, 0);
     this.cineCam.position.set(0, 30, 120); this.cineCam.lookAt(0, 10, 0);
-    // soldiers: build the kit pool + texture array now and compile their shader with everything else
     await loadLocomotion();
-    const warm = prewarmSoldiers(tex);
-    warm.root.position.set(this.cineCam.position.x, this.cineCam.position.y - 1, this.cineCam.position.z - 5);
-    scene.add(warm.root);
-    // compile in parallel (KHR_parallel_shader_compile) so the page stays live and the bar keeps moving: it eases
-    // toward 99 % while the driver works, and only "Ready" ever shows 100 %
-    {
-      let k = 0.95, live = true;
-      const tick = () => { if (!live) return; k += (0.99 - k) * 0.08; progress(k, 'Compiling shaders'); setTimeout(tick, 120); };
-      tick();
-      try { if (r.compileAsync) await r.compileAsync(scene, this.cineCam); else r.compile(scene, this.cineCam); } finally { live = false; }
-    }
     this.armory = new Armory(r, tex);
-    if (!this.manual) this.armory.prewarm();
-    scene.remove(warm.root);
+    if (!this.manual) { // (the playtest harness draws little and would rather start at once; scripts/checks/hitches.js calls warmUp itself)
+      await this.armory.prewarm();
+      await this.warmUp(k => report(0.6 + k * 0.39, `Compiling shaders  ${Math.round(k * 100)}%`));
+    }
     this._bindUI();
     addEventListener('resize', () => this._resize());
     this.input.onLockChange = locked => this._onLock(locked);
@@ -131,10 +125,31 @@ export class Game {
     addEventListener('blur', () => { if (!this.manual && this.input.device === 'pad' && !this.input.locked) this._pause(); });
     addEventListener('keydown', e => { if (e.code === 'Escape' && !this.input.locked && !this.paused) this._pause(); });
     document.addEventListener('wheel', e => { if (this.mode === 'play' && this.input.locked && this.weapons) this.weapons.onWheel(Math.sign(e.deltaY)); }, { passive: true });
-    progress(1, 'Ready');
+    report(1, 'Ready');
     if (!this.manual) await new Promise((res) => setTimeout(res, 350)); // let the full bar and "Ready" be seen before the title
     this.clock = new THREE.Clock();
     if (!this.manual) r.setAnimationLoop(() => this._frame());
+  }
+
+  /** draw everything the mission can show once, behind the loading bar (src/render/warmup.js) */
+  async warmUp(progress) {
+    const { ctx, scene, renderer: r, post } = this;
+    // things first made in play. The stand-ins' materials are kept: a program lives only as long as some material uses it
+    const extra = this._standIns = new THREE.Group();
+    extra.add(prewarmSoldiers(ctx.tex).root, this.throwables.standIns(), buildPickup('med'), buildPickup('ammo'));
+    for (const k of ['med', 'ammo']) new Beacon(k, extra);
+    scene.add(extra);
+    const vm = viewmodelStandIn(ctx.tex); vm.scene.environment = scene.environment;
+    this._vmStandIn = vm;
+    this._updateShadowCam(this.cineCam.position);
+    const stats = await warmUp(r, post.sceneRT, [[scene, this.cineCam], [this.fxScene, this.cineCam], [vm.scene, vm.cam]], progress);
+    scene.remove(extra);
+    // the post chain with every effect it has: into the sun, with rain on the lens
+    const c = this.cineCam.clone(); c.lookAt(c.position.clone().add(U.uSunDir.value)); c.updateMatrixWorld();
+    const lens = post.finalU.uRainLens, was = lens.value; lens.value = 0.01;
+    post.render(new THREE.Scene(), c, null, null, null, U.uSunDir.value);
+    lens.value = was;
+    return stats;
   }
 
   _setupLights() {
@@ -345,7 +360,7 @@ export class Game {
     // returns whether any reserve took ammo (a full loadout leaves the can on the ground)
     this.weapons.addAmmo = (frac) => { let took = false; for (const w of this.weapons.weapons) { const r = Math.min(w.def.reserve * 1.5, w.reserve + Math.ceil(w.def.mag * frac * 2)); if (r > w.reserve) took = true; w.reserve = Math.max(w.reserve, r); } return took; };
     this.weapons.resize(innerWidth / innerHeight);
-    this.mission = ctx.mission = this.level.createMission(ctx);
+    this.mission = ctx.mission = this._nextMission ?? this.level.createMission(ctx); this._nextMission = null;
     this.mission.start();
     this.hud.show(true);
     this.paused = false;
@@ -354,8 +369,6 @@ export class Game {
     const begin = () => { this.mode = 'play'; this.mission.beginInsertion(); };
     if (briefing) { this.mode = 'briefing'; (this.briefing ||= new Briefing(this)).start(begin); }
     else { this.radio.say(this.level.briefing.line, { delay: 1 }); begin(); }
-    this.renderer.compile(this.scene, this.player.camera);
-    this.renderer.compile(this.weapons.scene, this.weapons.cam);
     $('#fade').style.opacity = 1;
     setTimeout(() => { $('#fade').style.opacity = 0; }, 100);
   }
@@ -656,12 +669,14 @@ export class Game {
       if (d > it.radius) continue;
       const to = it.pos.clone().sub(P.camera.position).normalize();
       if (to.dot(fwd) < 0.35 && d > 1.6 && it.radius < 5) continue;
-      if (d < bd) { bd = d; best = it; }
+      if (d < bd && this._inReach(it)) { bd = d; best = it; }
     }
     const I = ctx.interaction || (ctx.interaction = { target: null, progress: 0 });
     if (best !== I.target) { I.target = best; I.progress = 0; }
     this._interacting = false;
-    if (best && !blocked && input.act('interact') && P.alive) {
+    const full = best?.kind === 'ammoCrate' && this.weapons.full; // nothing to take: say so, and leave the stock alone
+    I.note = full ? 'Ammo full' : null;
+    if (best && !full && !blocked && input.act('interact') && P.alive) {
       this._interacting = true;
       I.progress += dt / best.time;
       if (I.progress >= 1) {
@@ -669,6 +684,18 @@ export class Game {
         this._useInteractable(best);
       }
     } else I.progress = Math.max(0, I.progress - dt * 2);
+  }
+
+  // hands don't go through walls: a straight line from the eye to the thing, stopped by anything solid that isn't the thing's own box
+  _inReach(it) {
+    if (it.radius >= 5) return true; // a place to stand in, not an object
+    const q = it.pos, own = c => c.noBlock || (c.type === 2 && this._holds(c, q));
+    return !this.ctx.physics.segmentBlocked(this.player.camera.position, q, { noTerrain: true, ignore: own });
+  }
+  /** is a point in this box, or within a hand's breadth of it? */
+  _holds(c, q, m = 0.12) {
+    const px = q.x - c.x, pz = q.z - c.z;
+    return Math.abs(q.y - c.y) < c.hy + m && Math.abs(px * c.c - pz * c.s) < c.hx + m && Math.abs(px * c.s + pz * c.c) < c.hz + m;
   }
 
   _useInteractable(it) {

@@ -311,7 +311,8 @@ export class HUD {
     const pe = $('#prompt');
     if (it && it.target) {
       pe.classList.remove('hidden');
-      pe.querySelector('.txt').textContent = it.target.prompt.toUpperCase();
+      pe.querySelector('.txt').textContent = (it.note ?? it.target.prompt).toUpperCase();
+      pe.querySelector('.key').classList.toggle('hidden', !!it.note); pe.querySelector('.ring').classList.toggle('hidden', !!it.note);
       pe.querySelector('.key').textContent = ctx.bindings ? ctx.bindings.labelFor('interact') : 'F';
       pe.querySelector('.ring i').style.width = (it.progress * 100) + '%';
     } else pe.classList.add('hidden');

@@ -21,6 +21,7 @@ export class Mission01 {
     this.checkpoint = null;
     this.stats = { kills: 0, headshots: 0, start: 0 };
     this.heli = new Helicopter(ctx);
+    this.convoy = new Convoy(ctx);
     this.timers = [];
     this.comms = new Comms(ctx, this);
     ctx.events.on('enemyKilled', ({ zone, shooter }) => { if (shooter === 'player') { this.stats.kills++; if (zone === 'head') this.stats.headshots++; } });
@@ -66,7 +67,6 @@ export class Mission01 {
     ctx.weather.timer = 150;
     const I = SITES.insertion;
     ctx.player.spawn(I.x, I.z - 1, 0.25);
-    this.convoy = this.convoy || new Convoy(ctx);
     this.convoy.reset();
     this._spawnInitial();
     // the overlook is a safe area: nobody patrols near it, and nobody can make Wraith out there

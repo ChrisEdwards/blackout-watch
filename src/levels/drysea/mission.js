@@ -29,6 +29,7 @@ export class DeadWater {
     this.stats = { kills: 0, headshots: 0, start: 0 };
     this.heli = new Helicopter(ctx, { search: 0.14 }); this.comms = new DryComms(ctx, this);
     this.storm = ctx.storm;
+    this.convoy = new Convoy(ctx, { path: ctx.terrain.runIn.map(([x, z]) => ({ x, z })), objective: ctx.structures.lz, color: 0xb9a377, vmax: 12.5 });
     const ev = ctx.events;
     ev.on('enemyKilled', ({ zone, shooter }) => { if (shooter === 'player') { this.stats.kills++; if (zone === 'head') this.stats.headshots++; } });
     ev.on('heliLanded', () => { ctx.radio.say('df.landed', { priority: true }); this.boardReady = true; });
@@ -61,7 +62,6 @@ export class DeadWater {
     this.phase = 'insertion'; this.t = 0; this.stats.start = ctx.time;
     ctx.weather.set('golden', 0.01, true); this.storm.jump(1900);
     ctx.player.spawn(I.x, I.z, 0.42);
-    this.convoy = this.convoy || new Convoy(ctx, { path: ctx.terrain.runIn.map(([x, z]) => ({ x, z })), objective: ctx.structures.lz, color: 0xb9a377, vmax: 12.5 });
     this.convoy.reset();
     this._resetShip(); this._spawnBasin(); this._spawnShip();
     ctx.ai.enforceClearance(I, SPAWN_SAFETY.insertionClear); ctx.ai.startSafeArea(I);

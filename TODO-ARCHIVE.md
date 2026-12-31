@@ -1,0 +1,70 @@
+# Global Issues (level-agnostic)
+- [x] The loadout screen where you pick the archetype has too much on the screen. You have to scroll down to finish which is odd on a ps4 controller. Make it fit on one screen and perhaps split the choices between screens so the player can pick options without scrolling. Do what best-of-breed games do for these types of issues.
+- [x] The hands on the guns look very poor. Improve both the model and the textures so the hands and arms look absolutely realistic. Research how other games do this or how 3d models of hands are best accomplished in best-of-breed game development. Make it awesome and photo-realistic!
+
+# Level 1
+- [x] (M) Should not spawn with enemies directly around you. Enemies need to be cleared in the immediate area so you have time to get used to moving before being spotted and a grenade thrown at you. This happens immediately when entering the game sometimes and is frustrating.
+- [x] (M) There is too much talking when you die. and it should not be the same thing every time.
+- [x] (M) The gun sound on the sniper rifle could be better. It sounds really muted.
+- [x] (M) It would be nice if it gave details of each gun and maybe a schmatic image of it so you can choose appropriately. Maybe on hover? What is the best way the popular games do this? adopt 
+- [x] (M) The tree bark is one straight furrow all the way down. Even the holes in the tree bark line up perfectly. This is not realistic. Make the bark very realistic, and create variations of it so every tree doesn't look the same.
+- [x] (M) Tree branches "shake" a lot and that doesn't look realistic. Search how the best games handel this and do it so the branches look realistic in the wind.
+- [x] (M) The helicopter model is grossly insufficient. Far too simple. We need a MUCH MUCH better model. This is the crux of the game, the accomplishment. Make all the effort the user put in be rewarded with an amazing helicopter approach and extraction. Make it visually breathtaking, both inside and out...accurate model, accurate textures...the whole immersive experience of entering the chopper and liftoff. Give it a HUGE WOW FACTOR!
+- [x] (M) Improve the raindrops on the lens. They look pretty bad. I found a skill that a driving game uses to create them. https://github.com/MengTo/Skills/tree/main/agent-skills/game-development/build-lens-raindrops However, that is for a driving game. Learn what you can from that and improve the lens raindrops accordingly. 
+- [x] (M) The intro to the mission has too much talking while you are playing. Maybe we should have the intro be like a cinematic where overwatch talks and you see the areas o the map or flyby of the things she is talking about and is shows the mission objectives enumerated as she mentions thm. You could press a key to skip this if you want and then you spawn. Make it awesome.
+- [x] (M) The game is too hard, even on the easy setting. Too many enemies, you git hit out of nowhere, then jsut too many and you are surrounded.
+- [x] (M) For guns with scopes, when you are holding them, the end of the scope is transparent. it should not be transparent when you aren't looking through it.
+- [x] (M) When I pressed F to board the helicopter at the end, it took off without me. Then said wraith was hit. I should get in the helecopter and take off in it.
+- [x] (M) Add a way to customize the controls, like all modern games allow.
+- [x] (M) The truck that brought reinforcements was a really really poor model. Pick a known make and model and create a model accurately depictinging it with best-of-breed texturing, etc. Same for the 18-wheeler. Models shoud look real, not like cheap wooden block toys.
+- [x] (M) The truck coming down the hill was actually doing a wheelie (all 4 wheels shoudl be on the ground and it s hould have working suspension...again, best of breed.)
+- [x] (M) When showing the areas of the map during the intro, tress block some of the things it is trying to show. Make sure the camera has a clear angle when looking at the item being shown.
+- [x] (M) On the intro screen, one of the scenes has the camera run into a tree. Most of the scees look great.
+- [x] (M) I notice puddles of watter when it rains, which is really nice, but sometimes there is a puddle of water at the bottom of the stream. this should not happen.
+- [x] Sometiems when running, the gun in my hand jitters like a glitch. I am guessing I am maxing the gpu? is that possible? Please fix the jitter.
+- [x] Several buildings are super simplistic and use very simple textures that look really bad. Make them look realistic. Not like simple primitives composed into a building. Use textures to add details that aren't in the model. Not flat plain textures, but ones built for the structure that give it realism. Give it 1000x ambition and impress the hell out of me!
+- [x] The computer station you upload to (and the building its in) are very poor models. Grass even shows through the floor. Make all of it realistic including the props in the room, textures on the walls, the computer screen, etc. Really go all out on this. 1000x ambition! It neeeds to be immersive and life-like.
+- [x] (S) Raindrop rings show on hills and other places where there is no water to make rings. Rings should only show when rain hits water. 
+- [x] The build failed to publish the last artifacts to github pages. Not sure why. Fix it if it's still an issue.
+- [x] The ragdoll when soldiers die let the limbs bend the wrong direction like a contortionist. I looks creepy. Set limits on the  way the joints can move.
+- [x] I killed a soldier in the tower and he fell out of the tower and stayed suspended in mid-air dead to the right of the tower. he should have fallen dead to the ground.
+- [x] Soldiers always hold their gun out...that's not natural when they are normally walking...or even running. A soldier is running from me after I shot him with his gun out and it looked awkward.
+- [x] (S) The power lines go UNDER the 18-wheelr. Need a pylon in the right place or somthing. They also go THROUGH the building next to it.
+- [x] Replace the people in the helicopter with actual soldier models (with differnt clothes since they aren't the enemy), and make the gunner actually move the gun when he shoots, and hoave the pilot and copilot move like they are flying.
+- [x] The helath and ammo pickups re odd colors and not indicator of what they are. Make them obvious and how the best games show them. 
+- [x] (S) The "Wraith, you've been maade, weapons free!" comm often comes before an enemy really sees me. I think it should only happen if they fire on me. Do what is most expected by the user. 
+- [x] The Support gunner's gun sounds bad. I don't think we improved all the weapons when we improved the sound of the assault or sniper weapon. One of them sounds awesome after the layered sounds we added. Update them all to have the layers.
+- [x] (S) The cabin near the truck is actuall off the ground when you stand in the road downhill and look up at it. Also it has some weird board hanging off the roof. The propane tank is also off the ground. Just make the pylons for the house go down to the ground and lower the tank.
+- [x] The doors in the bunker are kindof in the way when trying to get in or out, and during the firefight. Have them open out fully to the wall or maybe at a 15 degree andgle from all the way aginst the wall. Whatever you feel is best.
+- [x] When you plant the spike, you can run away from the computer shed and there is no downside. It says they will get to the terminal and stop it, but they don't. They should stop the upload sometime after you leave so you have to defend it.
+- [x] While defending the spike upload, no soldier ever tries to come in the room to get you. You can just hide. At least I was able to the one time I stayed behind while it uploaded.
+- [x] You can run right through the tower legs of the watch tower. odd.
+- [x] (S) Need better textures on the sandbags and concrete walls around the base. Add better textures and texutre maps ideally so they all look a littl ediffernt. Prehas create 5 or 6 textures and apply them randomly so they look different. 
+- [x] When loading progressbar completes at "ready", the progressbar is not at 100%. Minor, but annoying.
+- [x] The loot pickup beacons can be toned down just a bit. Too thick and bright.
+- [x] There are weird black boinding boxes showing during the intro around the base, and cabin.
+- [x] Sometimes when I fire next to a tree, the bullet hits the tree, but a little out from the tree. YOu can see the scorch marks floating in mid air away fromt eh tree. I guess th bounding box is bigger than the tree.
+- [x] Use the new sandbags from Level 2 everywhere in Level 1.
+
+# Level 2
+- [x] The distant ships need more detail. They look too fake and blocky.
+- [x] When you walk to the edge of the dock, you can't walk back. Not sure why.
+- [x] If you fall off the edge of the dock, Wraith says "I'm hit" but he wasn't hit. That line should only occur if you are actually hit.
+- [x] The pistol of the recon player needs sights. It is just a flat square.
+- [x] When walking up stairs, it shakes...makes stairs smooth.
+- [x] Railings should keep you on the stairs, you should not be able to walk off the stairs through the railing (or through railings elsewhere).
+- [x] Headshots need to be mor consistent. I often shoot straight in the head and no headshot. Fix the killbox as its not aligned right.
+- [x] The "F" Key should be "E". E is the noremal "use" key. Make it configurable though (if its no already). If it is, make E the default.
+- [x] The room below the bridge that is very dark has light coming under the wall or around edges of the room. Its odd looking. 
+- [x] The stairway up to the bridge is confusing as the door is not open when you get up there. But is is after. Perhaps have it block the way to those stairs prior to getting in the bridge.
+- [x] The crane needs far more detail. It looks like a toy. 
+- [x] The radar truck needs far more detail. It also looks like a toy.
+- [x] The boat models have the floorboards from inside the bot protruding outside the hull. They should not.
+- [x] The sandbag walls have gaps where light protrudes from betweent the bags. This is not realistic at all. Study images of real standbags, and make the sandbags in the game ultra-realistic.
+- [x] The wind reactions of the camo netting near the radar site doesn't look real. Same for the one in the breach of the ship. Make the wind motions of the fabric look real. Reseearch best-of-breed game development practices for this. Continuously learn so you get better at this in the future.
+- [x] The rust teture on the ship looks great. Add that to a skill that can be reused about making great textures.
+- [x] The army tent at the radar site looks very plain and too simple. Make it real.
+- [x] When you jump while running, the jump slows you down.
+- [x] When you slide down a hill, you should slide for the duration of the hill, not the normal slide length. Take gravity into consideration.
+- [x] I can walk right into the boats. They don’t stop me.
+- [x] When I try to shoot a person on the ground I have a hard time hitting them when I am aimed right on them.

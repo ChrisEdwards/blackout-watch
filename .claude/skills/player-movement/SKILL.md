@@ -58,6 +58,10 @@ Leaning and prone: `--hud --sheet --size 640x360 --run scripts/checks/stances.js
 
 ## Traps
 
+- **A hull that leans needs collision that leans.** Upright boxes on the freighter's bow let 136 of 151 approaches into the plating.
+  `hullColliders` (`src/levels/drysea/ship.js`) puts short plates on the drawn surface, band by band. `scripts/checks/hull-walls.js` walks at all of it.
+- Things you use must be in sight as well as in range: `scripts/checks/reach.js` (57 places on Dead Water reached through a wall or deck).
+
 - Prone fits where nothing did before. After adding props or floors run `scripts/checks/crawlspaces.js`: it found the mill's slab was hollow.
 
 - After changing stairs, doors on the ship or `resolve`, run `--run .claude/skills/player-movement/boarders.js` (30 s): 28 soldiers on the

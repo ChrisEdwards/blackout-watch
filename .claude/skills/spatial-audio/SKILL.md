@@ -22,6 +22,13 @@ It renders the game's own engine in an `OfflineAudioContext` (`audio.init({ cont
 | Walking past a wall | ≤ 6 dB from one frame to the next, after the glide |
 | 24 binaural voices | 12% of the audio thread; level-panned costs 11%, so HRTF is not the expensive part |
 
+## Gaps in the sound
+A firefight rendered offline has no gap in it, and takes 17% of an M4's audio thread. So a cut-out is the machine not keeping up. Reported on
+SteamOS (BC-250); the cure below is reasoned, not yet confirmed there.
+- Linux gets `latencyHint: 'balanced'`: a bigger buffer.
+- `_watchClock` compares the audio clock with the wall clock. When it falls behind twice, binaural voices halve (never below 4) and the
+  console says `[audio] fell behind by … ms`. Ask for that line in a report. `audio.dropouts` counts them.
+
 ## Rules
 
 - **One way in:** `play3D` for one-shots, `loop({ pos, size })` for engines, fires and sirens. Both route, dull, pan, delay and count

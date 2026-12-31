@@ -356,7 +356,10 @@ export class Audio {
   async init({ base = import.meta.env.BASE_URL, onProgress, beds = true, recordings = true, context } = {}) {
     if (this.ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
-    this.ctx = context ?? new AC({ latencyHint: 'interactive' }); // (an OfflineAudioContext in scripts/checks/sound.js)
+    // Linux browsers mix on an ordinary-priority thread with the smallest buffer the device allows, and any busy moment is a gap in the
+    // sound. A few more milliseconds in hand there; macOS and Windows give the thread real-time priority
+    const linux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+    this.ctx = context ?? new AC({ latencyHint: linux ? 'balanced' : 'interactive' }); // (an OfflineAudioContext in scripts/checks/sound.js)
     SR = this.ctx.sampleRate;
     const c = this.ctx;
     this.master = c.createGain(); this.master.gain.value = this.volume;
@@ -607,7 +610,7 @@ export class Audio {
   // ---------------- sound in the world ----------------
   /** 'headphones' or 'speakers'; what is already playing changes over too */
   setOutput(mode, quality) {
-    this.output = mode; if (quality) this.maxHrtf = HRTF_VOICES[quality] ?? this.maxHrtf;
+    this.output = mode; if (quality) this.maxHrtf = Math.min(this._hrtfCap ?? 99, HRTF_VOICES[quality] ?? this.maxHrtf);
     if (mode === 'speakers') for (const v of this.live) if (v.hrtf) { v.pan.panningModel = 'equalpower'; v.hrtf = false; this.hrtf--; }
     if (mode === 'headphones') for (const v of this.live) if (v.loop && !v.hrtf && v.opts.route !== false) { v.pan.panningModel = 'HRTF'; v.hrtf = true; this.hrtf++; }
   }
@@ -682,6 +685,18 @@ export class Audio {
       if (v.loop && v.src.detune) v.src.detune.setTargetAtTime(Math.abs(vr) < 90 ? 1200 * Math.log2(SOUND / (SOUND + vr)) : 0, t, 0.15);
       v.last = t;
     }
+  }
+
+  // The audio clock only runs while sound is being made. If it falls behind the wall clock the mixer isn't keeping up, and what the
+  // player hears is a gap: do less from then on. One-shots go first (level panning instead of binaural), and never come back this session.
+  _watchClock(now = performance.now() / 1000, audio = this.ctx.currentTime, running = this.ctx.state === 'running' && !document.hidden) {
+    const w = this._watch;
+    if (!running || !w) { this._watch = running ? { now, audio } : null; return; }
+    const el = now - w.now; if (el < 1) return;
+    const lost = el - (audio - w.audio); this._watch = { now, audio };
+    if (lost < 0.1 + 2 * (this.ctx?.baseLatency ?? 0) || el > 3) return; // (the clock moves a buffer at a time; a long gap between looks is the page stalling, or waking up)
+    this.dropouts = (this.dropouts ?? 0) + 1;
+    if (this.dropouts > 1 && this.maxHrtf > 4) { this._hrtfCap = this.maxHrtf = Math.max(4, this.maxHrtf >> 1); console.info(`[audio] fell behind by ${Math.round(lost * 1000)} ms: ${this.maxHrtf} binaural voices from now on`); }
   }
 
   // Too many at once is mud, and more than a small machine can mix: the faintest gives way, or the newcomer if that is it
@@ -844,6 +859,7 @@ export class Audio {
     this.bypass = !!extra.bypass; // in a cabin nothing is routed: the airframe's own walls would swallow the engines
     if (this.world && !this.bypass) this.world.update(p, Math.min(0.1, Math.max(0, t - (this._heardAt ?? t)) || 0.016));
     this._heardAt = t;
+    this._watchClock();
     this._updateVoices();
     if (l.positionX) {
       l.positionX.setTargetAtTime(p.x, t, 0.02); l.positionY.setTargetAtTime(p.y, t, 0.02); l.positionZ.setTargetAtTime(p.z, t, 0.02);

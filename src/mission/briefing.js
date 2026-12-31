@@ -202,8 +202,8 @@ export class Briefing {
     } else {
       // final descent to the overlook, then hand over
       const F = this.final;
-      F.t = (F.t || 0) + dt;
-      if (F.t < dt * 1.5) g.radio.say(this.def.line, { delay: 1.2 });
+      if (F.t === undefined) { F.t = 0; g.radio.say(this.def.line, { delay: 1.2 }); } // once, however long the first frames take
+      F.t += dt;
       const k = Math.min(1, F.t / F.dur), s = 1 - Math.pow(1 - k, 3);
       c.position.lerpVectors(F.A, F.B, s);
       const look = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(F.A, new THREE.Vector3(this.def.landing.x, F.B.y - 6, this.def.landing.z - 40), new THREE.Vector3(0, 1, 0)));

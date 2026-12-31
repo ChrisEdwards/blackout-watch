@@ -51,6 +51,25 @@ function skin(x0, x1, y0, y1, half, sign, uvx = x => x) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 2 ? (sign < 0 ? 1 : 0) : 1)), 3));
   return g;
 }
+/** Collision that follows drawn plating however it leans and flares: rings of short yawed plates, one ring per band of heights, their
+ *  outer faces on the plate. half(u, y): half breadth as drawn, in the hull's own frame; xf: that frame in the world.
+ *  levels: world heights between bands. thick: how far in a plate reaches, by band height */
+function hullColliders(ph, half, xf, u0, u1, du, levels, thick, unsheer = (u, y) => y) {
+  const M = xf.elements, p = new THREE.Vector3();
+  const at = (u, s, Y) => { // the plate at station u, side s, at world height Y
+    let y = Y; for (let i = 0; i < 8; i++) y = (Y - M[13] - M[1] * u - M[9] * s * half(u, unsheer(u, y))) / M[5];
+    return p.set(u, y, s * half(u, unsheer(u, y))).applyMatrix4(xf).clone();
+  };
+  const n = Math.ceil((u1 - u0) / du), st = Array.from({ length: n + 1 }, (_, i) => u0 + (u1 - u0) * i / n);
+  for (let l = 0; l + 1 < levels.length; l++) for (const s of [-1, 1]) {
+    const lo = st.map(u => at(u, s, levels[l])), hi = st.map(u => at(u, s, levels[l + 1])), T = thick(levels[l]);
+    for (let i = 0; i < n; i++) {
+      const dx = lo[i + 1].x - lo[i].x, dz = lo[i + 1].z - lo[i].z, L = Math.hypot(dx, dz) || 1, nx = -dz / L * s, nz = dx / L * s; // outward
+      const c = [lo[i], lo[i + 1], hi[i], hi[i + 1]], out = Math.max(...c.map(q => q.x * nx + q.z * nz)), ax = c.map(q => q.x * dx / L + q.z * dz / L), a0 = Math.min(...ax), a1 = Math.max(...ax), o = out - T / 2, a = (a0 + a1) / 2;
+      ph.addBox(nx * o + dx / L * a, (levels[l] + levels[l + 1]) / 2, nz * o + dz / L * a, (a1 - a0) / 2 + 0.05, (levels[l + 1] - levels[l]) / 2, T / 2, -Math.atan2(dz, dx), 'metal', { walkable: false });
+    }
+  }
+}
 function hullMesh(q, geo, mat, depth, xf) {
   const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = depth; if (xf) { m.applyMatrix4(xf); } q.group.add(m); return m;
 }
@@ -135,19 +154,18 @@ float sunPass(vec3 p, vec3 d){
 
 export function buildShip(q) {
   const ctx = q.ctx, ph = ctx.physics, k = q, cz = S.cz;
-  const holes = holeTexture(), depth = holeDepth(holes), hullMat = q.mats.hull = plateMaterial(ctx.tex, 'hull', { rust: 0.5, hull: { holes }, side: THREE.DoubleSide });
+  const holes = q.hullHoles = holeTexture(), depth = holeDepth(holes), hullMat = q.mats.hull = plateMaterial(ctx.tex, 'hull', { rust: 0.5, hull: { holes }, side: THREE.DoubleSide });
   const at = new THREE.Matrix4().makeTranslation(0, 0, cz);
   for (const s of [-1, 1]) hullMesh(q, skin(-64.3, 4.6, -1, 9, beam, s), hullMat, depth, at);
   // bulwarks: whole to the north; to the south there's a gap where the drift comes aboard
   hullMesh(q, skin(-64.3, 4.6, 9, 10.2, beam, -1), hullMat, depth, at);
   hullMesh(q, skin(-64.3, -15.2, 9, 10.2, beam, 1), hullMat, depth, at); hullMesh(q, skin(-0.4, 4.6, 9, 10.2, beam, 1), hullMat, depth, at);
   const HB = (x0, x1, y0, y1, z0, z1, o = {}) => k.slab(x0, x1, y0, y1, z0, z1, 'steelP', 0.4, { geo: false, extra: o });
-  HB(-52, 3.4, -2, 9, S.z0, S.z0 + 1); HB(-52, 3.4, -2, 9, S.z1 - 1, S.z1);
-  HB(-52, 3.4, 9, 10.2, S.z0, S.z0 + 0.2); HB(-52, -15.2, 9, 10.2, S.z1 - 0.2, S.z1); HB(-0.4, 3.4, 9, 10.2, S.z1 - 0.2, S.z1);
-  for (const s of [-1, 1]) { // the counter closes in: short yawed plates follow it round
-    const pts = []; for (let x = -52; x >= -64; x -= 2) pts.push([x, cz + s * beam(x, 8)]); pts.push([-64.3, cz]);
-    for (let i = 0; i + 1 < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az); ph.addBox((ax + bx) / 2, 6.6, (az + bz) / 2, L / 2 + 0.1, 3.6, 0.2, -Math.atan2(bz - az, bx - ax), 'metal', { walkable: false }); }
-  }
+  HB(-48, 3.4, -2, 9, S.z0, S.z0 + 1); HB(-48, 3.4, -2, 9, S.z1 - 1, S.z1);
+  HB(3.4, 4.4, -2, 9, S.z0, S.z0 + 0.3); HB(3.4, 4.4, -2, 9, S.z1 - 0.3, S.z1); // the last ragged metre of plate at the break
+  HB(-48, 3.4, 9, 10.2, S.z0, S.z0 + 0.2); HB(-48, -15.2, 9, 10.2, S.z1 - 0.2, S.z1); HB(-0.4, 3.4, 9, 10.2, S.z1 - 0.2, S.z1);
+  // the counter closes in, further the lower you look
+  hullColliders(ph, beam, at, -64.3, -48, 1.1, [-1, 1, 2, 2.7, 3.4, 4.2, 5, 6, 7, 9, 10.2], Y => (Y < 9 ? 0.6 : 0.2));
 
   // ---- decks ----
   k.deck(S.deck, [-55, 3.2, S.z0 + 0.05, S.z1 - 0.05], [HATCH2, HATCH3, COMPANION, [-55, -53.3, -74.4, -69.7]], { beams: 3.2, tint: [0.33, 0.20, 0.15] });
@@ -471,8 +489,8 @@ function bowHalf(q, hullMat, depth) {
     hullMesh(q, g, hullMat, depth, xf);
   }
   q.xf = xf; const k = q, N = { solid: null };
-  for (let u = -20; u < 23; u += 1.5) { const b = half(u + 0.75, 9) - 0.2; if (b > 0.4) k.slab(u, u + 1.5, top(u) - 0.15, top(u) - 0.05, -b, b, 'steelP', [0.33, 0.20, 0.15], N); }
-  for (let u = -19.4; u < 12; u += 1.6) for (const s of [-1, 1]) { const b = half(u, 6); k.slab(u - 0.05, u + 0.05, 0, 8.7, Math.min(s * b, s * (b - 0.45)), Math.max(s * b, s * (b - 0.45)), 'steelR', 0.35, N); }
+  for (let u = -20; u < 23; u += 1.5) { const b = half(u + 1.5, 9) - 0.1; if (b > 0.4) k.slab(u, u + 1.5, top(u) - 0.15, top(u) - 0.05, -b, b, 'steelP', [0.33, 0.20, 0.15], N); }
+  for (let u = -19.4; u < 12; u += 1.6) for (const s of [-1, 1]) for (let y = 0; y < 8.7; y += 0.87) { const b = Math.min(half(u - 0.05, y), half(u + 0.05, y), half(u + 0.05, y + 0.87)) - 0.05; k.slab(u - 0.05, u + 0.05, y, y + 0.87, Math.min(s * b, s * (b - 0.45)), Math.max(s * b, s * (b - 0.45)), 'steelR', 0.35, N); } // each length set to the plate at its own height: a straight rib came out through the flare
   k.slab(-20.6, -4, 4.9, 5.02, -8.7, 8.7, 'steelR', 0.3, N); k.slab(-4.1, -4, 0, 9, -8.6, 8.6, 'steelR', GREEN, N);
   k.pipe([4, 9, 0], [4, 21, 0], 0.26, 'steelP', CREAM, 14); k.pipe([4, 17.5, -3.4], [4, 17.5, 3.4], 0.1, 'steelP', CREAM); for (const s of [-1, 1]) k.wire([[4, 20.5, 0], [1, 14, s * 4], [-1, 9.6, s * 8]], 0.02);
   k.put(cylGeo(0.5, 0.5, 2.2, 18, 1), 'steelR', [14, 10.9, 0], [Math.PI / 2, 0, 0], GREEN); for (const s of [-1, 1]) { k.wire([[14, 11.2, s * 0.7], [17, 10.9, s * 1.2], [18.6, 10.2, s * 2.4]], 0.07, 'steelR'); }
@@ -480,6 +498,9 @@ function bowHalf(q, hullMat, depth) {
   for (const s of [-1, 1]) { const a = s * (half(17.4, 7.4) + 0.2); k.put(projUV(rbox(0.26, 2.2, 0.26, 0.05, 1), 3), 'steelR', [17.4, 7.4, a], [0, 0, 0], 0.25); k.put(projUV(rbox(1.9, 0.34, 0.34, 0.12, 2), 3), 'steelR', [17.4, 6.3, a], null, 0.25); for (const e of [-1, 1]) k.put(projUV(rbox(0.3, 0.9, 0.28, 0.1, 2), 3), 'steelR', [17.4 + e * 0.85, 6.7, a], [0, 0, e * -0.4], 0.25); }
   const nm = (s) => k.sign('MERIDIAN STAR', 8, 1.1, [10.4, 8.4, s * (half(10.4, 8.4) + 0.22)], [0, s > 0 ? 0.33 : Math.PI - 0.33, 0], { wear: 0.5 }); nm(1); nm(-1);
   q.xf = null;
-  const c = Math.cos(yaw), s = Math.sin(yaw);
-  for (let u = -20; u < 23; u += 2.4) { const b = Math.max(0.6, half(u + 1.2, 4)); q.ctx.physics.addBox(B.x + (u + 1.2) * c, 4.5, B.z - (u + 1.2) * s, 1.25, 5.5, b, yaw, 'metal', { walkable: false }); }
+  // she lies over 10 degrees, so the south side overhangs you and the north side falls away
+  const unsheer = (u, y) => (y > 4 ? 4 + (y - 4) / (1 + (top(u) - 9) / 5) : y);
+  hullColliders(q.ctx.physics, half, xf, -L, 23.9, 1.15, [-1, 0.6, 1.2, 1.8, 2.4, 3.2, 4.4, 6, 8, 11], () => 0.6, unsheer);
+  const c = Math.cos(yaw), s = Math.sin(yaw), core = 0.6; // and she is full of wreckage: nobody gets in by the torn end
+  for (let u = -20; u < 20; u += 2.4) { const b = Math.min(half(u, 0.5), half(u + 2.4, 0.5)) - core; if (b > 0.3) q.ctx.physics.addBox(B.x + (u + 1.2) * c, 4.5, B.z - (u + 1.2) * s, 1.2, 5.5, b, yaw, 'metal', { walkable: false }); }
 }
