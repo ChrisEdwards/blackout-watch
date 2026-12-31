@@ -5,6 +5,7 @@
 // (propagation.js) and, if it lasts, re-routed as it and you move.
 import * as THREE from 'three';
 import { analyzeTake, toneMatch } from './takeAnalysis.js';
+import { breathe, inTurns } from '../boot/turns.js';
 
 let SR = 48000;
 const rnd = (() => { let s = 12345; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
@@ -110,19 +111,28 @@ function shotSub([f0, f1, decay]) {
   return norm(softclip(x, 1.6), 0.95);
 }
 
-function buildSounds() {
+/** the synthesized sounds, a generator for the loading screen: src/boot/turns.js */
+function* buildSounds() {
   const S = {};
   for (const [k, p] of Object.entries(SHOT_PROFILES)) { if (p.crack) S['crack_' + k] = shotCrack(p.crack); S['sub_' + k] = shotSub(p.sub); }
+  yield;
   S.rifle = gunshot({ body: 2600, bodyDecay: 0.055, thump: 75, crack: 1.1 });
+  yield;
   S.carbineSup = gunshot({ body: 1300, bodyDecay: 0.035, thump: 90, thumpDecay: 0.04, crack: 0.25, mech: 0.6, len: 0.4, sup: true });
+  yield;
   S.sniper = gunshot({ body: 2000, bodyDecay: 0.1, thump: 55, thumpDecay: 0.14, crack: 1.4, len: 1.0 });
+  yield;
   S.lmg = gunshot({ body: 2300, bodyDecay: 0.06, thump: 68, crack: 1.0, mech: 0.4 });
+  yield;
   S.shotgun = gunshot({ body: 1500, bodyDecay: 0.12, thump: 50, thumpDecay: 0.15, crack: 0.8, len: 0.9 });
+  yield;
   S.pistol = gunshot({ body: 3000, bodyDecay: 0.04, thump: 95, thumpDecay: 0.05, crack: 1.0, len: 0.5, mech: 0.5 });
+  yield;
   S.enemyRifle = gunshot({ body: 2400, bodyDecay: 0.06, thump: 72, crack: 1.0 });
   // mechanical action layers (see SHOT_PROFILES.mech), four variants each so a burst never repeats a rattle
   const ring = (f, decay, len) => sine(len, f, f * 0.985, decay, rnd() * 6);
   const vars = (fn) => [0, 1, 2, 3].map(fn);
+  yield;
   S.mechAR = vars(() => { // direct impingement: carrier unlocks and slams back into the buffer, spring twangs, returns to battery
     const x = N(0.12);
     add(x, click(2600 + rnd() * 500, 3, 0.004, 0.03), 0, 0.9);
@@ -131,6 +141,7 @@ function buildSounds() {
     add(x, click(3400 + rnd() * 600, 5, 0.003, 0.02), 0.042 + rnd() * 0.008, 0.7);
     return norm(x, 0.8);
   });
+  yield;
   S.mechLMG = vars(() => { // open bolt: a heavy bolt group slams, the receiver rings, the feed pawl indexes, links chink away
     const x = N(0.16);
     add(x, click(820 + rnd() * 160, 1.6, 0.012, 0.06), 0, 1);
@@ -139,6 +150,7 @@ function buildSounds() {
     for (let k = 0; k < 5; k++) add(x, metal([4200 + rnd() * 2500, 6800 + rnd() * 1500], 0.012, 0.04), 0.014 + rnd() * 0.08, 0.14 + rnd() * 0.12);
     return norm(x, 0.85);
   });
+  yield;
   S.mechShotgun = vars(() => { // inertia-driven bolt: ka-CHUNK, the hull kicked out, the carrier latch
     const x = N(0.14);
     add(x, click(760 + rnd() * 120, 2, 0.016, 0.06), 0, 1);
@@ -146,6 +158,7 @@ function buildSounds() {
     add(x, click(1700 + rnd() * 300, 2.5, 0.01, 0.05), 0.034 + rnd() * 0.008, 0.85);
     return norm(x, 0.85);
   });
+  yield;
   S.mechPistol = vars(() => { // slide snaps back and forward
     const x = N(0.08);
     add(x, click(3800 + rnd() * 600, 4, 0.004, 0.02), 0, 0.9);
@@ -154,24 +167,40 @@ function buildSounds() {
     return norm(x, 0.75);
   });
   // supersonic snap + whizz for near misses
+  yield;
   { const x = N(0.35); const s = noiseBuf(0.003); hp(s, 3000); add(x, s, 0, 1.5); const w = noiseBuf(0.3); bp(w, 2600, 2); env(w, 0.01, 0.06); add(x, w, 0.004, 0.5); S.snap = norm(x); }
+  yield;
   { const x = sine(0.35, 3200, 1100, 0.12); const n = noiseBuf(0.35); bp(n, 2000, 3); env(n, 0.002, 0.08); add(x, n, 0, 0.4); S.ricochet = norm(x, 0.6); }
   // hit feedback
+  yield;
   { const x = add(sine(0.06, 2300, 2300, 0.012), click(6000, 2, 0.002, 0.01), 0, 0.5); S.hit = norm(x, 0.8); }
+  yield;
   S.headshot = metal([3100, 4650, 6200], 0.12, 0.35);
+  yield;
   { const x = N(0.9); add(x, sine(0.9, 880, 880, 0.25), 0, 0.6); add(x, sine(0.8, 1318, 1318, 0.22), 0.07, 0.5); add(x, sine(0.7, 1760, 1760, 0.15), 0.07, 0.25); S.kill = norm(x, 0.7); }
   // impacts
+  yield;
   { const x = noiseBuf(0.15); lp(x, 600); env(x, 0.001, 0.03); S.impDirt = norm(x); }
+  yield;
   { const x = noiseBuf(0.15); lp(x, 900); env(x, 0.001, 0.04); const s = noiseBuf(0.12); bp(s, 400, 1); env(s, 0.01, 0.05); add(x, s, 0, 0.6); S.impMud = norm(x); }
+  yield;
   { const x = noiseBuf(0.12); hp(x, 1500); env(x, 0.0005, 0.012); S.impRock = norm(x); }
+  yield;
   S.impMetal = metal([1850, 2730, 4400, 5900], 0.09, 0.4);
+  yield;
   { const x = noiseBuf(0.15); bp(x, 650, 2.5); env(x, 0.0008, 0.03); S.impWood = norm(x); }
+  yield;
   { const x = noiseBuf(0.2); lp(x, 500); env(x, 0.001, 0.05); add(x, sine(0.2, 120, 70, 0.04), 0, 0.8); S.impFlesh = norm(x); }
+  yield;
   { const x = noiseBuf(0.3); bp(x, 1600, 0.8); env(x, 0.003, 0.08); S.impWater = norm(x); }
+  yield;
   { const x = noiseBuf(0.2); bp(x, 2200, 1.2); env(x, 0.001, 0.02); S.impFoliage = norm(x, 0.5); }
   // casings
+  yield;
   S.casingHard = [0, 1, 2].map(i => metal([4200 + i * 600, 6100 + i * 400, 8400], 0.05, 0.18));
+  yield;
   S.casingSoft = [0, 1].map(() => { const x = noiseBuf(0.06); lp(x, 900); env(x, 0.001, 0.008); return norm(x, 0.4); });
+  yield;
   S.shellHard = [0, 1].map(() => { const x = click(2200, 3, 0.01, 0.08); return norm(x, 0.6); });
   // footsteps
   const step = (f, q, decay, extra) => [0, 1, 2, 3].map(() => {
@@ -179,31 +208,54 @@ function buildSounds() {
     if (extra) extra(x);
     return norm(x, 0.8);
   });
+  yield;
   S.stepMud = step(420, 1.2, 0.05, x => { const s = noiseBuf(0.12); bp(s, 900, 3); env(s, 0.03, 0.03); add(x, s, 0.04, 0.5); });
+  yield;
   S.stepGravel = step(2400, 0.8, 0.03, x => { for (let k = 0; k < 9; k++) add(x, click(2500 + rnd() * 3000, 4, 0.002, 0.01), 0.005 + rnd() * 0.07, 0.4); });
+  yield;
   S.stepForest = step(1600, 0.9, 0.035, x => { for (let k = 0; k < 4; k++) add(x, click(1800 + rnd() * 1500, 3, 0.003, 0.02), rnd() * 0.06, 0.35); });
+  yield;
   S.stepGrass = step(3000, 0.6, 0.05);
+  yield;
   S.stepDirt = step(800, 1.0, 0.03);
+  yield;
   S.stepRock = step(1200, 2, 0.015);
+  yield;
   S.stepConcrete = step(1500, 1.6, 0.02);
+  yield;
   S.stepWood = step(500, 3, 0.04);
+  yield;
   S.stepMetal = step(900, 1, 0.02, x => add(x, metal([620 + rnd() * 80, 1450, 2380], 0.06, 0.2), 0, 0.5));
+  yield;
   S.stepWater = step(1200, 0.7, 0.09, x => { const s = noiseBuf(0.2); bp(s, 500, 1); env(s, 0.02, 0.06); add(x, s, 0.02, 0.7); });
   // weapon handling
+  yield;
   S.magOut = norm(add(click(2200, 5, 0.01, 0.12), click(900, 2, 0.03, 0.12), 0.03, 0.6));
+  yield;
   S.magIn = norm(add(click(1600, 4, 0.012, 0.12), click(3400, 6, 0.005, 0.05), 0.012, 0.8));
+  yield;
   S.boltRelease = norm(add(metal([1900, 3200], 0.04, 0.15), click(4200, 3, 0.004, 0.02), 0, 1));
+  yield;
   S.boltCycle = norm(add(click(1400, 4, 0.02, 0.3), click(2600, 5, 0.01, 0.1), 0.18, 1));
+  yield;
   S.shellLoad = norm(add(click(1200, 3, 0.015, 0.12), click(3000, 5, 0.006, 0.05), 0.03, 0.6));
+  yield;
   S.lmgCover = norm(add(metal([700, 1300, 2100], 0.06, 0.3), click(800, 2, 0.04, 0.2), 0.05, 0.7));
+  yield;
   S.dryFire = click(3500, 8, 0.003, 0.04);
   // pouch / webbing rustle while fetching a fresh magazine
+  yield;
   { const x = N(0.32); for (let k = 0; k < 3; k++) { const n = noiseBuf(0.16); bp(n, 900 + k * 700, 0.9); env(n, 0.02, 0.05); add(x, n, k * 0.06, 0.7 - k * 0.15); } add(x, click(1100, 3, 0.01, 0.05), 0.2, 0.5); S.rustle = norm(x, 0.6); }
   // charging handle / slide drawn back: a rising metallic scrape
+  yield;
   { const x = N(0.16); const n = noiseBuf(0.12); bp(n, 2600, 2.5); env(n, 0.03, 0.04); add(x, n, 0, 0.8); add(x, click(1800, 4, 0.006, 0.03), 0, 0.7); add(x, click(3600, 6, 0.004, 0.02), 0.1, 0.6); S.chargePull = norm(x, 0.7); }
+  yield;
   S.switchWpn = norm(add(noiseBuf(0.2).map((v, i) => v * Math.exp(-i / SR / 0.06) * 0.3), click(2000, 4, 0.01, 0.05), 0.1, 1));
+  yield;
   S.pin = metal([3800, 5200], 0.05, 0.2);
+  yield;
   { const x = noiseBuf(0.35); bp(x, 700, 0.7); env(x, 0.08, 0.08); S.throw = norm(x, 0.5); }
+  yield;
   S.bounce = metal([1200, 2100], 0.03, 0.12);
   // explosion
   {
@@ -214,32 +266,55 @@ function buildSounds() {
     for (let k = 0; k < 40; k++) add(x, click(1500 + rnd() * 3000, 2, 0.004, 0.03), 0.1 + rnd() * 1.6, 0.15 * (1 - k / 40));
     S.explosion = norm(softclip(x, 3), 1);
   }
+  yield;
   { const x = N(0.6); const n = noiseBuf(0.05); lp(n, 2000); env(n, 0.001, 0.01); add(x, n, 0, 1); const h = noiseBuf(0.6); hp(h, 3000); env(h, 0.05, 0.3); add(x, h, 0.02, 0.4); S.smokePop = norm(x, 0.7); }
   // body
+  yield;
   { const x = N(0.9); add(x, sine(0.15, 60, 45, 0.05), 0, 1); add(x, sine(0.15, 55, 40, 0.04), 0.16, 0.7); S.heartbeat = norm(lp(x, 200), 1); }
+  yield;
   { const x = noiseBuf(1.6); bp(x, 900, 0.6); for (let i = 0; i < x.length; i++) { const t = i / SR; x[i] *= Math.sin(Math.PI * Math.min(1, t / 0.7)) ** 2 * (t < 0.7 ? 1 : 0) + (t > 0.85 ? Math.sin(Math.PI * Math.min(1, (t - 0.85) / 0.7)) ** 2 * 0.7 : 0); } S.breath = norm(x, 0.5); }
+  yield;
   { const x = noiseBuf(0.5); bp(x, 2500, 1.5); for (let i = 0; i < x.length; i++) x[i] *= (Math.sin(i / SR * 90) > 0 ? 1 : 0.3) * Math.exp(-i / SR / 0.25); S.velcro = norm(x, 0.6); }
+  yield;
   { const x = noiseBuf(0.6); lp(x, 400); env(x, 0.005, 0.1); add(x, sine(0.3, 70, 50, 0.06), 0, 1); S.land = norm(x, 0.8); }
+  yield;
   { const x = noiseBuf(0.7); bp(x, 800, 0.7); env(x, 0.02, 0.25); S.slide = norm(x, 0.5); }
+  yield;
   { const x = noiseBuf(0.6); lp(x, 350); env(x, 0.004, 0.12); add(x, noiseBuf(0.4).map((v, i) => v * Math.exp(-i / SR / 0.05) * 0.3), 0.1, 1); S.bodyfall = norm(x, 0.9); }
+  yield;
   { const x = noiseBuf(0.8); hp(x, 2500); env(x, 0.001, 0.12); for (let k = 0; k < 14; k++) add(x, metal([3000 + rnd() * 5000], 0.05, 0.15), rnd() * 0.4, 0.3); S.glassBreak = norm(x); }
   // UI / radio
+  yield;
   S.uiClick = click(2800, 4, 0.004, 0.04);
+  yield;
   { const x = noiseBuf(0.18); bp(x, 1800, 1.4); env(x, 0.002, 0.05); S.squelch = norm(x, 0.5); }
+  yield;
   { const x = N(0.5); add(x, sine(0.25, 660, 660, 0.1), 0, 0.5); add(x, sine(0.3, 990, 990, 0.12), 0.12, 0.5); S.objective = norm(x, 0.6); }
+  yield;
   S.beep = norm(sine(0.1, 1800, 1800, 0.05), 0.5);
+  yield;
   S.deny = norm(sine(0.15, 300, 300, 0.08), 0.5);
   // loops
+  yield;
   { const x = noiseBuf(6.4); hp(x, 900); lp(x, 7000); for (let k = 0; k < 2400; k++) add(x, click(2500 + rnd() * 5000, 3, 0.002, 0.01), rnd() * 6.3, 0.15 + rnd() * 0.25); S.rainLoop = loopify(norm(x, 0.6)); }
+  yield;
   { const x = noiseBuf(8.4); lp(x, 380); lp(x, 380); for (let i = 0; i < x.length; i++) x[i] *= 0.7 + 0.3 * Math.sin(i / SR * 0.9) * Math.sin(i / SR * 0.37 + 1); S.windLoop = loopify(norm(x, 0.7)); }
+  yield;
   { const x = N(8.4); for (let k = 0; k < 90; k++) { const t0 = rnd() * 8; const f = 4200 + rnd() * 900; for (let c = 0; c < 3; c++) add(x, sine(0.03, f, f, 0.01), t0 + c * 0.045, 0.05 + rnd() * 0.05); } for (let k = 0; k < 3; k++) { const t0 = 1 + rnd() * 6; add(x, sine(0.5, 380, 360, 0.25), t0, 0.06); add(x, sine(0.6, 380, 350, 0.3), t0 + 0.6, 0.05); } S.forestLoop = loopify(x); }
+  yield;
   { const x = noiseBuf(5.4); bp(x, 700, 0.5); for (let k = 0; k < 400; k++) add(x, sine(0.05, 300 + rnd() * 900, 200 + rnd() * 400, 0.015), rnd() * 5.3, 0.2); S.creekLoop = loopify(norm(x, 0.6)); }
+  yield;
   { const x = N(2.4); for (let k = 0; k < 2.4 * 18; k++) { const n = noiseBuf(0.05); lp(n, 160); env(n, 0.004, 0.02); add(x, n, k / 18, 1); } const w = sine(2.4, 5800, 5800, 1e9); add(x, w, 0, 0.02); const r = noiseBuf(2.4); lp(r, 900); add(r, r, 0, 0); add(x, r, 0, 0.15); S.heliLoop = loopify(norm(x, 0.9), 0.2); }
+  yield;
   { const x = N(2.0); let ph = 0; for (let i = 0; i < x.length; i++) { const t = i / SR; const f = 750 + 380 * Math.sin(t * Math.PI * 2 / 1.6 * 1.25); ph += 2 * Math.PI * f / SR; x[i] = Math.sign(Math.sin(ph)) * 0.25 + Math.sin(ph) * 0.4; } lp(x, 2500); S.alarmLoop = loopify(norm(x, 0.6), 0.1); }
+  yield;
   { const x = N(2.2); let ph = 0; for (let i = 0; i < x.length; i++) { const t = i / SR; ph += 2 * Math.PI * (38 + 3 * Math.sin(t * 9)) / SR; x[i] = Math.sin(ph) * 0.6 + Math.sin(ph * 2.02) * 0.3 + Math.sin(ph * 3.1) * 0.15; } const n = noiseBuf(2.2); lp(n, 300); add(x, n, 0, 0.3); S.truckLoop = loopify(norm(x, 0.7), 0.2); }
+  yield;
   { const x = noiseBuf(4.4); lp(x, 900); for (let k = 0; k < 220; k++) add(x, click(800 + rnd() * 2500, 2, 0.004, 0.02), rnd() * 4.3, 0.4); S.fireLoop = loopify(norm(x, 0.6)); }
+  yield;
   { const x = noiseBuf(3.2); hp(x, 2000); for (let i = 0; i < x.length; i++) x[i] *= 0.6 + 0.4 * Math.sin(i / SR * 37); S.hissLoop = loopify(norm(x, 0.4)); }
   // thunder
+  yield;
   { const x = N(5); const n = noiseBuf(5); lp(n, 220); for (let i = 0; i < n.length; i++) { const t = i / SR; n[i] *= Math.exp(-t / 1.6) * (0.6 + 0.4 * Math.sin(t * 3.1) * Math.sin(t * 1.3)); } add(x, n, 0, 1); const c = noiseBuf(0.3); lp(c, 1500); env(c, 0.01, 0.08); add(x, c, 0.05, 0.6); S.thunder = norm(x, 1); }
   return S;
 }
@@ -353,7 +428,8 @@ export class Audio {
 
   // Builds the graph and the synth fallbacks, then decodes the ElevenLabs recordings in public/audio
   // (scripts/audio) over them by name, then starts the ambience beds. Missing files just keep the synth.
-  async init({ base = import.meta.env.BASE_URL, onProgress, beds = true, recordings = true, context } = {}) {
+  /** onProgress(done, total) counts recordings; get(path): where a file's bytes come from (src/boot/downloads.js, which counts them) */
+  async init({ base = import.meta.env.BASE_URL, onProgress, get, beds = true, recordings = true, context } = {}) {
     if (this.ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     // Linux browsers mix on an ordinary-priority thread with the smallest buffer the device allows, and any busy moment is a gap in the
@@ -375,7 +451,7 @@ export class Audio {
     this.ui = c.createGain(); this.ui.connect(this.master);
     this.radioBus = c.createGain(); this.radioBus.connect(this.master);
     this.musicBus = c.createGain(); this.musicBus.gain.value = 0.55; this.musicBus.connect(this.master);
-    this.reverb = c.createConvolver(); this.reverb.buffer = makeIR(c);
+    this.reverb = c.createConvolver(); await breathe(); this.reverb.buffer = makeIR(c); await breathe();
     this.revGain = c.createGain(); this.revGain.gain.value = 0.55;
     this.reverb.connect(this.revGain).connect(this.hdr);
     // muffled "dulled hearing" low-pass on everything except UI (explosions / low health)
@@ -389,10 +465,10 @@ export class Audio {
     this.gunBus = c.createGain(); this.gunBus.connect(this.gunMuffle).connect(this.gunLim).connect(this.duck);
     // indoor acoustics: inside a building the shot fills a small room instead of rolling off the valley walls
     this.room = 0;
-    this.roomVerb = c.createConvolver(); this.roomVerb.buffer = makeRoomIR(c);
+    this.roomVerb = c.createConvolver(); this.roomVerb.buffer = makeRoomIR(c); await breathe();
     this.roomOut = c.createGain(); this.roomOut.gain.value = 0;
     this.roomVerb.connect(this.roomOut).connect(this.gunMuffle);
-    this.hallVerb = c.createConvolver(); this.hallVerb.buffer = makeHallIR(c); // the same, for big steel spaces
+    this.hallVerb = c.createConvolver(); this.hallVerb.buffer = makeHallIR(c); await breathe(); // the same, for big steel spaces
     this.hallOut = c.createGain(); this.hallOut.gain.value = 0;
     this.hallVerb.connect(this.hallOut).connect(this.gunMuffle);
     this.sfxRoom = c.createGain(); this.sfxRoom.gain.value = 0; this.sfx.connect(this.sfxRoom).connect(this.roomVerb); this.sfxRoom.connect(this.hallVerb); // footsteps, brass, voices
@@ -400,16 +476,16 @@ export class Audio {
     this.tailFilt = c.createBiquadFilter(); this.tailFilt.type = 'lowpass'; this.tailFilt.frequency.value = 20000;
     this.tailGain = c.createGain(); this.tailFilt.connect(this.tailGain).connect(this.gunBus);
     this.shapers = {};
-    const raw = buildSounds();
+    const raw = await inTurns(buildSounds());
     this.buffers = {}; this.gains = {}; this.voices = {}; this.music = {}; this._last = {};
     const toBuf = (arr) => { const b = c.createBuffer(1, arr.length, SR); b.copyToChannel(arr, 0); return b; };
     for (const [k, v] of Object.entries(raw)) this.buffers[k] = Array.isArray(v) ? v.map(toBuf) : toBuf(v);
     this.ready = true;
-    if (recordings) try { await this._loadRecorded(new URL('audio/', new URL(base, location.href)).href, onProgress); } catch (e) { console.warn('[audio] recordings unavailable, using synth', e); }
+    if (recordings) try { await this._loadRecorded(new URL('audio/', new URL(base, location.href)).href, onProgress, get); } catch (e) { console.warn('[audio] recordings unavailable, using synth', e); }
     if (beds) this._startBeds();
   }
 
-  async _loadRecorded(root, onProgress) {
+  async _loadRecorded(root, onProgress, get = path => fetch(new URL('../' + path, root)).then(r => (r.ok ? r.arrayBuffer() : null))) {
     const json = (f) => fetch(root + f).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
     const [sfx, voice, music] = await Promise.all([json('sfx.json'), json('voice.json'), json('music.json')]);
     const jobs = [];
@@ -428,24 +504,25 @@ export class Audio {
         const [path, use] = j;
         if (!path) continue; // assembly entries run once every take is decoded
         try {
-          const r = await fetch(root + path);
-          if (r.ok) use(trimLead(this.ctx, await this.ctx.decodeAudioData(await r.arrayBuffer())));
+          const bytes = await get('audio/' + path);
+          if (bytes) { const b = await this.ctx.decodeAudioData(bytes); await breathe(); use(trimLead(this.ctx, b)); }
         } catch (e) { /* keep the synth for this one */ }
-        onProgress?.(++done / fetches);
+        onProgress?.(++done, fetches);
       }
     };
     await Promise.all(Array.from({ length: 10 }, worker));
     for (const j of jobs) if (!j[0]) j[1]();
-    this._analyzeShots();
-    this._levelTakes();
+    await inTurns(this._analyzeShots());
+    await inTurns(this._levelTakes());
     this.recorded = { sfx: Object.keys(sfx).length, voice: Object.keys(this.voices).length, music: Object.keys(this.music).length };
   }
 
   // Clean every recorded gunshot take the way a sound designer would by hand (src/audio/takeAnalysis.js): start
   // on the blast, cut before a second shot, and match each take's tone to its family's median.
-  _analyzeShots() {
+  *_analyzeShots() {
     this.takeMeta = new Map();
     for (const name of Object.keys(SHOT_PROFILES)) {
+      yield;
       const b = this.buffers[name];
       const takes = Array.isArray(b) ? b : b ? [b] : [];
       const metas = takes.map((buf) => ({ buf, ...analyzeTake(buf.getChannelData(0), buf.sampleRate) }));
@@ -457,9 +534,10 @@ export class Audio {
   // Loudness-match the takes of each gunfire family: variations should differ in character, never in level
   // (a 6 dB quieter take is what made some sniper shots sound muffled). Gain per take = family max / take,
   // measured as the loudest 40 ms RMS window, capped at +9 dB.
-  _levelTakes() {
+  *_levelTakes() {
     this.takeGain = new Map();
     for (const name of Object.keys(SHOT_PROFILES).concat(['enemyRifle', 'enemyRifleFar', 'tailSniper', 'tailRifle', 'tailShotgun', 'tailPistol'])) {
+      yield;
       const b = this.buffers[name];
       if (!Array.isArray(b) || b.length < 2) continue;
       const lv = b.map(buf => {

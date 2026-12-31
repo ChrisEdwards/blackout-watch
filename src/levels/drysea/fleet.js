@@ -122,12 +122,13 @@ export function trawler(k, spec, y0 = null, marks = null, no = 0) {
   for (const sd of [-1, 1]) for (const u of [-h * 0.6, -h * 0.1, h * 0.4]) { const [px, pz] = at(u); k.ctx.cover.push({ x: px + s * sd * (B + 1.0), z: pz + c * sd * (B + 1.0), ox: px, oz: pz, h: 2, surface: 'wood', taken: null }); }
 }
 
-export function buildFleet(k) {
+export function* buildFleet(k) {
   const R = k.rng;
-  const marks = new Marks(23); TRAWLERS.forEach((t, i) => trawler(k, t, null, marks, i)); marks.build(k);
+  const marks = new Marks(23); for (const [i, t] of TRAWLERS.entries()) { yield; trawler(k, t, null, marks, i); } yield; marks.build(k);
   for (const t of TRAWLERS) if (t[8] < 0) { // hauled out on the quay: keel on blocks, shores wedged under the turn of the bilge
     const { half, sheer, h } = boatLines(t[5]), q = 1.25; k.xf = boatFrame(k, t); for (const u of [-3.4, 0, 3.4]) for (const s of [-1, 1]) { const w = half(u, q / sheer(u)); strut(k, [u, t[8], s * (w + 0.75)], [u, q, s * (w + 0.02)], 0.2, 0.2, 'wood', 0.35); strut(k, [u - 0.3, t[8] + 0.05, s * (w + 0.8)], [u + 0.3, t[8] + 0.05, s * (w + 0.8)], 0.3, 0.1, 'wood', 0.3); }
     for (const u of [-h * 0.8, -h * 0.35, h * 0.1, h * 0.55]) for (let i = 0; i < 2; i++) strut(k, i ? [u, t[8] + 0.45, -0.55] : [u - 0.45, t[8] + 0.15, 0], i ? [u, t[8] + 0.45, 0.55] : [u + 0.45, t[8] + 0.15, 0], 0.3, 0.3, 'wood', 0.32); k.xf = null; }
+  yield;
   // a wooden boat with nothing left but her ribs
   { const x = 20, z = 72, yaw = 0.9, y = k.h(x, z); k.xf = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.12, yaw, 0.02, 'YXZ')); k.xf.setPosition(x, y - 0.5, z);
     k.bar([-6, 0.4, 0], [6.4, 0.5, 0], 0.3, 0.34, 'wood', 0.38); k.bar([6.3, 0.4, 0], [7.4, 3.1, 0], 0.24, 0.28, 'wood', 0.38);
@@ -150,7 +151,7 @@ export function buildFleet(k) {
       rib(a, tip, 0.085);
     }
     for (let j = 0; j < 4; j++) { const u0 = -5 + R.float(0, 3), u1 = R.float(1, 4), y = 0.95 + j * 0.36, pts = []; for (let i = 0; i <= 10; i++) { const u = u0 + (u1 - u0) * i / 10, b = 2.1 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u + 0.4) / 7, 2.4)), 0.7); pts.push([u, y, b * (0.70 + 0.30 * Math.min(1, (y - 0.8) / 1.15)) + 0.09]); } run(k, pts, 0.05, 0.24, 'wood', 0.5); } k.xf = null; } // strakes bent round the ribs they are nailed to
-  buoys(k); breakField(k); moorings(k); horizon(k);
+  yield 'channel buoys'; buoys(k); yield 'wreckage'; breakField(k); yield 'moorings'; moorings(k); yield; horizon(k);
 }
 
 function buoys(k) {

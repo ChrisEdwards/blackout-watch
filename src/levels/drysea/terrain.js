@@ -70,17 +70,17 @@ export class DryTerrain extends Terrain {
     this.pathDown = smoothPoly(PATH_DOWN, 3);
   }
 
-  build() {
+  *build() {
     this.creekD.fill(1e4);
     this.chanD = new Float32Array(N * N).fill(1e4); this.pathD = new Float32Array(N * N).fill(1e4); this.pathS = new Float32Array(N * N);
-    this._rasterize(this.channel, this.chanD, null, 26);
-    this._rasterize(this.roadPts, this.roadD, this.roadS, 16);
-    this._rasterize(this.runIn, this.trailD, null, 14);
-    this._rasterize(this.pathDown, this.pathD, this.pathS, 12);
+    this._rasterize(this.channel, this.chanD, null, 26); yield;
+    this._rasterize(this.roadPts, this.roadD, this.roadS, 16); yield;
+    this._rasterize(this.runIn, this.trailD, null, 14); yield;
+    this._rasterize(this.pathDown, this.pathD, this.pathS, 12); yield;
     this.roadH = this._smooth(this.roadPts, 8); this.pathN = this.pathDown.length - 1;
     this.padH = { radar: 0.6 + seabed(SITES.radar.x, SITES.radar.z) * 0.25, lz: -0.35 };
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) this.heights[j * N + i] = this._full(i - GH, j - GH, j * N + i);
-    this._masks();
+    for (let j = 0; j < N; j++) { if (j % 8 === 0) yield; for (let i = 0; i < N; i++) this.heights[j * N + i] = this._full(i - GH, j - GH, j * N + i); }
+    yield* this._masks();
   }
   _smooth(pts, R) {
     const raw = pts.map(p => seabed(p[0], p[1]));
@@ -149,9 +149,10 @@ export class DryTerrain extends Terrain {
     return h;
   }
 
-  _masks() {
+  *_masks() {
     const m1 = this.mask1, m2 = this.mask2, S = SHIP;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      if (!i && j % 8 === 0) yield;
       const x = i - GH, z = j - GH, id = j * N + i, o = id * 4, h = this.heights[id];
       const slope = this.slopeAtGrid(i, j), rd = this.roadD[id], cd = this.chanD[id], td = Math.min(this.trailD[id], this.pathD[id] + 0.4);
       const track = Math.max(1 - smoothstep(2.4, 4.6, rd), (1 - smoothstep(1.4, 3, td)) * 0.8);

@@ -5,6 +5,7 @@ import './recipes.js';
 import { DRY_LAYERS } from './recipes.js';
 import { makeDataTextures } from '../../world/terrainMesh.js';
 import { PhysicsWorld } from '../../world/physics.js';
+import { N_BAG } from '../../world/sandbags.js';
 import { createGrass } from '../../world/vegetation.js';
 import { U, setAmbientVolume, setLightWalls } from '../../render/shared.js';
 import { DryTerrain } from './terrain.js';
@@ -28,22 +29,18 @@ const RIM_DUST = new THREE.Vector3(0.62, 0.36, 0.16), _sun = new THREE.Color();
 const rect = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1], [x0, z0]];
 const rot = (x, z, yaw, L, B) => [[-L, -B], [L * 0.6, -B], [L, 0], [L * 0.6, B], [-L, B], [-L, -B]].map(([u, v]) => [x + u * Math.cos(yaw) + v * Math.sin(yaw), z - u * Math.sin(yaw) + v * Math.cos(yaw)]);
 
+const LAND = [[...DRY_LAYERS, 'concrete'], 1024];
+
 export default {
-  id: 'drysea',
+  id: 'drysea', building: 'Build the basin', pieces: 378,
   mapCaption: 'TACTICAL MAP · KARASU BASIN · 400M × 400M · M TO CLOSE',
   endsub: 'DEAD WATER · NETWORK COPIED · WRAITH-ONE EXFILTRATED',
-  tips: [
-    'The storm wall is real. It closes in for as long as you take to reach the freighter.',
-    'The shipping channel is three metres deep. Stay in it and most rifles on the seabed can\'t see you.',
-    'There are two ways aboard: through the break in the hull, or up the sand drift to the main deck.',
-    'Destroy the dust radar and Shadow 2-1 comes in sixteen seconds sooner, with no gun truck behind you.',
-    'In the storm nobody can see past thirty metres. That includes them.',
-    'Lost? Channel buoys are lit red on one side, green on the other. The lighthouse is home.',
-    'Work lamps below decks can be shot out.',
-  ],
   phases: { insertion: 'CROSS THE SEABED', hold: 'HOLD THE BRIDGE', escape: 'ABANDON SHIP', extract: 'FOLLOW THE LIGHT', lz: 'EXTRACTION · SALT PAN', board: 'EXTRACTION', complete: 'COMPLETE' },
   landmark: SITES.lighthouse,
-  textures: ['boatPlank', 'trawlNet', 'castConcrete', 'concrete', 'paintedMetal', 'rustSteel', 'container', 'sandbag', 'planks', 'grating', 'galvanized', 'camo', 'polymer', 'gunmetal', 'fde'],
+  textures: () => [
+    'concrete', 'rustSteel', 'paintedMetal', 'container', 'planks', 'grating', 'camo', ...Array.from({ length: N_BAG }, (_, i) => `sandbag~${i}@1024`),
+    'shipPaint@1024', 'scaleRust@1024', 'paintWear@1024', 'castConcrete@1024', 'boatPlank', 'oldBoard@1024', 'trawlNet', 'drySand', 'galvanized', 'garnish@1024', 'duck@1024', LAND,
+  ],
   ao: { strength: 0.95, radius: 1.2, far: 42 },
   fxLights: 5,
   barkSkip: { contact: [1], clear: [0] },
@@ -55,24 +52,25 @@ export default {
   sheltered: p => inHouse(p) || (inHull(p) && !under(p, HATCH2) && !under(p, HATCH3)),
   enclosure: p => (inHouse(p) ? (p.y > S.bridge - 0.5 ? 0.75 : 1) : inHull(p) ? (p.x < S.bulk2 ? 1 : 0.8) : 0),
 
-  async build(game, step) {
+  /** builds the world into the scene: a generator (src/boot/turns.js); a yielded string goes on the loading screen */
+  *build(game) {
     const { ctx, scene } = game;
     setAmbientVolume(SHIP_AMBIENT); setLightWalls(SHIP_LIGHT);
-    await step(0.16, 'Draining the Karasu Basin');
-    const terrain = ctx.terrain = new DryTerrain(); terrain.build();
+    yield 'draining the sea';
+    const terrain = ctx.terrain = new DryTerrain(); yield* terrain.build();
     ctx.physics = new PhysicsWorld(terrain);
-    await step(0.3, 'Running the Meridian Star aground');
+    yield 'running the Meridian Star aground';
     const st = game.structures = ctx.structures = new Site(ctx);
-    scene.add(st.build([buildShip, buildHarbour, buildFleet, buildRadar]));
+    scene.add(yield* st.build([['MV Meridian Star', buildShip], ['Karasu harbour', buildHarbour], ['fishing fleet', buildFleet], ['dust radar', buildRadar]]));
     st.lz = new THREE.Vector3(SITES.lz.x, terrain.heightAt(SITES.lz.x, SITES.lz.z) + 0.05, SITES.lz.z);
     ctx.interactables.push(...st.interactables);
-    await step(0.56, 'Baking the salt crust');
+    yield 'salt crust';
     const dt = makeDataTextures(terrain); U.uHeightTex.value = dt.height; U.uMaskTex.value = dt.mask; U.uMask2Tex.value = dt.mask2;
-    scene.add(createGround(terrain, ctx.tex.getArray([...DRY_LAYERS, 'concrete'], 1024)));
+    scene.add(yield* createGround(terrain, ctx.tex.getArray(...LAND)));
     ctx.noGrass.push([(S.x0 + S.x1) / 2, S.cz, (S.x1 - S.x0) / 2 + 4, 11]);
     scene.add(game.grass = createGrass(ctx, { dry: [0.52, 0.43, 0.26], lush: [0.30, 0.27, 0.15], density: 0.32, height: 0.85 }));
     game.roofs = [];
-    await step(0.7, 'Raising the storm');
+    yield 'the storm on the horizon';
     game.storm = ctx.storm = new Storm(game);
   },
 

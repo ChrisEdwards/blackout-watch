@@ -27,7 +27,7 @@ for less effort.
 ## Working rules
 
 - Read the skill before the work: `level-design` for places, `hero-props` for vehicles, machines and props, `surface-materials`
-  for textures, `storm-and-sand` for dust, wind and deserts, `volumetric-mist` for fog and smoke, `gpu-cost` for speed, `spatial-audio` for sound in the world, `playtest` for any check, `voice-dialogue`
+  for textures, `storm-and-sand` for dust, wind and deserts, `volumetric-mist` for fog and smoke, `gpu-cost` for speed, `loading` for the loading screen and anything made at load, `spatial-audio` for sound in the world, `playtest` for any check, `voice-dialogue`
   for lines, `lead-agents` for handing work out.
 - **Never run more than 3 subagents at once** (Chris, 2026-12-25). Queue the rest, and start one when another finishes.
 - **Use generated reference images** (Chris, 2026-12-25): an astra agent, run with `codex` in another herdr tab or pane, can make

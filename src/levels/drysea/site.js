@@ -136,6 +136,7 @@ export class Site extends Structures {
   }
 
   h(x, z) { return this.floorY ?? this.ctx.terrain.heightAt(x, z); }
+  ground() { const y = this.floorY; return (x, z) => y ?? this.ctx.terrain.heightAt(x, z); }
   // every solid thing goes through here. x0..x1, y0..y1, z0..z1 in the world; key = material, tint = [r,g,b] or grey
   slab(x0, x1, y0, y1, z0, z1, key = 'steelP', tint = 0.5, { solid = 'metal', extra = null, geo = true } = {}) {
     const w = x1 - x0, h = y1 - y0, d = z1 - z0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
@@ -315,11 +316,13 @@ export class Site extends Structures {
     m.position.set(...pos); m.rotation.set(...rot); m.receiveShadow = true; if (this.xf) m.applyMatrix4(this.xf); this.group.add(m); return m;
   }
 
-  build(parts) {
-    this.makeMaterials(); this.batch = new Batcher(); this.rng = new RNG(4071);
+  /** parts: [what it is called, its builder (a generator)]. For the loading screen: src/boot/turns.js */
+  *build(parts) {
+    this.makeMaterials(); yield; this.batch = new Batcher(); this.rng = new RNG(4071);
     this.bags = new Sandbags({ palette: this.bagPalette, dust: [0.52, 0.42, 0.30, 0.45] });
-    for (const f of parts) f(this);
-    this.bags.build(this.mats, this.group); this.batch.build(this.mats, this.group); this.k.build(this.mats, this.group);
+    for (const [name, f] of parts) { yield name; yield* f(this); }
+    yield 'sandbags'; yield* this.bags.build(this.mats, this.group);
+    yield 'steelwork'; yield* this.batch.merging(this.mats, this.group); yield* this.k.merging(this.mats, this.group);
     return this.group;
   }
   update(dt, t) {

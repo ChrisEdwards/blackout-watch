@@ -265,6 +265,16 @@ export class Post {
     this._v = new THREE.Vector3();
   }
 
+  /** every full-screen effect with where it is drawn, for src/render/warmup.js: [mesh, target] */
+  get passes() {
+    const B = this.bloom, quad = q => new THREE.Mesh(q._mesh.geometry, q.material), own = m => new THREE.Mesh(this.finalQ._mesh.geometry, m);
+    return [
+      [quad(this.maskQ), this.grA], [quad(this.blurQ), this.grB], [quad(this.compQ), this.hdrRT], [quad(this.lensQ), this.lensRT], [quad(this.finalQ), null],
+      ...(this.bloomEnabled ? [B.materialHighPassFilter, ...B.separableBlurMaterials, B.compositeMaterial, B.blendMaterial].map(m => [own(m), this.hdrRT]) : []),
+      ...(this.ao && this.samples ? [this.ao.q, this.ao.blur, this.ao.apply].map(q => [quad(q), this.ao.a]) : []),
+    ].filter(([m]) => m.material);
+  }
+
   get depthTexture() { return this.samples > 0 ? this.sceneRT.depthTexture : this.whiteDepth; }
 
   setSize(w, h) {

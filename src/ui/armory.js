@@ -270,5 +270,5 @@ export class Armory {
   }
 
   // build every schematic up front so hovering is instant, letting the page breathe between them
-  async prewarm() { for (const id of ARSENAL) { this.schematic(id); await new Promise(r => setTimeout(r, 0)); } }
+  *prewarm() { for (const id of ARSENAL) { yield id; this.schematic(id); } }
 }

@@ -453,7 +453,8 @@ export class Forest {
     }
   }
 
-  build() {
+  /** a generator, for the loading screen: src/boot/turns.js */
+  *build() {
     const { terrain, physics, tex } = this.ctx;
     const rng = new RNG(77);
     // ---- materials ----
@@ -510,11 +511,14 @@ export class Forest {
     for (const k of kinds) {
       variants[k] = [];
       for (let vi = 0; vi < NV; vi++) {
+        yield;
         const H = heights[k] * (vi ? 0.94 : 1);
         const topts = k === 'snag' ? { topFrac: 0.85, crownStart: 0.9 } : { crownStart: crownStart[k] };
         const seed = rng.int(1, 1 << 30);                 // the hero trunk replays the same seed: same lobes, roots, stubs
         const trunk = makeTrunk(new RNG(seed), H, radii[k], k, topts);
+        yield;
         const heroTrunk = heroR ? makeTrunk(new RNG(seed), H, radii[k], k, { ...topts, hero: true }).geo : null;
+        yield;
         variants[k].push({ H, r: radii[k], trunk: trunk.geo, heroTrunk, foliage: k === 'snag' ? null : makeFoliage(rng, H, trunk, k) });
       }
     }
@@ -524,6 +528,7 @@ export class Forest {
     const lists = {}; kinds.forEach(k => { lists[k] = []; });
     const spacing = this.ctx.quality.treeSpacing;
     for (let gz = -216; gz <= 216; gz += spacing) {
+      yield;
       for (let gx = -216; gx <= 216; gx += spacing) {
         const x = gx + rng.float(-0.45, 0.45) * spacing, z = gz + rng.float(-0.45, 0.45) * spacing;
         const dens = smoothstep(-0.35, 0.35, noise.fbm2(x * 0.011, z * 0.011, 3)) * 0.65 + 0.35;
@@ -557,6 +562,7 @@ export class Forest {
     for (const k of kinds) for (let vi = 0; vi < NV; vi++) {
       const v = variants[k][vi], list = lists[k].filter(it => it.vi === vi);
       if (!list.length) continue;
+      yield;
       buildInstanced(this.group, v.trunk, barkMats[k], list, { color: new THREE.Color(1, 1, 1), depthMat: trunkDepth });
       if (v.heroTrunk) {
         // hero LOD: refilled with the trees near the camera (updateLod); shadows come from the light trunks
@@ -581,14 +587,15 @@ export class Forest {
         cg[j * 89 + i] += Math.max(0, 1 - Math.hypot(di, dj) / 2.6) * 0.35;
       }
     }
+    yield;
     terrain.setCanopy((x, z) => {
       const i = Math.min(88, Math.max(0, Math.round((x + 220) / 5))), j = Math.min(88, Math.max(0, Math.round((z + 220) / 5)));
       return cg[j * 89 + i];
     });
 
-    this._buildFarForest(rng);
-    this._buildFerns(rng);
-    this._buildDeadfall(rng);
+    yield; this._buildFarForest(rng);
+    yield 'ferns'; this._buildFerns(rng);
+    yield 'deadfall'; this._buildDeadfall(rng);
     return this.group;
   }
 

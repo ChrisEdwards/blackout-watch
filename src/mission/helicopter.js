@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { makeLightCone } from '../world/kit.js';
 import { U } from '../render/shared.js';
 import { buildHeliModel } from './heliModel.js';
+import { atOnce } from '../boot/turns.js';
 import { HeliCrew } from './heliCrew.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -20,7 +21,7 @@ export class Helicopter {
   /** search: searchlight brightness (pale ground needs far less than dark forest) */
   constructor(ctx, { search = 1 } = {}) {
     this.ctx = ctx; this.searchK = search;
-    const m = this.model = buildHeliModel(ctx);
+    const m = this.model = ctx.heliModel ?? atOnce(buildHeliModel(ctx)); ctx.heliModel = null; // (Game.load built it ahead, a slice at a time)
     const g = this.group = m.group;
     g.rotation.order = 'YXZ';
     g.visible = false;

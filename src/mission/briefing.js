@@ -7,6 +7,7 @@
 // stay close to the authored move), and any tree left between lens and subject dissolves with a dither.
 import * as THREE from 'three';
 import { U } from '../render/shared.js';
+import { atOnce } from '../boot/turns.js';
 
 const ease = t => t * t * (3 - 2 * t);
 
@@ -26,17 +27,26 @@ export class Briefing {
 
   get active() { return !!this.beats; }
 
-  start(onDone) {
-    const g = this.g, T = g.ctx.terrain, A = g.ctx.audio;
-    this.onDone = onDone;
-    this.t = 0; this.i = -1; this.ending = false;
-    const P = (p) => new THREE.Vector3(p[0], T.heightAt(p[0], p[2]) + p[1], p[2]);
-    this.beats = this.def.beats.map(b => {
+  _at(p) { return new THREE.Vector3(p[0], this.g.ctx.terrain.heightAt(p[0], p[2]) + p[1], p[2]); }
+  /** solve every shot against the forest, a generator for the screen after Deploy (src/boot/turns.js) */
+  *plan() {
+    const A = this.g.ctx.audio, P = p => this._at(p), beats = [];
+    for (const b of this.def.beats) {
+      yield b.labels?.[0]?.[0] ?? '';
       const voice = A.voices?.[b.line]?.duration ?? 4;
       const beat = { ...b, A: P(b.a), B: P(b.b), L: P(b.look), dur: Math.max(4.6, voice + 1.1) };
-      this._solveShot(beat);
-      return beat;
-    });
+      yield* this._solveShot(beat);
+      beats.push(beat);
+    }
+    this.planned = beats;
+  }
+
+  start(onDone) {
+    const g = this.g, P = p => this._at(p);
+    this.onDone = onDone;
+    this.t = 0; this.i = -1; this.ending = false;
+    if (!this.planned) atOnce(this.plan());
+    this.beats = this.planned; this.planned = null;
     this.occl = 0;
     // the last move: down out of the sky to Wraith's eyes on the overlook
     const P0 = g.player.camera;
@@ -109,7 +119,7 @@ export class Briefing {
     return n;
   }
   /** search crane offsets (rise, slide across the view, pull back) for the cheapest clear move */
-  _solveShot(b) {
+  *_solveShot(b) {
     const base = this._shotCost(b.A, b.B, b.L);
     b.cost0 = base;
     if (base < 0.5) { b.cost = base; return; }
@@ -118,6 +128,7 @@ export class Briefing {
     const side = new THREE.Vector3(-fwd.z, 0, fwd.x);
     let best = { cost: base, A: b.A, B: b.B };
     for (const up of [0, 4, 8, 14, 22, 32]) for (const lat of [0, -8, 8, -16, 16, -26, 26]) for (const back of [0, 8]) {
+      if (!back) yield null;
       const off = new THREE.Vector3().addScaledVector(side, lat).addScaledVector(fwd, -back); off.y = up;
       const A = b.A.clone().add(off), B = b.B.clone().add(off);
       const cost = this._shotCost(A, B, b.L) + (up * 0.06 + Math.abs(lat) * 0.05 + back * 0.05); // stay near the authored shot

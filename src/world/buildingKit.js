@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { patchMaterial } from '../render/shared.js';
+import { atOnce } from '../boot/turns.js';
 
 // ---- geometry ----------------------------------------------------------------------------------------------------
 export function projUV(g, su, sv = su, ox = 0, oy = 0, oz = 0) {
@@ -98,8 +99,10 @@ export class KitBatch {
     const m = new THREE.Matrix4().compose(new THREE.Vector3(...pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(rot || [0, 0, 0]))), new THREE.Vector3(...(scale || [1, 1, 1])));
     return this.add(geo, key, m, tint);
   }
-  build(mats, group, { cast = true } = {}) {
+  build(mats, group, opts) { atOnce(this.merging(mats, group, opts)); }
+  *merging(mats, group, { cast = true } = {}) {
     for (const [k, list] of Object.entries(this.parts)) {
+      yield;
       const merged = mergeGeometries(list, false);
       if (!merged) { console.warn('kit merge failed', k); continue; }
       const mesh = new THREE.Mesh(merged, mats[k]);

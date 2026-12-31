@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "playtest": "node scripts/playtest.mjs"
+    "playtest": "node scripts/playtest.mjs",
+    "load-time": "node scripts/load-time.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

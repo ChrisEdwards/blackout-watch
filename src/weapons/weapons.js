@@ -28,24 +28,32 @@ function viewmodelRig() {
   return { scene, cam, hemi, sun, flashLight, fill, rim };
 }
 /** every gun in the hands' light, for the loading screen to draw once (src/render/warmup.js) */
-export function viewmodelStandIn(tex) {
+export function* viewmodelStandIn(tex) {
   initWeaponMaterials(tex);
   const rig = viewmodelRig();
-  for (const def of new Set(Object.values(CLASSES).flatMap(c => [...c.primaries, c.secondary]).map(id => WEAPONS[id].model))) rig.scene.add(buildWeaponModel(def));
+  for (const def of new Set(Object.values(CLASSES).flatMap(c => [...c.primaries, c.secondary]).map(id => WEAPONS[id]))) { yield def.name; rig.scene.add(buildWeaponModel(def.model)); }
   return rig;
 }
 
+/** the two guns of a loadout, a generator for the screen after Deploy */
+export function* loadoutModels(tex, cls, primaryId) {
+  const models = {}; initWeaponMaterials(tex);
+  for (const id of [primaryId, cls.secondary]) { yield WEAPONS[id].name; models[id] = buildWeaponModel(WEAPONS[id].model); }
+  return models;
+}
+
 export class WeaponSystem {
-  constructor(ctx, player, cls, primaryId) {
+  /** models: the two guns, if they were built ahead (loadoutModels) */
+  constructor(ctx, player, cls, primaryId, models = null) {
     this.ctx = ctx; this.player = player; this.cls = cls;
-    initWeaponMaterials(ctx.tex);
+    if (!models) initWeaponMaterials(ctx.tex);
     Object.assign(this, viewmodelRig());
     this.root = new THREE.Group();
     this.scene.add(this.root);
     const ids = [primaryId, cls.secondary];
     this.weapons = ids.map(id => {
       const def = WEAPONS[id];
-      const model = buildWeaponModel(def.model);
+      const model = models?.[id] ?? buildWeaponModel(def.model);
       model.visible = false;
       this.root.add(model);
       return { def, model, mag: def.mag, reserve: def.reserve, mode: 0, shots: 0, chambered: true, zoomIdx: 0 };

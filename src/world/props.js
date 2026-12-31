@@ -99,12 +99,13 @@ export class Props {
     this.cover = ctx.cover; // shared cover point array
   }
 
-  build() {
+  /** a generator, for the loading screen: src/boot/turns.js */
+  *build() {
     const { terrain, physics, tex } = this.ctx;
     const rng = new RNG(4242);
     this.rockMat = triplanarRockMaterial(tex);
-    const geos = [0, 1, 2, 3, 4, 5].map(i => makeBoulderGeometry(i + 1, 4));
-    const profiles = geos.map(g => buildRockTris(g));
+    const geos = [], profiles = [];
+    for (const i of [0, 1, 2, 3, 4, 5]) { yield; geos.push(makeBoulderGeometry(i + 1, 4)); profiles.push(buildRockTris(geos[i])); }
     const rocks = [];
     const S = this.ctx.sitesExclusion;
     const addRock = (x, z, s, opts = {}) => {
@@ -140,6 +141,7 @@ export class Props {
         s += rng.float(15, 25);
       }
     }
+    yield;
     // forest boulders in clusters
     for (let k = 0; k < this.ctx.quality.boulders; k++) {
       const cx = rng.float(-205, 205), cz = rng.float(-205, 205);
@@ -151,6 +153,7 @@ export class Props {
         addRock(x, z, rng.float(0.5, 2.2) * (i === 0 ? 1.3 : 0.8));
       }
     }
+    yield;
     // creek stones
     for (let k = 0; k < 160; k++) {
       const pts = terrain.creekPts;
@@ -164,6 +167,7 @@ export class Props {
     [[-5, -3, 2.6], [5, -4, 2.2], [7, 3, 3.0], [-7, 4, 2.4], [0, -8, 1.6], [9, -1, 1.5]].forEach(([dx, dz, s]) => addRock(ins.x + dx, ins.z + dz, s, { sink: 0.35 }));
     this._addLog(ins.x - 2, ins.z - 5.5, 0.2, 7, 0.55, rng);
 
+    yield;
     // instanced boulders
     const buckets = geos.map(() => []);
     rocks.forEach(r => buckets[r.g].push(r));
@@ -181,14 +185,15 @@ export class Props {
     });
     this.rocks = rocks;
 
+    yield 'fallen logs';
     // scattered logs & stumps
     for (let k = 0; k < this.ctx.quality.logs; k++) {
       const x = rng.float(-205, 205), z = rng.float(-205, 205);
       if (S(x, z, 0) || terrain.roadDist(x, z) < 7 || terrain.creekDist(x, z) < 5 || terrain.trailDist(x, z) < 2.5) continue;
       this._addLog(x, z, rng.float(0, Math.PI), rng.float(6, 15), rng.float(0.35, 0.75), rng);
     }
-    this._buildLogs();
-    this._buildStumps(rng);
+    yield; this._buildLogs();
+    yield 'stumps'; this._buildStumps(rng);
     return this.group;
   }
 

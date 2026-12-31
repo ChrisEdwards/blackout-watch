@@ -25,7 +25,7 @@ const SUN = [1, 1, 1, 1];
 export class Sandbags {
   /** ground(x, z): height under the first course. palette: [weight, r, g, b] linear tints. dust: [r, g, b, how much] settled on top */
   constructor({ seed = 7001, palette = [[1, 0.5, 0.45, 0.33]], dust = null } = {}) {
-    this.r = new RNG(seed); this.palette = palette; this.dust = dust; this.count = 0;
+    this.r = new RNG(seed); this.palette = palette; this.dust = dust; this.count = 0; this.jobs = [];
     this.out = Array.from({ length: N_BAG }, () => ({ pos: [], nor: [], uv: [], col: [], idx: [] }));
   }
   tint() {
@@ -46,7 +46,9 @@ export class Sandbags {
   }
 
   /** one bag: centre x, z, underside y0, thickness t, length and depth, yaw. open: which sides show [+x, -x, +z, -z]; top: whether its top shows */
-  bag({ x, z, y0, t, L, D, yaw, open = SUN, top = true, below = null, ground = null }) {
+  bag(spec) { this.jobs.push([this._bag, [spec]]); }
+  *_bag(spec) { this._lay(spec); }
+  _lay({ x, z, y0, t, L, D, yaw, open = SUN, top = true, below = null, ground = null }) {
     const r = this.r, c = Math.cos(yaw), s = Math.sin(yaw), b = { x, z, y0, t, L: L / 2, D: D / 2, c, s };
     const P = new Float32Array(NR * NT * 3), N = new Float32Array(P.length), UV = new Float32Array(NR * NT * 2), arc = new Float32Array(NT);
     const p1 = r.float(0, 6.3), p2 = r.float(0, 6.3), p3 = r.float(0, 6.3), fat = r.float(0.008, 0.02), tilt = r.float(-0.018, 0.018), roll = r.float(-0.016, 0.016), mx = r.sign(), mz = r.sign();
@@ -85,13 +87,15 @@ export class Sandbags {
   }
 
   /** a wall from a to b, H high. deep: two bags thick (0.7 m), else one (0.36). open: [front, back] faces that show; batter: how far each course steps in */
-  wall(ax, az, bx, bz, H, { ground = null, y = 0, deep = true, open = [1, 1], batter = 0.006 } = {}) {
+  wall(...args) { this.jobs.push([this._wall, args]); }
+  *_wall(ax, az, bx, bz, H, { ground = null, y = 0, deep = true, open = [1, 1], batter = 0.006 } = {}) {
     const r = this.r, len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len, yaw = -Math.atan2(uz, ux), base = ground ?? (() => y);
     const nC = Math.max(1, Math.round(H / 0.158)), t = H / nC, at = (s, o) => [ax + ux * s - uz * o, az + uz * s + ux * o];
     let below = null;
     for (let k = 0; k < nC; k++) {
+      yield;
       const laid = [], top = k === nC - 1, header = deep && (nC - k) % 3 === 1, course = { t: t * 1.12, top, below, ground: k || !ground ? null : ground };
-      const lay = (s, o, L, D, turn, sides) => { const [x, z] = at(s, o); laid.push(this.bag({ ...course, x, z, y0: base(x, z) + k * t - 0.004, L, D, yaw: yaw + turn + r.float(-0.075, 0.075), open: sides })); };
+      const lay = (s, o, L, D, turn, sides) => { const [x, z] = at(s, o); laid.push(this._lay({ ...course, x, z, y0: base(x, z) + k * t - 0.004, L, D, yaw: yaw + turn + r.float(-0.075, 0.075), open: sides })); };
       const n = Math.max(1, Math.round(len / (header ? 0.31 : 0.5))), p = len / n;
       if (header) for (let i = 0; i < n; i++) lay((i + 0.5) * p + (i && i < n - 1 ? r.float(-0.022, 0.022) : 0), r.float(-0.02, 0.02), 0.7 - k * batter * 2 + r.float(-0.02, 0.03), p * r.float(1.1, 1.24), Math.PI / 2, [open[1], open[0], i === n - 1 ? 1 : 0, i ? 0 : 1]);
       else for (const w of deep ? [1, -1] : [0]) {
@@ -112,12 +116,16 @@ export class Sandbags {
     quad(0, 1, 2, 3); quad(n * 4 + 3, n * 4 + 2, n * 4 + 1, n * 4);
   }
 
-  build(mats, group) {
-    this.out.forEach((o, v) => {
-      if (!o.idx.length) return;
+  /** a generator, for the loading screen: src/boot/turns.js */
+  *build(mats, group) {
+    for (const [lay, args] of this.jobs) yield* lay.apply(this, args);
+    this.jobs = [];
+    for (const [v, o] of this.out.entries()) {
+      if (!o.idx.length) continue;
+      yield;
       const g = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', o.pos, 3], ['normal', o.nor, 3], ['uv', o.uv, 2], ['color', o.col, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); g.setIndex(o.idx);
       const m = new THREE.Mesh(g, mats['sandbag' + v]); m.castShadow = m.receiveShadow = true; m.name = 'sandbags'; group.add(m);
-    });
+    }
     this.out = null;
   }
 }

@@ -14,7 +14,8 @@ function axisCoords(half, outerSteps, growth, maxR) {
   return [...outer.slice().reverse().map(v => -v), ...inner, ...outer];
 }
 
-export function buildTerrainGeometry(terrain) {
+/** a generator, for the loading screen: src/boot/turns.js */
+export function* buildTerrainGeometry(terrain) {
   const half = terrain.half;
   const ax = axisCoords(half, 120, 1.075, 3200);
   const n = ax.length;
@@ -26,6 +27,7 @@ export function buildTerrainGeometry(terrain) {
     return terrain.heightFar(x, z);
   };
   for (let j = 0; j < n; j++) {
+    if (j % 16 === 0) yield;
     for (let i = 0; i < n; i++) {
       const x = ax[i], z = ax[j];
       const o = (j * n + i) * 3;
@@ -35,6 +37,7 @@ export function buildTerrainGeometry(terrain) {
   }
   // normals from neighbouring vertices (handles non-uniform spacing)
   for (let j = 0; j < n; j++) {
+    if (j % 64 === 0) yield;
     for (let i = 0; i < n; i++) {
       const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(n - 1, j + 1);
       const hx = (pos[(j * n + i1) * 3 + 1] - pos[(j * n + i0) * 3 + 1]) / (ax[i1] - ax[i0]);
@@ -209,8 +212,8 @@ export function buildTerrainMaterial(arrays) {
   return mat;
 }
 
-export function createTerrainMesh(terrain, arrays) {
-  const geo = buildTerrainGeometry(terrain);
+export function* createTerrainMesh(terrain, arrays) {
+  const geo = yield* buildTerrainGeometry(terrain);
   const mat = buildTerrainMaterial(arrays);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;

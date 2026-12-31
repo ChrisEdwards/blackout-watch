@@ -10,7 +10,7 @@ import { canvasTex } from './tocArt.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-export function buildMill(S, M) {
+export function* buildMill(S, M) {
   const ctx = S.ctx, tex = ctx.tex, phys = ctx.physics, h = (x, z) => S.h(x, z);
   const rng = S.rng;
   const kb = new KitBatch();
@@ -37,16 +37,20 @@ export function buildMill(S, M) {
     blade: kitMaterial(null, 'kitBlade', { params: { color: 0x5e6266, roughness: 0.38, metalness: 1 } }),
     bulb: new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 3.4, 1.6) }),
   };
+  yield;
   // a corrugated sheet's condition: tint, rustiness, and now and then a newer replacement sheet
   const sheet = (g, m, tint, key = 'galv') => kb.add(g, key, m, 1, [tint, Math.pow(rng.float(0, 1), 1.6), rng.chance(0.12) ? 1 : 0]);
+  yield;
   // eased edges only where they catch light at a distance; small parts are plain boxes (a quarter of the vertices)
   const box = (w, hh, d, key, pos, rot, tint = 1, su = 1, sv = su) => kb.at(projUV(Math.min(w, hh, d) > 0.08 ? rbox(w, hh, d, Math.min(w, hh, d) * 0.08, 1) : new THREE.BoxGeometry(w, hh, d), su, sv), key, pos, rot, tint);
   const mem = (a, b, w, d, key = 'timber', tint = null) => kb.add(member(a, b, w, d), key, null, tint ?? rng.float(0.82, 1.1));
 
+  yield;
   // ===================== SHED =====================
   const sx = M.x - 12, sz = M.z - 2, sy = h(sx, sz);
   const W = 20, D = 12, EAVE = 6.0, PITCH = 0.32, RISE = D / 2 * Math.tan(PITCH);
   const fy = sy + 0.12;
+  yield;
   // slab: thickened edge, sawdust drifts on top
   box(W + 1.2, 0.7, D + 1.2, 'conc', [sx, fy - 0.35, sz], null, 0.95, 2.44);
   phys.addBox(sx, fy - 1.5, sz, (W + 1.2) / 2, 1.5, (D + 1.2) / 2, 0, 'concrete', { walkable: true }); // solid into the hill: a prone player could crawl in under a thin one
@@ -65,6 +69,7 @@ export function buildMill(S, M) {
     mem([x, fy + EAVE - 1.3, z], [x, fy + EAVE - 0.15, z + inward * 1.2], 0.09, 0.14);
   }
   for (const z of zs) mem([sx - W / 2 - 0.4, fy + EAVE + 0.22, z], [sx + W / 2 + 0.4, fy + EAVE + 0.22, z], 0.22, 0.44, 'timber', 0.9);   // glulam eave beams
+  yield;
   // Howe trusses: chords, verticals, diagonals; steel gusset plates at the joints
   const yE = fy + EAVE + 0.44;
   for (const x of xs) {
@@ -78,6 +83,7 @@ export function buildMill(S, M) {
       box(0.012, 0.3, 0.3, 'steel', [x + 0.045, yE + 0.15, sz + dz]);
     }
   }
+  yield;
   // purlins along the slope, and the corrugated roof on them; each sheet its own tint, laps visible
   const slope = (D / 2 + 0.7) / Math.cos(PITCH);
   for (const s of [-1, 1]) {
@@ -95,8 +101,10 @@ export function buildMill(S, M) {
       sheet(g, m, rng.float(0.75, 1.15));
     }
   }
+  yield;
   // ridge cap
   for (const s of [-1, 1]) sheet(corrugated(W + 1.7, 0.32, 1 / 13, 0.004, false), new THREE.Matrix4().compose(V(sx, yE + 0.29 + RISE + 0.03, sz + s * 0.13), new THREE.Quaternion().setFromEuler(new THREE.Euler(s * PITCH, 0, 0)), V(1, 1, 1)), 0.9); // runs along the ridge (x), each half on its slope
+  yield;
   // north wall: upper corrugated cladding on girts (the log infeed passes under it), west gable clad
   for (const gy of [3.0, 4.4]) mem([sx - W / 2, fy + gy, sz - D / 2 - 0.2], [sx + W / 2, fy + gy, sz - D / 2 - 0.2], 0.075, 0.14, 'timber', 0.9);
   for (let i = 0; i < Math.ceil(W / 0.8); i++) {
@@ -110,6 +118,7 @@ export function buildMill(S, M) {
   }
   phys.addBox(sx, yE + RISE / 2 + 0.3, sz, W / 2 + 1, RISE / 2 + 0.3, D / 2 + 1, 0, 'metal', { walkable: true });
 
+  yield;
   // ---- headrig: track, carriage with the log on its knees, headsaw, sawyer's booth ----
   for (let x = -9; x <= 9; x += 0.8) mem([sx + x, fy + 0.08, sz - 1.1], [sx + x, fy + 0.08, sz + 1.1], 0.2, 0.15, 'timber', 0.75);
   for (const z of [-0.7, 0.7]) box(18.4, 0.12, 0.08, 'steel', [sx, fy + 0.21, sz + z]);
@@ -117,6 +126,7 @@ export function buildMill(S, M) {
   box(4.2, 0.35, 1.7, 'green', [cx, fy + 0.5, sz], null, 1, 1.5);
   for (const k of [-1.6, 0, 1.6]) { box(0.22, 1.2, 0.35, 'green', [cx + k, fy + 1.25, sz + 0.65], null, 1, 1.5); box(0.1, 0.25, 0.4, 'steel', [cx + k, fy + 1.5, sz + 0.35]); }
   for (const k of [-1.7, 1.7]) for (const z of [-0.7, 0.7]) kb.at(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 14), 'steel', [cx + k, fy + 0.32, sz + z], [Math.PI / 2, 0, 0]);
+  yield;
   // the log on the carriage: bark cylinder with end-grain faces
   const log = (x0, x1, y, z, r, rot = 0, tint = 1) => {
     const L = x1 - x0;
@@ -131,6 +141,7 @@ export function buildMill(S, M) {
   };
   log(cx - 3.2, cx + 3.0, fy + 1.25, sz + 0.05, 0.5);
   phys.addBox(cx, fy + 0.9, sz, 3.2, 0.9, 0.85, 0, 'wood', { walkable: true });
+  yield;
   // circular headsaw: blade, upper guard, arbor housing, motor with cooling fins, belt guard
   const bx = sx + 3.6;
   const blade = new THREE.CylinderGeometry(1.15, 1.15, 0.008, 72);
@@ -143,6 +154,7 @@ export function buildMill(S, M) {
   for (let k = 0; k < 10; k++) kb.at(new THREE.TorusGeometry(0.39, 0.02, 4, 20), 'green', [bx, fy + 0.6, sz - 1.75 - k * 0.07]);
   box(0.3, 1.4, 0.25, 'yellow', [bx + 0.5, fy + 0.8, sz - 1.6]);
   phys.addBox(bx, fy + 1.1, sz - 0.6, 1.3, 1.1, 1.6, 0, 'metal');
+  yield;
   // sawyer's booth: framed, plywood-skinned, a window on the carriage
   const BX = bx - 1.2, BZ = sz + 2.6;
   for (const [ax, az] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) mem([BX + ax, fy, BZ + az], [BX + ax, fy + 2.3, BZ + az], 0.09, 0.09);
@@ -153,10 +165,12 @@ export function buildMill(S, M) {
   box(0.6, 0.06, 0.4, 'steel', [BX, fy + 0.95, BZ - 0.55]);
   for (let k = 0; k < 3; k++) box(0.025, 0.35, 0.025, 'black', [BX - 0.15 + k * 0.15, fy + 1.1, BZ - 0.5], [0.3, 0, 0]);
   phys.addBox(BX, fy + 1.15, BZ, 0.85, 1.15, 0.85, 0, 'wood');
+  yield;
   // outfeed roller conveyor and slabwood pile
   for (const z of [-0.45, 0.45]) box(5.5, 0.18, 0.08, 'steel', [sx + 7.4, fy + 0.85, sz + z - 0.2]);
   for (let k = 0; k < 18; k++) kb.at(new THREE.CylinderGeometry(0.06, 0.06, 0.86, 12), 'steel', [sx + 4.9 + k * 0.3, fy + 0.92, sz - 0.2], [Math.PI / 2, 0, 0]);
   for (const x of [5, 7, 9.5]) for (const z of [-0.45, 0.45]) box(0.08, 0.85, 0.08, 'steel', [sx + x, fy + 0.42, sz + z - 0.2]);
+  yield;
   // slabwood: the bark-on outer cuts, flat sawn face down, piled loosely
   for (let k = 0; k < 16; k++) {
     const L = rng.float(2.4, 4.2), wd = rng.float(0.18, 0.32);
@@ -166,6 +180,7 @@ export function buildMill(S, M) {
     kb.add(g, 'bark', m, rng.float(0.75, 1.1));
   }
   phys.addBox(sx + 7.2, fy + 0.3, sz + 4.4, 1.8, 0.3, 1.1, 0, 'wood', { walkable: true });
+  yield;
   // sawdust drifts: low displaced mounds that feather into the slab
   const drift = (x, z, r, hgt) => {
     const g = new THREE.CircleGeometry(r, 28, 0, Math.PI * 2); g.rotateX(-Math.PI / 2);
@@ -176,6 +191,7 @@ export function buildMill(S, M) {
     kb.at(g, 'dust', [x, fy, z], null, rng.float(0.85, 1.05));
   };
   drift(bx + 0.2, sz + 0.4, 1.6, 0.28); drift(bx - 0.6, sz - 1.4, 1.2, 0.18); drift(sx - 8.5, sz - 5.2, 1.4, 0.15); drift(sx + 8.6, sz + 5.0, 1.2, 0.12);
+  yield;
   // pendant shop lamps from the bottom chords
   const lamps = [];
   for (const x of [xs[1], xs[3], xs[4]]) {
@@ -190,6 +206,7 @@ export function buildMill(S, M) {
   const shedLight = new THREE.PointLight(0xffb468, 14, 16, 1.6);
   shedLight.position.set(sx + 1.5, yE - 1.6, sz + 1.2); group.add(shedLight);
 
+  yield;
   // ===================== LOG DECK (north) =====================
   const dz = sz - D / 2 - 6.2, dx = sx - 1;
   for (const k of [-3.8, -1.3, 1.3, 3.8]) { mem([dx + k, h(dx + k, dz - 2.6), dz - 2.6], [dx + k, h(dx + k, dz - 2.6) + 0.25, dz - 2.6], 0.3, 0.3, 'timber', 0.7); mem([dx + k, h(dx + k, dz) + 0.05, dz - 3.2], [dx + k, h(dx + k, dz) + 0.05, dz + 3.2], 0.25, 0.25, 'timber', 0.7); }
@@ -200,6 +217,7 @@ export function buildMill(S, M) {
   for (const s of [-1, 1]) for (const k of [-3.8, 3.8]) mem([dx + k, h(dx, dz), dz + s * 3.6], [dx + k + s * 0.0, h(dx, dz) + 2.4, dz + s * 3.6], 0.15, 0.15, 'steel', 1);
   phys.addBox(dx, h(dx, dz) + 1.6, dz, 5, 1.6, 3.4, 0, 'wood', { walkable: true });
 
+  yield;
   // ===================== LUMBER STACKS (south) =====================
   for (let k = 0; k < 4; k++) {
     const lx = sx - 6 + k * 4, lz = sz + D / 2 + 5, gy = h(lx, lz);
@@ -221,6 +239,7 @@ export function buildMill(S, M) {
     phys.addBox(lx, (y + gy) / 2, lz, 0.68, (y - gy) / 2, len / 2, 0, 'wood', { walkable: true });
   }
 
+  yield;
   // ===================== SAWDUST PILE + BLOWER PIPE =====================
   const px = sx - 13, pz = sz + 6, pgy = h(px, pz);
   const pile = new THREE.ConeGeometry(4.2, 2.8, 40, 6, true);
@@ -230,8 +249,10 @@ export function buildMill(S, M) {
   kb.add(cable([[sx - W / 2 + 0.5, yE - 0.6, sz + 4.5], [sx - W / 2 - 1.5, yE + 0.2, sz + 5.2], [px + 1.5, pgy + 4.0, pz - 0.3], [px + 0.3, pgy + 3.2, pz]], 0.13, 32), 'galv', null, 1, [0.8, 0.5, 0]);
   for (const t of [0.3, 0.65]) { const x = THREE.MathUtils.lerp(sx - W / 2 - 1.5, px + 1.5, t), z = THREE.MathUtils.lerp(sz + 5.2, pz - 0.3, t); mem([x, h(x, z), z], [x, yE - 0.1 + (1 - t) * 0.4, z], 0.14, 0.14, 'timber', 0.8); }
 
+  yield;
   // ===================== SITE OFFICE =====================
   const ox = M.x + 12, oz = M.z + 10, OW = 6, OD = 5, WH = 2.5;
+  yield;
   // the lot slopes: the floor sits above the HIGHEST ground under the footprint and every pier runs down to the ground it stands on
   let oy = -1e9;
   for (let ax = -OW / 2; ax <= OW / 2 + 0.01; ax += 1.5) for (let az = -OD / 2; az <= OD / 2 + 0.01; az += 1.25) oy = Math.max(oy, h(ox + ax, oz + az));
@@ -240,6 +261,7 @@ export function buildMill(S, M) {
     const gy = h(ox + ax, oz + az) - 0.12, top = FL - 0.25;   // top: under the floor frame
     box(0.4, top - gy, 0.4, 'conc', [ox + ax, (gy + top) / 2, oz + az], null, rng.float(0.85, 1), 0.4);
   }
+  yield;
   // skirt boards hide the gap on the low side
   for (const s of [-1, 1]) {
     const lo = Math.min(h(ox - OW / 2, oz + s * OD / 2), h(ox + OW / 2, oz + s * OD / 2)) - 0.1;
@@ -247,11 +269,13 @@ export function buildMill(S, M) {
   }
   { const lo = Math.min(h(ox - OW / 2, oz - OD / 2), h(ox - OW / 2, oz + OD / 2)) - 0.1; box(0.05, FL - 0.25 - lo, OD - 0.2, 'timber', [ox - OW / 2 + 0.1, (lo + FL - 0.25) / 2, oz], null, 0.55, 0.4, 2); }
   box(OW + 0.1, 0.25, OD + 0.1, 'timber', [ox, FL - 0.12, oz], null, 0.8, 0.4, 2);
+  yield;
   // walls: board-and-batten skins (texture carries boards and battens), trim at corners
   const wall = (w, hh, pos, rot) => kb.at(projUV(new THREE.BoxGeometry(w, hh, 0.12), 1.2, 2.4, -w / 2, -hh / 2, 0), 'siding', pos, rot, rng.float(0.9, 1.05));
   wall(OW, WH, [ox, FL + WH / 2, oz - OD / 2], [0, 0, 0]); wall(OW, WH, [ox, FL + WH / 2, oz + OD / 2], [0, Math.PI, 0]);
   wall(OD, WH, [ox - OW / 2, FL + WH / 2, oz], [0, Math.PI / 2, 0]); wall(OD, WH, [ox + OW / 2, FL + WH / 2, oz], [0, -Math.PI / 2, 0]);
   for (const [cx2, cz2] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(0.14, WH, 0.14, 'trim', [ox + cx2 * OW / 2, FL + WH / 2, oz + cz2 * OD / 2], null, 1, 1);
+  yield;
   // gable ends and the roof: rafters, fascia, corrugated sheet in red-painted steel
   const RP = 0.5, RR = OD / 2 * Math.tan(RP);
   for (const s of [-1, 1]) {
@@ -270,9 +294,11 @@ export function buildMill(S, M) {
     }
     box(OW + 0.9, 0.18, 0.03, 'trim', [ox, FL + WH - 0.2, oz + s * (OD / 2 + 0.45)], null, 1, 1);
   }
+  yield;
   // ridge cap: two folded halves along the ridge (x), each lying on its slope
   for (const s of [-1, 1]) sheet(corrugated(OW + 0.9, 0.34, 1 / 13, 0.004, false), new THREE.Matrix4().compose(V(ox, FL + WH + RR + 0.01, oz + s * 0.14), new THREE.Quaternion().setFromEuler(new THREE.Euler(s * RP, 0, 0)), V(1, 1, 1)), 0.85, 'roofPaint');
   phys.addBox(ox, FL + WH / 2, oz, OW / 2 + 0.1, WH / 2 + 0.55, OD / 2 + 0.1, 0, 'wood');
+  yield;
   // windows with interior-mapped rooms behind the glass, white trim and sills
   const windows = [];
   const win = (x, z, rotY, seed, w = 1.0, hh = 0.95) => {
@@ -285,6 +311,7 @@ export function buildMill(S, M) {
   };
   win(ox - 1.4, oz + OD / 2 + 0.065, 0, 3.1); win(ox + 1.3, oz + OD / 2 + 0.065, 0, 7.7);
   win(ox - 0.8, oz - OD / 2 - 0.065, Math.PI, 5.3); win(ox - OW / 2 - 0.065, oz + 0.6, -Math.PI / 2, 9.9, 0.8);
+  yield;
   // door and porch on the east side, facing the yard
   const dzz = oz - 0.4;
   box(0.06, 2.05, 0.92, 'green', [ox + OW / 2 + 0.07, FL + 1.03, dzz], null, 0.8, 1);
@@ -293,6 +320,7 @@ export function buildMill(S, M) {
   kb.at(new THREE.SphereGeometry(0.035, 10, 8), 'blade', [ox + OW / 2 + 0.13, FL + 1.0, dzz + 0.34]);
   const PD = 1.8;
   box(PD, 0.1, 3.2, 'timber', [ox + OW / 2 + PD / 2, FL - 0.05, dzz], null, 0.75, 0.4, 2);
+  yield;
   // deck boards: each row broken by a butt joint at its own place over a joist, each board its own tone
   for (let i = 0; i < 12; i++) {
     const x = ox + OW / 2 + 0.1 + i * 0.145, z0 = dzz - 1.6, z1 = dzz + 1.6, cut = z0 + 0.4 + Math.floor(rng.float(0, 6)) * 0.4;
@@ -305,6 +333,7 @@ export function buildMill(S, M) {
   phys.addBox(ox + OW / 2 + PD / 2, (FL + oy) / 2 - 0.02, dzz, PD / 2, (FL - oy) / 2, 1.6, 0, 'wood', { walkable: true });
   const porchGlow = makeGlow(0xffb070, 0.4, 2.2); porchGlow.position.set(ox + OW / 2 + 0.15, FL + 2.3, dzz + 0.75); group.add(porchGlow);
   kb.at(new THREE.SphereGeometry(0.06, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), 'wrap', [ox + OW / 2 + 0.15, FL + 2.28, dzz + 0.75], [Math.PI, 0, 0]);
+  yield;
   // sign over the porch
   const sc = document.createElement('canvas'); sc.width = 1024; sc.height = 192; const g2 = sc.getContext('2d');
   g2.fillStyle = '#2b3a2a'; g2.fillRect(0, 0, 1024, 192); g2.strokeStyle = '#d9cfae'; g2.lineWidth = 10; g2.strokeRect(14, 14, 996, 164);
@@ -312,6 +341,7 @@ export function buildMill(S, M) {
   const signM = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.45), kitMaterial(null, 'kitSign', { params: { map: canvasTex(sc), roughness: 0.8 } }));
   kitReady(signM.geometry);
   signM.position.set(ox + OW / 2 + PD - 0.04, FL + 2.62, dzz); signM.rotation.y = Math.PI / 2; group.add(signM);
+  yield;
   // utilities: stovepipe, propane tank on its pad, meter and conduit
   sheet(new THREE.CylinderGeometry(0.08, 0.08, 1.4, 12), new THREE.Matrix4().makeTranslation(ox - 1.6, FL + WH + RR * 0.5 + 0.5, oz - 0.8), 0.7);
   sheet(new THREE.ConeGeometry(0.2, 0.15, 12), new THREE.Matrix4().makeTranslation(ox - 1.6, FL + WH + RR * 0.5 + 1.3, oz - 0.8), 0.7);
@@ -324,7 +354,7 @@ export function buildMill(S, M) {
   box(0.18, 0.28, 0.1, 'steel', [ox + 1.8, FL + 1.3, oz - OD / 2 - 0.1]);
   kb.add(cable([[ox + 1.8, FL + 1.15, oz - OD / 2 - 0.1], [ox + 1.8, oy + 0.1, oz - OD / 2 - 0.12], [ox + 1.8, oy - 0.3, oz - OD / 2 - 0.5]], 0.018, 8), 'steel');
 
-  kb.build(mats, group);
+  yield* kb.merging(mats, group);
   S.group.add(group);
   return {
     windows, lamps, light: shedLight,

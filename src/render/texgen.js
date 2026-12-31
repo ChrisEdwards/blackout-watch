@@ -3,6 +3,8 @@
 // and build mipmapped, anisotropic DataTextures (or DataArrayTextures for terrain layers).
 import * as THREE from 'three';
 import { BARK_RECIPES } from './barkRecipes.js';
+import { breathe } from '../boot/turns.js';
+import { ShaderWatch, cardDone } from '../boot/shaders.js';
 
 const LIB = /* glsl */`
 precision highp float;
@@ -1032,14 +1034,15 @@ export class TexGen {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
     this.quad.frustumCulled = false;
     this.scene.add(this.quad);
-    this.cache = {};
+    this.cache = {}; this.late = []; this.prepared = false;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
   }
 
-  _renderRaw(name, size, mode, h = size, seed = null) {
-    const recipe = RECIPES[name];
-    if (!recipe._mat) recipe._mat = makeMaterial(recipe);
-    const mat = recipe._mat;
+  _material(name) { return RECIPES[name]._mat ??= makeMaterial(RECIPES[name]); }
+
+  /** one picture of a recipe (mode 0 albedo, 1 normal, 2 ORM), drawn into a target of its own */
+  _draw(name, size, mode, h, seed, then = () => {}) {
+    const mat = this._material(name), recipe = RECIPES[name];
     mat.uniforms.uSeed.value = seed ?? recipe.seed ?? 1;
     mat.uniforms.uRes.value.set(size, h);
     mat.uniforms.uMode.value = mode;
@@ -1048,11 +1051,50 @@ export class TexGen {
     const prev = this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(rt);
     this.renderer.render(this.scene, this.cam);
-    const buf = new Uint8Array(size * h * 4);
-    this.renderer.readRenderTargetPixels(rt, 0, 0, size, h, buf);
+    then(); // while the picture is still bound
     this.renderer.setRenderTarget(prev);
+    return rt;
+  }
+  /** the picture's bytes, at once: the page is held until the graphics card has drawn it */
+  _renderRaw(name, size, mode, h = size, seed = null) {
+    const rt = this._draw(name, size, mode, h, seed), buf = new Uint8Array(size * h * 4);
+    this.renderer.readRenderTargetPixels(rt, 0, 0, size, h, buf);
     rt.dispose();
     return buf;
+  }
+  /** the same without holding the page: a fence says when the bytes are there. (three.js's readRenderTargetPixelsAsync first asks the card
+   *  what formats it reads, and that answer waits behind every picture under way: 130 to 190 ms) */
+  async _paint(name, size, mode, h = size, seed = null) {
+    const gl = this.renderer.getContext(), P = gl.PIXEL_PACK_BUFFER, store = gl.createBuffer(), buf = new Uint8Array(size * h * 4);
+    const rt = this._draw(name, size, mode, h, seed, () => { gl.bindBuffer(P, store); gl.bufferData(P, buf.byteLength, gl.STREAM_READ); gl.readPixels(0, 0, size, h, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(P, null); });
+    await cardDone(gl);
+    gl.bindBuffer(P, store); gl.getBufferSubData(P, 0, buf); gl.bindBuffer(P, null); gl.deleteBuffer(store); rt.dispose();
+    return buf;
+  }
+
+  /**
+   * Paint everything a level will ask for, behind the loading screen: shaders compiled side by side, a few pictures under way at once, and
+   * each texture sent to the card. After this get() and getArray() only look up. wanted: 'name', 'name@1024' or [names, size] for an
+   * array; tell(done, total, name) counts textures. What a level asks for and didn't list is painted late, holding the page: see `late`.
+   */
+  async prepare(wanted, tell = () => {}) {
+    const sets = [], jobs = [];
+    for (const w of wanted) {
+      if (Array.isArray(w)) { const [names, size] = w, data = [0, 1, 2].map(() => new Uint8Array(size * size * 4 * names.length)); let left = names.length;
+        names.forEach((n, i) => sets.push({ n, name: n, size, h: size, seed: null, store: p => { p.forEach((b, m) => data[m].set(b, i * size * size * 4)); return --left ? null : this._storeArray(names, size, data); } }));
+      } else { const [n, s] = w.split('@'), size = +(s ?? 512); if (!this.cache[n + size]) sets.push({ n, ...this._spec(n, size), size, store: p => this._store(n, size, p) }); }
+    }
+    const watch = new ShaderWatch(this.renderer), first = [...new Set(sets.map(s => s.name))], like = new THREE.WebGLRenderTarget(1, 1, { type: THREE.UnsignedByteType, depthBuffer: false }), prev = this.renderer.getRenderTarget();
+    for (const n of first) { this.quad.material = this._material(n); this.renderer.setRenderTarget(like); this.renderer.compile(this.scene, this.cam); this.renderer.setRenderTarget(prev); await breathe(); }
+    await watch.settle(); await watch.introduce(); like.dispose();
+    let done = 0; const next = sets[Symbol.iterator](); tell(0, sets.length, '');
+    const painter = async () => { for (const s of next) {
+      const pictures = []; for (const mode of [0, 1, 2]) { pictures.push(await this._paint(s.name, s.size, mode, s.h, s.seed)); await breathe(); }
+      const made = s.store(pictures); for (const t of made ? [made.map ?? made.albedo, made.normalMap ?? made.normal, made.orm] : []) { this.renderer.initTexture(t); await breathe(); }
+      tell(++done, sets.length, s.n);
+    } };
+    jobs.push(painter(), painter(), painter()); await Promise.all(jobs);
+    this.prepared = true;
   }
 
   _tex(data, size, srgb, wrap = true, h = size) {
@@ -1075,12 +1117,16 @@ export class TexGen {
   get(fullName, size = 512) {
     const key = fullName + size;
     if (this.cache[key]) return this.cache[key];
-    const [name, sd] = fullName.split('~'), seed = sd === undefined ? null : 1 + Number(sd) * 7.31;
-    const card = !!RECIPES[name].card;
-    const h = Math.round(size * (RECIPES[name].aspect || 1));
-    const alb = this._renderRaw(name, size, 0, h, seed);
-    const nor = this._renderRaw(name, size, 1, h, seed);
-    const orm = this._renderRaw(name, size, 2, h, seed);
+    if (this.prepared) this.late.push(`${fullName}@${size}`);
+    const { name, seed, h } = this._spec(fullName, size);
+    return this._store(fullName, size, [0, 1, 2].map(mode => this._renderRaw(name, size, mode, h, seed)));
+  }
+  _spec(fullName, size) {
+    const [name, sd] = fullName.split('~');
+    return { name, seed: sd === undefined ? null : 1 + Number(sd) * 7.31, h: Math.round(size * (RECIPES[name].aspect || 1)) };
+  }
+  _store(fullName, size, [alb, nor, orm]) {
+    const { name, h } = this._spec(fullName, size), card = !!RECIPES[name].card;
     if (card) for (let i = 0; i < size * h; i++) alb[i * 4 + 3] = orm[i * 4 + 3]; // alpha into albedo
     const set = {
       map: this._tex(alb, size, true, !card, h),
@@ -1088,17 +1134,22 @@ export class TexGen {
       orm: this._tex(orm, size, false, !card, h),
       raw: import.meta.env.DEV ? { alb, nor, orm, size, h } : null, // CPU copies only for __dev.tex
     };
-    this.cache[key] = set;
-    return set;
+    return (this.cache[fullName + size] = set);
   }
 
   // Build texture arrays for terrain layers.
   getArray(names, size = 1024) {
-    const L = names.length;
-    const make = (mode, srgb) => {
-      const data = new Uint8Array(size * size * 4 * L);
+    const key = names.join() + size; if (this.cache[key]) return this.cache[key];
+    if (this.prepared) this.late.push(`[${names}]@${size}`);
+    return this._storeArray(names, size, [0, 1, 2].map(mode => {
+      const data = new Uint8Array(size * size * 4 * names.length);
       names.forEach((n, i) => data.set(this._renderRaw(n, size, mode), i * size * size * 4));
-      const t = new THREE.DataArrayTexture(data, size, size, L);
+      return data;
+    }));
+  }
+  _storeArray(names, size, data) {
+    const make = (mode, srgb) => {
+      const t = new THREE.DataArrayTexture(data[mode], size, size, names.length);
       t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType;
       t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -1109,6 +1160,6 @@ export class TexGen {
       t.needsUpdate = true;
       return t;
     };
-    return { albedo: make(0, true), normal: make(1, false), orm: make(2, false) };
+    return (this.cache[names.join() + size] = { albedo: make(0, true), normal: make(1, false), orm: make(2, false) });
   }
 }

@@ -58,25 +58,28 @@ export class Structures {
     this.animated = [];
   }
 
-  build() {
+  /** a generator, for the loading screen: src/boot/turns.js. A yielded string says what comes next */
+  *build() {
     const ctx = this.ctx;
     this.mats = ctx.mats = buildMaterials(ctx.tex);
     this.batch = new Batcher();
     this.rng = new RNG(99);
     this.bags = new Sandbags({ palette: this.bagPalette });
-    this.buildOutpost();
-    this.buildTower();
-    this.buildMill();
-    this.buildHelipad();
-    this.buildPowerLines();
-    this.buildBridge();
-    this.buildWreck();
-    this.bags.build(this.mats, this.group);
-    this.batch.build(this.mats, this.group);
+    yield 'forward outpost'; yield* this.buildOutpost();
+    yield 'comms tower'; this.buildTower();
+    yield 'lumber mill'; yield* this.buildMill();
+    yield 'helipad'; this.buildHelipad();
+    yield 'power lines'; this.buildPowerLines();
+    yield 'bridge'; this.buildBridge();
+    yield 'roadside wreck'; this.buildWreck();
+    yield 'sandbags'; yield* this.bags.build(this.mats, this.group);
+    yield 'structures'; yield* this.batch.merging(this.mats, this.group);
     return this.group;
   }
 
   h(x, z) { return this.ctx.terrain.heightAt(x, z); }
+  /** h as it is now, for work that is done later (sandbags) */
+  ground() { return (x, z) => this.h(x, z); }
 
   // solid box: geometry + collider
   box(x, y, z, w, hgt, d, yaw, mat, surface = 'concrete', opts = {}) {
@@ -92,7 +95,7 @@ export class Structures {
     const len = Math.hypot(bx - ax, bz - az);
     const yaw = -Math.atan2(bz - az, bx - ax);
     for (let r = 0, n = Math.max(1, Math.round(len / 0.7)); r < rows; r++) this.skipRng((n - (r % 2)) * 2);
-    this.bags.wall(ax, az, bx, bz, rows * 0.24 + 0.03, { ground: (x, z) => this.h(x, z) });
+    this.bags.wall(ax, az, bx, bz, rows * 0.24 + 0.03, { ground: this.ground() });
     const cx = (ax + bx) / 2, cz = (az + bz) / 2;
     const top = rows * 0.24 + 0.05;
     const gy = this.h(cx, cz);
@@ -112,10 +115,11 @@ export class Structures {
   skipRng(n) { while (n-- > 0) this.rng.next(); }
 
   // ---------------- OUTPOST ----------------
-  buildOutpost() {
+  *buildOutpost() {
     const O = SITES.outpost;
     const L = (lx, lz) => [O.x + lx, O.z + lz];
     const physics = this.ctx.physics;
+    yield;
     // Sandbag perimeter with gates
     const walls = [
       // [ax, az, bx, bz] local, gaps defined by splitting
@@ -124,6 +128,7 @@ export class Structures {
       [-22, 20, -16, 20], [-10, 20, 22, 20],            // south (gate -16..-10)
       [-22, -20, -22, -4.5], [-22, 2.5, -22, 20],       // west (road gate)
     ];
+    yield;
     // the gates as AI waypoints: a node just outside and just inside each (see AIManager._nav)
     this.outpostGates = [[12, -20, 0, -1], [22, 0, 1, 0], [-13, 20, 0, 1], [-22, -1, -1, 0]].map(([gx, gz, nx, nz]) => [-3.5, 3.5].map(k => {
       const [x, z] = L(gx + nx * k, gz + nz * k); return new THREE.Vector3(x, this.h(x, z), z);
@@ -134,7 +139,7 @@ export class Structures {
       const n = Math.max(1, Math.round(len / 1.1));
       const yaw = -Math.atan2(wz1 - wz0, wx1 - wx0);
       this.skipRng(n * 4); // preserve the layout downstream of the old basket wall
-      this.bags.wall(wx0, wz0, wx1, wz1, 1.38, { ground: (x, z) => this.h(x, z) });
+      this.bags.wall(wx0, wz0, wx1, wz1, 1.38, { ground: this.ground() });
       const cx = (wx0 + wx1) / 2, cz = (wz0 + wz1) / 2, gy = this.h(cx, cz);
       physics.addBox(cx, gy + 0.68, cz, len / 2, 0.72, 0.36, yaw, 'sandbag', { walkable: true });
       // cover just inside and outside
@@ -145,21 +150,26 @@ export class Structures {
         for (const s of [-1, 1]) this.ctx.cover.push({ x: x + nx * s * 1.0, z: z + nz * s * 1.0, ox: x, oz: z, h: 1.4, surface: 'sandbag', taken: null, outpost: true });
       }
     }
+    yield;
     // Command bunker (the TOC, terminal inside) is built in toc.js once the generator it's cabled to exists
     const B = { x: O.x - 3, z: O.z - 6, d: 7 };
     const doorX = B.x + 1;
+    yield;
     // sandbag L at bunker door
     this.sandbagWall(doorX - 3, B.z + B.d / 2 + 2.5, doorX + 3.5, B.z + B.d / 2 + 2.5, 3);
+    yield;
     // Containers
     const c1 = L(12, -13), c2 = L(12, -10.4), c3 = L(12, -13);
     this.container(c1[0], this.h(...c1), c1[1], 0, 'containerRed');
     this.container(c2[0], this.h(...c2), c2[1], 0, 'containerBlue');
     this.container(c3[0], this.h(...c1) + 2.6, c3[1], 0, 'containerGreen');
+    yield;
     // Stairs up to the blue container roof (solid steps)
     for (let i = 0; i < 9; i++) {
       const [sx, sz] = L(19.4 - i * 0.4, -10.4);
       this.box(sx, this.h(sx, sz) - 0.3, sz, 0.42, (i + 1) * 0.288 + 0.3, 1.3, 0, 'grating', 'metal', { uv: 1 });
     }
+    yield;
     // Catwalk along north wall
     const cwY = this.h(...L(-6, -17.6)) + 2.4;
     const [cwx, cwz] = L(-6, -17.6);
@@ -170,6 +180,7 @@ export class Structures {
     }
     this.box(cwx, cwY + 0.95, cwz + 0.95, 24, 0.06, 0.06, 0, 'steel', 'metal', { collide: false });
     this.sandbagWall(cwx - 10, cwz - 0.85, cwx + 10, cwz - 0.85, 2, false);
+    yield;
     // catwalk stairs down at west end (heading south)
     for (let i = 0; i < 9; i++) {
       const sx = cwx - 11, sz = cwz + 1.25 + i * 0.4;
@@ -178,11 +189,13 @@ export class Structures {
       this.box(sx, gy - 0.3, sz, 1.6, top - gy + 0.3, 0.42, 0, 'grating', 'metal', { uv: 1 });
     }
     this.catwalkY = cwY;
+    yield;
     // Watchtower SE
     const [wx, wz] = L(18, 16);
     const wy = this.h(wx, wz);
     buildWatchtower(this, wx, wz);
     this.ctx.physics.addBox(wx, wy + 4.55, wz, 1.7, 0.06, 1.7, 0, 'wood', { walkable: true });
+    yield;
     // legs lean in (1.75 m out at the ground, 1.45 at the deck, tower.js): stacked boxes follow the lean, and each
     // X-braced face is a wall you can't walk through but can shoot through (the bracing is mostly gaps)
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let k = 0; k < 3; k++) {
@@ -197,6 +210,7 @@ export class Structures {
       this.bags.wall(wx + ax, wz + az, wx + bx, wz + bz, 0.76, { y: tbY, deep: false });
       this.ctx.physics.addBox(wx + (ax + bx) / 2, tbY + 0.4, wz + (az + bz) / 2, len / 2, 0.4, 0.3, yaw, 'sandbag');
     }
+    yield;
     // Comms mast (lattice) + dishes
     const [mx, mz] = L(-14, -12);
     this.lattice(mx, this.h(mx, mz), mz, 22, 0.9);
@@ -207,25 +221,30 @@ export class Structures {
     this.group.add(mastBeacon);
     const mg = makeGlow(0xff2010, 1.6, 6); mg.position.copy(mastBeacon.position); this.group.add(mg);
     this.beacons.push({ mesh: mastBeacon, glow: mg, phase: 0.5 });
+    yield;
     // Generator + drums
     const [gx, gz] = L(6, -3);
     this.box(gx, this.h(gx, gz), gz, 2.2, 1.4, 1.2, 0.2, 'olive', 'metal');
     this.drums(gx + 2, gz + 1, 4);
     this.generatorPos = new THREE.Vector3(gx, this.h(gx, gz) + 1, gz);
+    yield;
     // Tent
     const [tx2, tz2] = L(-12, 9);
     this.tent(tx2, tz2, 0.1);
+    yield;
     // Interior sandbag positions
     this.sandbagWall(...L(-6, 6), ...L(1, 6), 3);
     this.sandbagWall(...L(4, 12), ...L(10, 14), 3);
     this.sandbagWall(...L(-18, -4), ...L(-18, 2), 3);
     this.sandbagWall(...L(17, -5), ...L(17, 2), 3);
     this.sandbagWall(...L(-3, -15), ...L(3, -15), 3);
+    yield;
     // Supply crates (interactive)
     this.supplyCrate(...L(8, 5), 'med');
     this.supplyCrate(...L(-15, 12), 'ammo');
     this.crates(...L(-8, 14), 4);
     this.crates(...L(14, 6), 3);
+    yield;
     // Floodlights at corners aimed inward
     const center = new THREE.Vector3(O.x, this.h(O.x, O.z), O.z);
     [[-20, -18], [20, -18], [20, 18], [-20, 18]].forEach(([lx, lz], i) => {
@@ -236,13 +255,15 @@ export class Structures {
       this.group.add(fl.group);
       this.floodlights.push(fl);
     });
+    yield;
     // camo net over containers
     this.camoNet(O.x + 12, this.h(...c1) + 5.6, O.z - 11.7, 9, 7);
+    yield;
     // concertina wire outside north and east
     this.concertina(...L(-23.5, -21.5), ...L(8, -21.5));
     this.concertina(...L(23.5, -21), ...L(23.5, -4));
     this.concertina(...L(23.5, 4), ...L(23.5, 21));
-    this.toc = buildTOC(this);
+    yield 'relay bunker'; this.toc = yield* buildTOC(this);
     this.outpostCenter = center;
     this.alarmPos = new THREE.Vector3(mx, this.h(mx, mz) + 6, mz);
   }
@@ -400,9 +421,9 @@ export class Structures {
   }
 
   // ---------------- LUMBER MILL ----------------
-  buildMill() {
+  *buildMill() {
     const M = SITES.mill;
-    this.mill = buildMillSite(this, M);
+    this.mill = yield* buildMillSite(this, M);
     // mill yard light (spot)
     const lampBase = new THREE.Vector3(M.x - 2, this.h(M.x - 2, M.z), M.z);
     const fl = new Floodlight(this.ctx, lampBase, new THREE.Vector3(M.x + 4, lampBase.y, M.z + 2), { height: 8, intensity: 800, color: 0xffc480 });

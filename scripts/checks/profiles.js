@@ -1,7 +1,7 @@
 // Orthographic-like side views with hands hidden. Measures actual visible dimensions.
 const { buildWeaponModel } = await import('/src/weapons/models.js');
 const { WEAPONS } = await import('/src/rules/rules.js');
-g.armory.prewarm();
+for (const _ of g.armory.prewarm());
 const w = g.weapons,
   T = p.THREE,
   result = [];

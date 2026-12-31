@@ -110,10 +110,10 @@ try {
   await page.cdp('Page.navigate', { url: `${server.resolvedUrls.local[0]}?level=${encodeURIComponent(level)}&playtest` });
   for (;;) {
     await new Promise(r => setTimeout(r, 150));
-    const s = await page.run(`window.__play ? 'ok' : (document.getElementById('loadStep')?.textContent ?? '')`).catch(() => '');
+    const s = await page.run(`window.__play ? 'ok' : ([document.getElementById('l-now')?.textContent, document.getElementById('l-warn')?.textContent].filter(Boolean).join(': '))`).catch(() => '');
     if (s !== stepSeen) lap(stepSeen = s);
     if (s === 'ok') break;
-    if (s.startsWith('ERROR')) throw new Error(`the level failed to load: ${s}`);
+    if (s.startsWith('Stopped')) throw new Error(`the level failed to load: ${s}`);
     const bad = [...errors.keys()].find(k => /^5\d\d |SyntaxError|Failed to resolve|does not provide|Failed to fetch dynamically/.test(k)); // a module that will never arrive
     if (bad) throw new Error(`the game did not start: ${bad}`);
   }

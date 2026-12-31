@@ -11,29 +11,39 @@ import { TexGen } from './render/texgen.js';
 import { Sky, SKY_U } from './render/sky.js';
 import { Post } from './render/post.js';
 import { AmbientOcclusion } from './render/ao.js';
-import { warmUp } from './render/warmup.js';
+import { compileAhead, warmUp } from './render/warmup.js';
+import { cardDone } from './boot/shaders.js';
+import { atOnce, breathe, inTurns, wait } from './boot/turns.js';
+import { buildHeliModel } from './mission/heliModel.js';
 import { Weather, createRain } from './world/weather.js';
 import { FX } from './fx/fx.js';
 import { audio } from './audio/audio.js';
 import { Propagation } from './audio/propagation.js';
 import { Radio } from './audio/radio.js';
 import { Player } from './player/player.js';
-import { WeaponSystem, Throwables, viewmodelStandIn } from './weapons/weapons.js';
+import { WeaponSystem, Throwables, viewmodelStandIn, loadoutModels } from './weapons/weapons.js';
 import { Ballistics } from './weapons/ballistics.js';
 import { AIManager } from './ai/ai.js';
-import { prewarmSoldiers } from './ai/soldier.js';
+import { prewarmSoldiers, SOLDIER_TEXTURES } from './ai/soldier.js';
 import { loadLocomotion } from './ai/locomotion.js';
 import { Briefing } from './mission/briefing.js';
 import { HUD, buildMapCanvas } from './ui/hud.js';
 import { Armory } from './ui/armory.js';
 import { CLASSES, WEAPONS, DIFFICULTY } from './rules/rules.js';
 
-const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+
+// what every mission paints, on top of its own list: guns, hands, soldiers
+const EVERYWHERE = ['polymer', 'phosphate@1024', 'fde', 'sleeve@1024', 'checkering', 'tacticalGlove@1024', SOLDIER_TEXTURES];
+/** the stages of a level's load, and of the screen after Deploy (src/boot/progress.js) */
+export const LOAD_STAGES = ['download', 'engine', 'surfaces', 'world', 'sound', 'teams', 'shaders', 'frame'];
+const TEAM_PIECES = 64; // how many pieces 'Equip both sides' comes in (scripts/checks/loading.js)
+const LAUNCH_STAGES = ['kit', 'enemy', 'flyover', 'views'];
 const $ = s => document.querySelector(s);
 
 export class Game {
   /** level: a descriptor from src/levels/<id>/index.js; manual: no frame loop, src/dev/playtest.js steps it by hand */
-  constructor(canvas, level, { manual = false } = {}) {
+  constructor(canvas, level, { manual = false, screen = null } = {}) {
+    this.screen = screen; // src/boot/screen.js
     this.canvas = canvas; this.level = level; this.manual = manual;
     this.settings = new Settings();
     this.quality = QUALITY[this.settings.quality] || QUALITY.high;
@@ -51,12 +61,10 @@ export class Game {
     this.ctx.sitesExclusion = level.exclusion; // (x, z, margin) => keep scattered nature out of built sites
   }
 
-  async load(report) {
+  /** Build it all behind the loading screen. progress: src/boot/progress.js; media: src/boot/downloads.js. Nothing in here may hold the page
+   *  for long: big builders are generators run by inTurns, and what the graphics card does is waited for, not asked for. */
+  async load(progress, media) {
     const ctx = this.ctx, q = this.quality;
-    // building the world is the first 60 % of the bar; making the graphics card ready for it is the rest
-    const progress = (k, label) => report(k * 0.6, label);
-    const step = async (k, label) => { progress(k, label); await nextFrame(); };
-    await step(0.02, 'Initializing renderer');
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     r.setPixelRatio(Math.min(devicePixelRatio, q.pixelRatio));
     r.setSize(innerWidth, innerHeight);
@@ -67,11 +75,19 @@ export class Game {
     ctx.renderer = r;
     const scene = this.scene = ctx.scene = new THREE.Scene();
     this.fxScene = new THREE.Scene();
+    progress.finish('engine'); await breathe(0);
 
-    await step(0.06, 'Synthesizing PBR materials');
+    // sound comes down and is decoded while the world is built. (The playtest harness has no recordings, and keeps to one order of events.)
+    const sound = () => audio.init({ recordings: !this.manual, get: media, onProgress: (n, of) => progress.count('sound', n, of, 'recordings and radio traffic') });
+    const motion = loadLocomotion(media), sounds = this.manual ? null : Promise.all([sound(), motion]).then(() => { progress.finish('download'); progress.finish('sound'); });
+    sounds?.catch(() => {}); // it is awaited below, and fails there
+
     const tex = ctx.tex = new TexGen(r);
-    for (const n of this.level.textures) tex.get(n, n === 'granite' ? 1024 : n === 'fernFrond' ? 256 : 512);
-    await this.level.build(this, step); // terrain, physics, structures, vegetation: ctx.terrain, ctx.physics, ctx.structures, this.roofs
+    await tex.prepare([...new Set([...EVERYWHERE, ...this.level.textures(q)])], (n, of, name) => progress.count('surfaces', n, of, name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()));
+    progress.finish('surfaces');
+    let pieces = 0;
+    await inTurns(this.level.build(this), name => progress.count('world', ++pieces, this.level.pieces, name)); // terrain, physics, structures, vegetation: ctx.terrain, ctx.physics, ctx.structures, this.roofs
+    this.pieces = pieces; // (scripts/checks/loading.js compares it with what the level says)
     const terrain = ctx.terrain;
     ctx.noGrass.slice(0, U.uNoGrass.value.length).forEach((r, i) => U.uNoGrass.value[i].set(...r));
     this.sky = new Sky(r, scene);
@@ -81,41 +97,52 @@ export class Game {
     this.fxScene.add(rain.mesh, rain.splash);
     const roofs = rain.mesh.userData.roofs;
     if (roofs) this.roofs.forEach((rf, i) => roofs[i].set(...rf));
-    await step(0.78, 'Lighting');
     this._setupLights();
-    await step(0.84, 'Building effects');
+    await breathe();
     this.fx = ctx.fx = new FX(ctx, scene, this.fxScene);
     this.post = new Post(r, { msaa: q.msaa, bloom: q.bloom, godrays: q.godrays });
     if (this.level.ao && q.msaa) this.post.ao = new AmbientOcclusion(this.level.ao);
     this.post.setSize(innerWidth, innerHeight);
     this.fx.setDepth(this.post.depthTexture, this.post.samples > 0, 0.08, 4500);
-    await step(0.88, 'Loading field recordings and radio traffic');
-    await audio.init({ recordings: !this.manual, onProgress: (k) => progress(0.88 + k * 0.06, `Loading field recordings and radio traffic  ${Math.round(k * 100)}%`) });
+    progress.finish('world'); await breathe();
+
+    await (sounds ?? Promise.all([sound(), motion]));
+    progress.finish('download'); progress.finish('sound');
     audio.setVolume(this.settings.volume);
     audio.setOutput(this.settings.audioOutput, this.settings.quality);
     audio.world = new Propagation(ctx.physics);
     if (terrain.creekPts) audio.attachCreek(terrain.creekPts);
     audio.setBiome(this.level.beds);
+    await breathe();
     this.ballistics = ctx.ballistics = new Ballistics(ctx);
     this.throwables = ctx.throwables = new Throwables(ctx);
     this.ai = ctx.ai = new AIManager(ctx);
     this.hud = ctx.hud = new HUD(ctx);
     this.radio = ctx.radio = new Radio(ctx);
+    await breathe();
     this.map = buildMapCanvas(terrain, this.level.map);
     // cinematic camera for the title screen
     this.cineCam = ctx.camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 4500);
-    await step(0.95, 'Preparing the extraction');
+    await breathe();
+    let things = 0; const team = what => () => progress.count('teams', ++things, TEAM_PIECES, what);
+    ctx.heliModel = await inTurns(buildHeliModel(ctx), team('Shadow 2-1 and her crew'));
+    team('the enemy’s gun truck')(); await breathe(0);
     this._nextMission = this.level.createMission(ctx); // its helicopter and truck bring lamps, and shaders are built for an exact number of lamps
+    await breathe();
     this.weather.update(0.016, 0);
     this._applyLighting();
+    await compileAhead(r, this.post.hdrRT, this.sky.envScene, this.cineCam, [this.sky.envMesh]);
     this.sky.updateEnvironment(scene, true, 0);
     this.cineCam.position.set(0, 30, 120); this.cineCam.lookAt(0, 10, 0);
-    await loadLocomotion();
+    await breathe();
     this.armory = new Armory(r, tex);
     if (!this.manual) { // (the playtest harness draws little and would rather start at once; scripts/checks/hitches.js calls warmUp itself)
-      await this.armory.prewarm();
-      await this.warmUp(k => report(0.6 + k * 0.39, `Compiling shaders  ${Math.round(k * 100)}%`));
+      await inTurns(this.armory.prewarm(), team('armory drawings'));
+      await this._makeStandIns(team('soldiers and weapons'));
+      progress.finish('teams');
+      await this.warmUp({ shaders: (n, of, name, open) => progress.count('shaders', n, of, name, open), draws: (n, of, name) => { progress.finish('shaders'); progress.count('frame', n, of, name); } });
     }
+    this.teamPieces = things;
     this._bindUI();
     addEventListener('resize', () => this._resize());
     this.input.onLockChange = locked => this._onLock(locked);
@@ -125,30 +152,34 @@ export class Game {
     addEventListener('blur', () => { if (!this.manual && this.input.device === 'pad' && !this.input.locked) this._pause(); });
     addEventListener('keydown', e => { if (e.code === 'Escape' && !this.input.locked && !this.paused) this._pause(); });
     document.addEventListener('wheel', e => { if (this.mode === 'play' && this.input.locked && this.weapons) this.weapons.onWheel(Math.sign(e.deltaY)); }, { passive: true });
-    report(1, 'Ready');
-    if (!this.manual) await new Promise((res) => setTimeout(res, 350)); // let the full bar and "Ready" be seen before the title
     this.clock = new THREE.Clock();
-    if (!this.manual) r.setAnimationLoop(() => this._frame());
+    if (!this.manual) { this._frame(); await cardDone(r.getContext()); r.setAnimationLoop(() => this._frame()); }
+    for (const st of LOAD_STAGES) progress.finish(st);
   }
 
-  /** draw everything the mission can show once, behind the loading bar (src/render/warmup.js) */
-  async warmUp(progress) {
-    const { ctx, scene, renderer: r, post } = this;
-    // things first made in play. The stand-ins' materials are kept: a program lives only as long as some material uses it
-    const extra = this._standIns = new THREE.Group();
-    extra.add(prewarmSoldiers(ctx.tex).root, this.throwables.standIns(), buildPickup('med'), buildPickup('ammo'));
+  /** things first made in play, to be drawn once. The materials are kept: a shader lives only as long as some material uses it */
+  async _makeStandIns(tell) {
+    const { ctx } = this, extra = this._standIns = new THREE.Group();
+    extra.add((await inTurns(prewarmSoldiers(ctx.tex), tell)).root, this.throwables.standIns(), buildPickup('med'), buildPickup('ammo'));
     for (const k of ['med', 'ammo']) new Beacon(k, extra);
+    this._vmStandIn = await inTurns(viewmodelStandIn(ctx.tex), tell);
+  }
+
+  /** draw everything the mission can show once, behind the loading bar (src/render/warmup.js). tell: { shaders, draws } hear how far it is */
+  async warmUp(tell = {}) {
+    const { scene, renderer: r, post } = this;
+    if (!this._standIns) await this._makeStandIns();
+    const extra = this._standIns, vm = this._vmStandIn; vm.scene.environment = scene.environment;
     scene.add(extra);
-    const vm = viewmodelStandIn(ctx.tex); vm.scene.environment = scene.environment;
-    this._vmStandIn = vm;
     this._updateShadowCam(this.cineCam.position);
-    const stats = await warmUp(r, post.sceneRT, [[scene, this.cineCam], [this.fxScene, this.cineCam], [vm.scene, vm.cam]], progress);
+    const stats = await warmUp(r, post.sceneRT, [[scene, this.cineCam], [this.fxScene, this.cineCam], [vm.scene, vm.cam]], { ...tell, passes: post.passes });
     scene.remove(extra);
     // the post chain with every effect it has: into the sun, with rain on the lens
     const c = this.cineCam.clone(); c.lookAt(c.position.clone().add(U.uSunDir.value)); c.updateMatrixWorld();
     const lens = post.finalU.uRainLens, was = lens.value; lens.value = 0.01;
     post.render(new THREE.Scene(), c, null, null, null, U.uSunDir.value);
     lens.value = was;
+    await cardDone(r.getContext());
     return stats;
   }
 
@@ -219,7 +250,7 @@ export class Game {
       const a = e.target.dataset.act;
       if (a === 'back') { show('#classSelect', false); show('#title', true); }
       if (a === 'inspect') this.showArmory($('#cards .pad-focus')?.dataset.p);
-      if (a === 'go') { audio.play('objective', { bus: 'ui' }); this.deploy(this.sel.cls, this.sel.primary); }
+      if (a === 'go') { audio.play('objective', { bus: 'ui' }); this.launch(this.sel.cls, this.sel.primary); }
     });
     $('#weaponInspect [data-act=close]').onclick = () => {
       show('#weaponInspect', false);
@@ -252,7 +283,7 @@ export class Game {
   showTitle() {
     this.mode = 'title';
     audio.playMusic('title', { fade: 4, loop: true });
-    $('#loading').classList.add('hidden');
+    this.screen?.end();
     $('#title').classList.remove('hidden');
   }
 
@@ -349,25 +380,84 @@ export class Game {
   }
 
   // ---------------- deployment ----------------
-  deploy(clsId, primaryId, { briefing = true } = {}) {
-    const ctx = this.ctx;
-    const cls = CLASSES[clsId];
+  /** Deploy as the player meets it: behind the loading screen, a slice at a time, with the first views on the card before it lifts */
+  async launch(clsId, primaryId, { briefing = true } = {}) {
+    if (this.launching) return;
+    this.launching = true; // the frame loop rests: nobody sees the title now
+    const { screen } = this, stages = LAUNCH_STAGES.filter(s => briefing || s !== 'flyover');
+    this._capture(); // now, while the click still counts as the player's wish to lock the mouse
+    const p = screen.begin({ blurb: `${CLASSES[clsId].name} · ${WEAPONS[primaryId].name}` }, stages);
     $('#classSelect').classList.add('hidden');
+    try {
+      await breathe(0);
+      await inTurns(this._muster(clsId, primaryId, briefing), step => { if (step) p.count(...step); });
+      p.finish('kit'); p.finish('enemy'); p.finish('flyover');
+      await this._firstViews(briefing ? this.briefing.planned : [], (n, of, name) => p.count('views', n, of, name));
+      p.finish('views');
+      await wait(250); // let the full bar be seen
+    } catch (e) { console.error(e); screen.fail(`The mission could not start: ${e.message}. Reload the page to try again.`); return; }
+    this._begin(briefing); this.launching = false; this.clock.getDelta();
+    screen.end();
+  }
+
+  /** the same in one go: the playtest harness and the console */
+  deploy(clsId, primaryId, { briefing = true } = {}) {
+    $('#classSelect').classList.add('hidden');
+    atOnce(this._muster(clsId, primaryId, briefing));
+    this._capture();
+    this._begin(briefing);
+  }
+
+  /** the player, the guns, the enemy and the flyover. A generator; it yields [stage, done, of, what comes next] */
+  *_muster(clsId, primaryId, briefing) {
+    const ctx = this.ctx, cls = CLASSES[clsId];
+    yield ['kit', 0, 4, cls.name];
     this.player = ctx.player = new Player(ctx, cls);
     ctx.camera = this.player.camera;
     this.player.camera.aspect = innerWidth / innerHeight;
-    this.weapons = ctx.weapons = new WeaponSystem(ctx, this.player, cls, primaryId);
+    let n = 0; const guns = loadoutModels(ctx.tex, cls, primaryId); let g; while (!(g = guns.next()).done) yield ['kit', ++n, 4, g.value];
+    yield ['kit', 3, 4, 'gadgets'];
+    this.weapons = ctx.weapons = new WeaponSystem(ctx, this.player, cls, primaryId, g.value);
     // returns whether any reserve took ammo (a full loadout leaves the can on the ground)
     this.weapons.addAmmo = (frac) => { let took = false; for (const w of this.weapons.weapons) { const r = Math.min(w.def.reserve * 1.5, w.reserve + Math.ceil(w.def.mag * frac * 2)); if (r > w.reserve) took = true; w.reserve = Math.max(w.reserve, r); } return took; };
     this.weapons.resize(innerWidth / innerHeight);
+    yield ['kit', 4, 4]; yield ['enemy', 0, 2, 'patrols and sentries'];
     this.mission = ctx.mission = this._nextMission ?? this.level.createMission(ctx); this._nextMission = null;
+    yield ['enemy', 1, 2, 'patrols and sentries'];
     this.mission.start();
+    yield ['enemy', 2, 2];
+    if (!briefing) return;
+    let k = 0; const of = this.level.briefing.beats.length;
+    for (const what of (this.briefing ||= new Briefing(this)).plan()) yield what === null ? null : ['flyover', k++, of, what.toLowerCase()];
+    yield ['flyover', of, of];
+  }
+
+  /** Draw what the flyover and the first steps will show, small, so that every mesh and texture in them is on the card before anyone looks */
+  async _firstViews(beats, tell) {
+    const { renderer: r, scene, post } = this, gl = r.getContext(), small = post.sceneRT.clone(), views = []; small.setSize(64, 36);
+    const from = (p, at, name) => { const c = this.cineCam.clone(); c.fov = 55; c.updateProjectionMatrix(); c.position.copy(p); c.lookAt(at); c.updateMatrixWorld(true); views.push([c, name]); };
+    for (const b of beats) { const name = (b.labels?.[0]?.[0] ?? '').toLowerCase(); from(b.A, b.L, name); from(b.B, b.L, name); }
+    this.player.update(0, this.input, true); // seats the camera at the spawn
+    const eye = this.player.camera; eye.updateMatrixWorld(true);
+    for (let i = 0; i < 4; i++) { const c = eye.clone(); c.rotation.order = 'YXZ'; c.quaternion.copy(eye.quaternion).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), i * Math.PI / 2)); c.updateMatrixWorld(true); views.push([c, 'the insertion point']); }
+    let n = 0; tell(0, views.length, views[0][1]);
+    try {
+      for (const [c, name] of views) {
+        this._updateShadowCam(c.position); this.forest?.updateLod(c.position);
+        try { r.setRenderTarget(small); r.render(scene, c); r.render(this.fxScene, c); } finally { r.setRenderTarget(null); }
+        await cardDone(gl); tell(++n, views.length, name); await breathe();
+      }
+      this.weapons.scene.environment = scene.environment; // (without it these would be other shaders)
+      r.setRenderTarget(small); r.render(this.weapons.scene, this.weapons.cam); r.setRenderTarget(null); await cardDone(gl);
+    } finally { small.dispose(); }
+  }
+
+  /** everything is in place: the briefing flyover first (skippable); restarts go straight in */
+  _begin(briefing) {
     this.hud.show(true);
     this.paused = false;
-    this._capture();
-    // the briefing flyover plays first (skippable); restarts go straight in
     const begin = () => { this.mode = 'play'; this.mission.beginInsertion(); };
-    if (briefing) { this.mode = 'briefing'; (this.briefing ||= new Briefing(this)).start(begin); }
+    if (briefing) { this.mode = 'briefing'; this.briefing.start(begin); }
     else { this.radio.say(this.level.briefing.line, { delay: 1 }); begin(); }
     $('#fade').style.opacity = 1;
     setTimeout(() => { $('#fade').style.opacity = 0; }, 100);
@@ -491,6 +581,7 @@ export class Game {
   // ---------------- frame ----------------
   /** one frame; the playtest harness passes its own dt, and draw = false to simulate without rendering */
   _frame(fixedDt, draw = true) {
+    if (this.launching) return;
     let dt = fixedDt ?? Math.min(0.05, this.clock.getDelta());
     const ctx = this.ctx;
     const input = this.input;

@@ -1,65 +1,33 @@
-import './ui/style.css';
+// The game itself, once src/start.js has fetched it: the mission's code, then the world, then the title.
 import * as THREE from 'three';
 import { Game } from './game.js';
-import { Bindings, withKeys } from './core/bindings.js';
-import { LEVELS, currentLevelId, switchLevel } from './levels/index.js';
 
-// tips that hold in any mission; each level adds its own (src/levels/<id>/index.js)
-const TIPS = [
-  'Beyond 40 meters your rounds become physical projectiles. Lead moving targets and hold into the wind.',
-  'There is no health regeneration. Apply a med-pouch with {heal} when you have cover — it takes three seconds.',
-  'Prefer a controller? Plug it in or pair it, then press any button.',
-  'Every key can be rebound under Controls: primary and alternate keys, mouse buttons, hold or toggle aim, crouch and sprint.',
-];
-
-const bar = document.getElementById('loadBar');
-const stepEl = document.getElementById('loadStep');
-const tipEl = document.getElementById('loadTip');
-
-// which mission: its strings go on the loading screen straight away, before any of its code has arrived
-const levelId = currentLevelId(), meta = LEVELS[levelId];
+let game;
+const $ = id => document.getElementById(id);
 const paint = o => { for (const [k, v] of Object.entries(o)) for (const el of document.querySelectorAll(`[data-lvl="${k}"]`)) el.textContent = v; };
-paint({ line: `MISSION ${meta.num} · ${meta.name}`, title: `MISSION ${meta.num} — ${meta.name}`, place: `DELIVERABLE ${meta.num} · ${meta.place}` });
-document.title = `Blackout Watch — ${meta.name}`;
-document.body.dataset.level = levelId;
-const picker = document.getElementById('missions');
-picker.innerHTML = '<div class="lbl">SELECT MISSION</div>' + Object.entries(LEVELS).map(([id, l]) => `<button data-level="${id}" class="${id === levelId ? 'on' : ''}"><i>${l.num}</i><b>${l.name}</b><span>${l.place}</span></button>`).join('');
-picker.addEventListener('click', e => { const id = e.target.closest('button')?.dataset.level; if (id && id !== levelId) switchLevel(id); });
 
-const { default: level } = await meta.load();
-paint({ endsub: level.endsub, mapCaption: level.mapCaption });
-{ const all = [...TIPS, ...level.tips]; tipEl.textContent = withKeys(new Bindings(), all[Math.floor(Math.random() * all.length)]); }
-
-// ?playtest: no frame loop and no recordings; scripts/playtest.mjs steps the game by hand (src/dev/playtest.js)
-const manual = import.meta.env.DEV && new URLSearchParams(location.search).has('playtest');
-const game = new Game(document.getElementById('game'), level, { manual });
-window.__game = game;
-// the bar only ever moves forward, and snaps to full at "Ready" (a width transition caught mid-way read as 95 %)
-let shown = 0;
-game.load((k, label) => {
-  shown = Math.max(shown, k);
-  if (shown >= 1) bar.style.transition = 'none';
-  bar.style.width = (shown * 100).toFixed(1) + '%'; stepEl.textContent = label;
-})
-  .then(async () => {
-    if (manual) { const { installPlaytest } = await import('./dev/playtest.js'); window.__play = installPlaytest(game); return; }
-    const auto = sessionStorage.getItem('bw.autodeploy');
-    if (auto) {
-      sessionStorage.removeItem('bw.autodeploy');
-      const sel = JSON.parse(auto);
-      game.sel = sel;
-      document.getElementById('loading').classList.add('hidden');
-      game.mode = 'title';
-      const cp = document.getElementById('clickToPlay');
-      cp.classList.remove('hidden');
-      cp.addEventListener('click', () => { cp.classList.add('hidden'); game.deploy(sel.cls, sel.primary, { briefing: false }); }, { once: true });
-    } else game.showTitle();
-  })
-  .catch(err => {
-    console.error(err);
-    stepEl.textContent = 'ERROR: ' + err.message;
-    stepEl.style.color = '#ff4b3a';
-  });
+/** screen: src/boot/screen.js, showing the load; meta: an entry of LEVELS; media: src/boot/downloads.js */
+export async function boot(screen, meta, media, manual) {
+  const { progress } = screen;
+  const { default: level } = await meta.load();
+  paint({ endsub: level.endsub, mapCaption: level.mapCaption });
+  progress.count('engine', 2, 3);
+  progress.stage('world').name = level.building; screen.relabel();
+  // ?playtest: no frame loop and no recordings; scripts/playtest.mjs steps the game by hand (src/dev/playtest.js)
+  game = window.__game = new Game($('game'), level, { manual, screen });
+  $('game').addEventListener('webglcontextlost', e => { e.preventDefault(); screen.fail('The graphics card stopped answering, and the browser took it away from the game. Reload the page to try again; a lower graphics quality under Settings can help.'); });
+  await game.load(progress, media);
+  if (manual) { const { installPlaytest } = await import('./dev/playtest.js'); window.__play = installPlaytest(game); return; }
+  await new Promise(r => setTimeout(r, 350)); // let the full bar and "Ready" be seen before the title
+  const auto = sessionStorage.getItem('bw.autodeploy');
+  if (!auto) return game.showTitle();
+  // a full restart: straight back in, but the browser wants a click before it locks the mouse
+  sessionStorage.removeItem('bw.autodeploy');
+  const sel = game.sel = JSON.parse(auto), cp = $('clickToPlay');
+  game.mode = 'title'; screen.end();
+  cp.classList.remove('hidden');
+  cp.addEventListener('click', () => { cp.classList.add('hidden'); game.launch(sel.cls, sel.primary, { briefing: false }); }, { once: true });
+}
 
 // dev-only console helpers for testing late-mission beats: __dev.lz() jumps to the LZ and pops smoke
 if (import.meta.env.DEV) window.__dev = {

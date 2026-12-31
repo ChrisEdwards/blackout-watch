@@ -35,7 +35,7 @@ for (const t of [floorTex.map, floorTex.normalMap]) t.repeat.set(12, 12);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40, 80, 80), new THREE.MeshStandardMaterial({ map: floorTex.map, normalMap: floorTex.normalMap, roughness: 0.95 }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
-await loadLocomotion('/');
+await loadLocomotion();
 const params = new URLSearchParams(location.search);
 const $ = id => document.getElementById(id);
 for (const k of ['pose', 'cam', 'lod', 'pitch']) if (params.has(k)) $(k).value = params.get(k);

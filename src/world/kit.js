@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U, FOG_GLSL } from '../render/shared.js';
+import { atOnce } from '../boot/turns.js';
 
 // Box with UVs in meters / uvScale so textures keep a consistent texel density.
 export function boxGeo(w, h, d, uvScale = 2) {
@@ -45,8 +46,10 @@ export class Batcher {
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
     (this.parts[matKey] ||= []).push(g);
   }
-  build(materials, group, opts = {}) {
+  build(materials, group, opts) { atOnce(this.merging(materials, group, opts)); }
+  *merging(materials, group, opts = {}) {
     for (const [key, list] of Object.entries(this.parts)) {
+      yield;
       const indexed = list.filter(g => g.index), nonIdx = list.filter(g => !g.index);
       const all = [...indexed, ...nonIdx.map(g => { const c = g.clone(); c.setIndex([...Array(g.attributes.position.count).keys()]); return c; })];
       const merged = mergeGeometries(all, false);

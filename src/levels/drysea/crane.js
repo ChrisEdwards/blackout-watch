@@ -10,16 +10,16 @@ import { strut, run, lattice, handrail, ladder, Marks } from './steelwork.js';
 const GREEN = [0.19, 0.31, 0.21], DARK = [0.10, 0.15, 0.11], OCHRE = [0.56, 0.36, 0.09], RED = [0.46, 0.10, 0.07], BLACK = [0.05, 0.05, 0.05], ROOF = [0.30, 0.30, 0.27];
 const Z = [Math.PI / 2, 0, 0], X = [0, 0, Math.PI / 2], open = { caps: false };
 
-export function crane(k) {
+export function* crane(k) {
   const { x, z } = SITES.crane, y = QUAY.y, M = new Marks(71);
   const box = (x0, x1, y0, y1, z0, z1, key, tint) => k.put(projUV(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), 3), key, [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], null, tint);
   const cyl = (r, h, pos, rot, key, tint, seg = 16, r2 = r) => k.put(cylGeo(r, r2, h, seg, 3), key, pos, rot, tint);
   for (const s of [-1, 1]) { const w = (a, b, c, d) => k.slab(QUAY.x0, 24, y + a, y + b, z + s * 4 + c, z + s * 4 + d, 'steelR', 0.3, { solid: null }); w(0, 0.03, -0.09, 0.09); w(0.03, 0.11, -0.035, 0.035); }
-  k.xf = new THREE.Matrix4().makeTranslation(x, y, z); portal(k, M, box, cyl, x, y, z);
+  k.xf = new THREE.Matrix4().makeTranslation(x, y, z); yield; portal(k, M, box, cyl, x, y, z); yield;
   // slewed out over the empty basin, hook still down. Local x = out along the jib, y = up from the slew ring, z = across
   const yaw = 0.35, c = Math.cos(yaw), s = Math.sin(yaw);
   k.xf = new THREE.Matrix4().makeBasis(new THREE.Vector3(-s, 0, -c), new THREE.Vector3(0, 1, 0), new THREE.Vector3(c, 0, -s)).setPosition(x, y + 9.45, z);
-  upper(k, M, box, cyl); k.xf = null; M.build(k);
+  upper(k, M, box, cyl); k.xf = null; yield; M.build(k);
 }
 
 function portal(k, M, box, cyl, wx, wy, wz) {

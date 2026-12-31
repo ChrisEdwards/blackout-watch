@@ -31,7 +31,7 @@ const btn = (label, fn) => { const b = el('button', null, label); b.onclick = ()
 const row = (name, txt, buttons) => { const r = el('div', 'row'); r.append(el('span', 'name', name), ...buttons, el('span', 'txt', txt ?? '')); return r; };
 
 async function main() {
-  await audio.init({ base: '/', beds: false, onProgress: (k) => { $('#status').textContent = `loading ${Math.round(k * 100)}%`; } });
+  await audio.init({ base: '/', beds: false, onProgress: (n, of) => { $('#status').textContent = `loading ${Math.round(n / of * 100)}%`; } });
   const [sfx, music] = await Promise.all(['/audio/sfx.json', '/audio/music.json'].map((u) => fetch(u).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))));
   const R = audio.recorded;
   $('#status').textContent = `${R.sfx} sounds · ${R.voice} voice takes · ${R.music} tracks`;

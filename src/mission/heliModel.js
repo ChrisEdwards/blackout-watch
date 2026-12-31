@@ -298,7 +298,8 @@ function rotorDiscTex(blades) {
 }
 
 // ---------------------------------------------------------------- the aircraft
-export function buildHeliModel(ctx) {
+/** a generator, for the loading screen: src/boot/turns.js */
+export function* buildHeliModel(ctx) {
   const g = new THREE.Group();
   const liv = buildLivery();
   const P = (m, key, wet = 1) => patchMaterial(m, { key, wet });
@@ -330,14 +331,17 @@ export function buildHeliModel(ctx) {
     m.castShadow = mat !== M.glass; m.receiveShadow = true; parent.add(m); meshes.push(m); return m;
   };
   const both = fn => { fn(-1); fn(1); };
+  yield;
   // the spinning rotor reads as a lit, translucent blur, picking up the sky like the real thing
   const discTex = rotorDiscTex(4);
   const discMat = grey => P(new THREE.MeshStandardMaterial({ map: discTex, color: new THREE.Color(grey, grey, grey * 1.04), transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0, roughness: 0.55, metalness: 0.2 }), 'heliDisc', 0);
 
+  yield;
   // ---- shell, glazing, lining
   add(loft({ keep: (x, y, z) => !isOpen(x, y, z) }), M.skin);
   add(loft({ keep: isGlass, scale: 0.995 }), M.glass);
   add(loft({ z0: -5.0, z1: 1.9, scale: 0.955, inward: true, keep: (x, y, z) => !isOpen(x, y, z) && y > 0.84 }), M.lining);
+  yield;
   // door frames: posts and sills join the skin to the lining so no opening shows a paper-thin edge
   const frame = (side, za, zb, ya, yb, t = 0.06) => {
     const zm = (za + zb) / 2;
@@ -349,6 +353,7 @@ export function buildHeliModel(ctx) {
     add(new THREE.BoxGeometry(0.07, t, zb - za), M.dark, xAt(ya, zm) - side * 0.03, ya, zm);
   };
   both(s => { frame(s, -1.95, 0.05, 0.62, 2.17, 0.08); frame(s, -2.78, -2.12, 1.43, 2.11); frame(s, -4.3, -3.0, 1.5, 2.27, 0.05); });
+  yield;
   // windshield frame: centre post, side posts, the brow
   add(new THREE.BoxGeometry(0.06, 0.06, 1.55), M.dark, 0, 2.05, -4.47, -0.42, 0, 0); // centre post
   add(new THREE.BoxGeometry(1.7, 0.07, 0.07), M.dark, 0, 2.36, -3.8); // brow
@@ -357,6 +362,7 @@ export function buildHeliModel(ctx) {
     // windshield wipers, parked
     add(new THREE.BoxGeometry(0.02, 0.015, 0.62), M.dark, s * 0.42, 1.88, -4.86, -0.75, s * 0.35, 0);
   });
+  yield;
   // sliding cabin doors, slid back along their rails, each with a window
   both(s => {
     const door = new THREE.Group(); door.position.set(s * 1.235, 1.4, 1.08); g.add(door);
@@ -370,6 +376,7 @@ export function buildHeliModel(ctx) {
     add(new THREE.CylinderGeometry(0.015, 0.015, 0.6, 6), M.steel, s * 1.17, 1.45, -2.0);
   });
 
+  yield;
   // ---- upper deck: transmission fairing, engines, exhaust suppressors, mast
   add(loft({ secs: [
     { z: -3.05, y: 2.36, w: 0.2, h: 0.05, n: 2.5 }, { z: -2.7, y: 2.42, w: 0.72, h: 0.22, n: 3 }, { z: -1.6, y: 2.5, w: 0.82, h: 0.36, n: 3.5 },
@@ -388,10 +395,12 @@ export function buildHeliModel(ctx) {
     duct.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(s * 0.75, 0.3, 0.6).normalize());
     duct.castShadow = true; g.add(duct); meshes.push(duct);
   });
+  yield;
   // the "doghouse" and rotor mast
   add(new THREE.CylinderGeometry(0.42, 0.62, 0.42, 16), M.paint, 0, 2.98, -0.9);
   add(new THREE.CylinderGeometry(0.15, 0.17, 0.62, 12), M.steel, 0, 3.42, -0.9);
   add(new THREE.CylinderGeometry(0.3, 0.3, 0.06, 18), M.steel, 0, 3.24, -0.9); // swashplate
+  yield;
   // anti-collision beacon, IR formation strips ("slime lights"), nav lights
   const beacon = add(new THREE.SphereGeometry(0.07, 10, 8), M.redLamp, 0, 4.12, 9.35); // top of the pylon
   const belly = add(new THREE.SphereGeometry(0.06, 10, 8), M.redLamp, 0, 0.5, -1.0);
@@ -403,6 +412,7 @@ export function buildHeliModel(ctx) {
   const navG = add(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 6, 0.6) }), 1.22, 1.05, -2.6);
   void navR; void navG;
 
+  yield;
   // ---- nose: the MH-60M's stacked sensor turrets (a ball on the nose cone, the FLIR turret hung beneath
   // it), pitot tubes, wire-strike cutters above and below the cockpit, landing / search lights
   add(new THREE.SphereGeometry(0.17, 16, 12), M.dark, 0, 1.1, -5.58);
@@ -415,11 +425,13 @@ export function buildHeliModel(ctx) {
   add(new THREE.BoxGeometry(0.03, 0.3, 0.3), M.steel, 0, 0.45, -3.4, 0.6, 0, 0);
   add(new THREE.CylinderGeometry(0.13, 0.11, 0.12, 14), M.dark, 0, 0.55, -4.2);
   const lamp = add(new THREE.CircleGeometry(0.1, 14), M.whiteLamp, 0, 0.49, -4.2, Math.PI / 2, 0, 0);
+  yield;
   // antennas: whips on the cabin roof and tail cone, blades on the belly
   add(new THREE.CylinderGeometry(0.006, 0.01, 1.1, 5), M.dark, -0.5, 2.85, 1.9, -0.35, 0, 0);
   add(new THREE.CylinderGeometry(0.006, 0.01, 0.9, 5), M.dark, 0, 2.05, 5.2, -0.5, 0, 0);
   for (const z of [-1.2, 0.6]) add(new THREE.BoxGeometry(0.02, 0.18, 0.3), M.dark, 0, 0.46, z);
 
+  yield;
   // air-refuelling probe: long and straight, from the starboard nose out past the rotor disc
   // (retracted: its nozzle sits about a metre ahead of the nose, as on the ramp and in transit)
   add(new THREE.CylinderGeometry(0.075, 0.085, 3.6, 12), M.paint, 1.02, 1.0, -4.65, Math.PI / 2 - 0.03, 0, 0.06);
@@ -427,6 +439,7 @@ export function buildHeliModel(ctx) {
   add(new THREE.BoxGeometry(0.22, 0.32, 0.9), M.paint, 1.12, 0.98, -2.95); // telescoping housing on the cabin side
   add(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6), M.dark, 1.05, 0.82, -4.4, 0.4, 0, 0.3); // brace
 
+  yield;
   // ---- landing gear: main gear with drag beams and shock struts, tail wheel
   both(s => {
     add(new THREE.CylinderGeometry(0.38, 0.38, 0.24, 22), M.rubber, s * 1.38, 0.38, -2.1, 0, 0, Math.PI / 2);
@@ -439,12 +452,14 @@ export function buildHeliModel(ctx) {
   add(new THREE.CylinderGeometry(0.045, 0.055, 0.85, 8), M.dark, 0, 0.6, 6.62, 0.3, 0, 0);
   add(new THREE.BoxGeometry(0.12, 0.08, 0.5), M.dark, 0, 0.98, 6.45, 0.2, 0, 0);
 
+  yield;
   // ---- tail: swept pylon, stabilator, canted tail rotor
   const fin = new THREE.Shape();
   fin.moveTo(6.3, 1.62); fin.quadraticCurveTo(7.4, 1.75, 7.9, 2.3); fin.lineTo(9.05, 4.08); fin.lineTo(9.6, 4.1); fin.lineTo(9.85, 3.7); fin.lineTo(8.75, 1.28); fin.lineTo(7.6, 1.08); fin.lineTo(6.3, 1.4);
   const finGeo = new THREE.ExtrudeGeometry(fin, { depth: 0.18, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.04, bevelSegments: 2 });
   finGeo.translate(0, 0, -0.09);
   add(finGeo, M.paint, 0, 0, 0, 0, -Math.PI / 2, 0); // shape x runs along +z, the extrusion across x
+  yield;
   // stabilator
   const stab = new THREE.Shape(); stab.moveTo(-2.2, 0); stab.lineTo(2.2, 0); stab.lineTo(2.2, 1.0); stab.lineTo(-2.2, 1.0);
   const stabGeo = new THREE.ExtrudeGeometry(stab, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2 });
@@ -459,6 +474,7 @@ export function buildHeliModel(ctx) {
   }
   const tailDisc = add(new THREE.CircleGeometry(1.68, 40), discMat(0.5), 0.13, 0, 0, 0, Math.PI / 2, 0, tailHub);
 
+  yield;
   // ---- main rotor: hub, bifilar absorber, four swept-tip blades with droop and cone, and a blur disc
   const rotor = new THREE.Group(); rotor.position.set(0, 3.78, -0.9); g.add(rotor);
   add(new THREE.CylinderGeometry(0.3, 0.32, 0.2, 16), M.steel, 0, 0, 0, 0, 0, 0, rotor);
@@ -493,6 +509,7 @@ export function buildHeliModel(ctx) {
   const disc = add(new THREE.CircleGeometry(8.2, 72), discMat(0.42), 0, 0.02, 0, -Math.PI / 2, 0, 0, rotor);
   disc.castShadow = false;
 
+  yield;
   // ---- cabin interior
   add(new THREE.BoxGeometry(2.22, 0.06, 6.6), M.floor, 0, 0.83, -1.65);
   for (let z = -1.6; z < 1.6; z += 0.4) add(new THREE.BoxGeometry(2.1, 0.012, 0.03), M.steel, 0, 0.865, z); // tie-down tracks
@@ -501,6 +518,7 @@ export function buildHeliModel(ctx) {
   }
   add(new THREE.CylinderGeometry(0.03, 0.03, 4.4, 6), M.dark, 0.45, 2.22, -0.5, Math.PI / 2, 0, 0); // cable bundles
   add(new THREE.CylinderGeometry(0.025, 0.025, 4.4, 6), new THREE.MeshStandardMaterial({ color: 0x6a5a20 }), -0.45, 2.22, -0.5, Math.PI / 2, 0, 0);
+  yield;
   // rear bulkhead + troop seats facing forward
   const bulk = new THREE.Shape(); { const s = sectionAt(1.6); for (let j = 0; j <= 48; j++) { const th = Math.PI + 2 * Math.PI * j / 48; const x = s.w * 0.95 * sp(Math.sin(th), s.n), y = s.y + s.h * 0.95 * sp(Math.cos(th), s.n); j ? bulk.lineTo(x, y) : bulk.moveTo(x, y); } }
   add(new THREE.ShapeGeometry(bulk, 4), M.lining, 0, 0, 1.6, 0, Math.PI, 0);
@@ -513,11 +531,13 @@ export function buildHeliModel(ctx) {
     for (const k of [-1, 1]) add(new THREE.BoxGeometry(0.04, 0.6, 0.012), M.strap, sx + k * 0.1, 1.6, 1.52);
     seats.push(new THREE.Vector3(sx, 1.29, 1.3));
   }
+  yield;
   // forward-facing gunner seats and a litter rack along the left wall, medical bags
   both(s => { // gunner seats, facing out of the gunner windows
     add(new THREE.BoxGeometry(0.4, 0.05, 0.42), M.seat, s * 0.62, 1.26, -2.45);
     add(new THREE.BoxGeometry(0.04, 0.55, 0.42), M.seat, s * 0.4, 1.55, -2.45);
   });
+  yield;
   // centre-facing-out troop seats, back to back down the middle of the cabin, looking out of both doors
   const outSeats = [];
   both(s => {
@@ -530,6 +550,7 @@ export function buildHeliModel(ctx) {
     outSeats.push(new THREE.Vector3(s * 0.32, 1.29, -0.95));
   });
   add(new THREE.BoxGeometry(0.06, 0.9, 1.6), M.dark, 0, 1.55, -0.95); // seat-back frame
+  yield;
   // kit bags, ammo cans and the fast-rope coiled by the rear bench
   for (const [x, z] of [[-0.75, 0.6], [0.62, 0.9], [-0.2, 1.0]]) add(new THREE.BoxGeometry(0.42, 0.24, 0.3), M.bag, x, 0.98, z);
   for (const x of [0.2, 0.45]) add(new THREE.BoxGeometry(0.2, 0.18, 0.32), M.paint, x, 0.95, 0.75);
@@ -537,16 +558,19 @@ export function buildHeliModel(ctx) {
   add(new THREE.CylinderGeometry(0.07, 0.07, 0.42, 10), new THREE.MeshStandardMaterial({ color: 0x8a1a12, roughness: 0.5 }), 0.98, 1.1, 1.3); // extinguisher (the one red thing aboard)
   add(new THREE.BoxGeometry(0.3, 0.22, 0.12), M.panel, -0.95, 1.85, 0.6); // cabin comms / mission display
   add(new THREE.PlaneGeometry(0.24, 0.15), new THREE.MeshBasicMaterial({ map: mfdTex('map') }), -0.88, 1.86, 0.6, 0, Math.PI / 2, 0);
+  yield;
   // cabin dome lamps: dim, NVG-compatible blue-green
   const domes = [add(new THREE.BoxGeometry(0.16, 0.03, 0.08), M.cabinLamp, 0, 2.24, -0.4), add(new THREE.BoxGeometry(0.16, 0.03, 0.08), M.cabinLamp, 0, 2.24, 1.1)];
   const cabinLight = new THREE.PointLight(0x9fd8c4, 0, 4.5, 1.6); cabinLight.position.set(0, 2.05, -0.2); g.add(cabinLight);
 
+  yield;
   // ---- cockpit: pilot seats, instrument panel with MFDs, glareshield, consoles, controls
   add(new THREE.BoxGeometry(1.8, 0.5, 0.25), M.panel, 0, 1.6, -4.6, -0.25, 0, 0);
   add(new THREE.BoxGeometry(1.85, 0.06, 0.4), M.panel, 0, 1.88, -4.57);
   ['adi', 'map', 'eng', 'flir'].forEach((k, i) => add(new THREE.PlaneGeometry(0.28, 0.28), new THREE.MeshBasicMaterial({ map: mfdTex(k), toneMapped: true }), -0.6 + i * 0.4, 1.62, -4.46, -0.25, 0, 0));
   add(new THREE.BoxGeometry(0.36, 0.42, 0.8), M.panel, 0, 1.1, -3.95);
   add(new THREE.BoxGeometry(0.7, 0.08, 0.7), M.panel, 0, 2.3, -3.6);
+  yield;
   // flight controls, dual and mechanically linked as on the real aircraft: both cyclics, both collectives and both
   // pedal pairs move together. Each is a pivot the flight model drives (helicopter.js) and the pilots' hands and
   // feet are IK'd onto, so what the hands do is what the aircraft does.
@@ -571,13 +595,17 @@ export function buildHeliModel(ctx) {
       controls.pedals.push({ side: s, k, pivot: ped, base: ped.position.z });
     }
   });
+  yield;
   // the aircrew: the game's own skinned soldiers in a sage flight suit and comms helmets, posed every frame
   // (SoldierModel.poseCrew) onto these controls and the door guns
   const crewman = (lo) => { const c = new SoldierModel(ctx.tex, { loadout: lo, detail: 0, crew: true }); g.add(c.root); return c; };
+  yield;
   const pilots = [1, -1].map((s, i) => { const c = crewman(AIRCREW[i]); c.root.position.set(s * 0.6, 0.9, -3.42); c.seatSide = s; return c; }); // [0]: pilot in command (right seat), [1]: co-pilot
+  yield;
   const gunners = [1, -1].map((s, i) => { const c = crewman(i ? { ...AIRCREW[0], face: 'skinDark', holster: false } : AIRCREW[2]); c.root.position.set(s * 0.6, 0.86, -2.45); c.root.rotation.y = -s * Math.PI / 2; c.seatSide = s; return c; });
   const chief = gunners[0];
 
+  yield;
   // ---- M134 miniguns on pintle mounts in the gunner windows: six-barrel cluster, motor housing, feed chute
   const guns = [];
   both(s => {

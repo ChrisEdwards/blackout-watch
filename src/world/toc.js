@@ -202,7 +202,7 @@ function weatheredConcrete(set, base, top) {
   });
 }
 
-export function buildTOC(S) {
+export function* buildTOC(S) {
   const ctx = S.ctx, O = SITES.outpost, phys = ctx.physics, tex = ctx.tex, batch = S.batch, mats = S.mats;
   const B = { x: O.x - 3, z: O.z - 6 };
   const by = S.h(B.x, B.z), fy = by + 0.18;       // ground, and the floor's top (a raised slab)
@@ -210,6 +210,7 @@ export function buildTOC(S) {
   const W = (ix, iz) => [B.x + ix, B.z + iz];
   const group = new THREE.Group(); group.name = 'TOC';
 
+  yield;
   // ---- materials ----
   const cc = tex.get('castConcrete', 1024), slab = tex.get('slabFloor', 1024), pm = tex.get('paintedMetal', 512);
   TOC_U.uTocBox.value.set(B.x, B.z, IX, IZ); TOC_U.uTocY.value.set(fy, fy + HIN); TOC_U.uTocDoor.value.set(B.x + 1, fy + 1.1, B.z + IZ + 0.2);
@@ -246,6 +247,7 @@ export function buildTOC(S) {
   };
   const solid = (cx, cy, cz, hx, hy, hz, surface, walkable = true) => phys.addBox(cx, cy, cz, hx, hy, hz, 0, surface, { walkable });
 
+  yield;
   // ================= SHELL =================
   // footing to 0.6 m below grade so no gap shows on the ground; walls from there to the slab soffit
   const wb = by - 0.6, wt = fy + HIN, wh = wt - wb;
@@ -257,17 +259,20 @@ export function buildTOC(S) {
   };
   wall(-5, 5, -3.5, -3.1);                 // north
   wall(-5, -4.6, -3.1, 3.1); wall(4.6, 5, -3.1, 3.1);
+  yield;
   // south wall: door 0.1..1.9, slit windows 1.2 m wide at sill 2.5 m (above the sheathing)
   const SW = [-3.5, 3.1], doorI = [0.1, 1.9], DOOR_H = 2.2, WIN = [[-3.8, -2.6], [2.6, 3.8]], SILL = 2.56, HEAD = 2.84;
   wall(-5, WIN[0][0], 3.1, 3.5); wall(WIN[0][1], doorI[0], 3.1, 3.5); wall(doorI[1], WIN[1][0], 3.1, 3.5); wall(WIN[1][1], 5, 3.1, 3.5);
   for (const [a, b] of WIN) { wall(a, b, 3.1, 3.5, wb, fy + SILL); wall(a, b, 3.1, 3.5, fy + HEAD, wt); }
   wall(doorI[0], doorI[1], 3.1, 3.5, fy + DOOR_H, wt);
   void SW;
+  yield;
   // roof slab with a 0.3 m overhang and a low curb; the drip line is what streaks the walls
   const RY = wt, RT = 0.35;
   put(rbox(10.6, RT, 7.6, 0.04), 'tocConcrete', [B.x, RY + RT / 2, B.z], null, [2.44]);
   solid(B.x, RY + RT / 2, B.z, 5.3, RT / 2, 3.8, 'concrete');
   for (const [ix, iz, w, d] of [[0, -3.72, 10.6, 0.16], [0, 3.72, 10.6, 0.16], [-5.22, 0, 0.16, 7.6], [5.22, 0, 0.16, 7.6]]) put(rbox(w, 0.16, d, 0.02), 'tocConcrete', [B.x + ix, RY + RT + 0.08, B.z + iz], null, [2.44]);
+  yield;
   // floor slab and the entry apron (one step up into the room)
   put(bx(IX * 2, fy - by + 0.3, IZ * 2), 'tocSlab', [B.x, (fy + by - 0.3) / 2, B.z], null, [2, 2, B.x - IX, 0, B.z - IZ]);
   solid(B.x, (fy + by - 0.3) / 2, B.z, IX, (fy - by + 0.3) / 2, IZ, 'concrete');
@@ -275,9 +280,11 @@ export function buildTOC(S) {
   put(rbox(3.0, 0.16, 1.4, 0.03), 'tocConcrete', [B.x + 1, by + 0.06, B.z + 4.2], null, [2.44]);           // apron
   solid(B.x + 1, (fy + by - 0.3) / 2, B.z + 3.3, 0.9, (fy - by + 0.3) / 2, 0.2, 'concrete');
   solid(B.x + 1, by + 0.06, B.z + 4.2, 1.5, 0.08, 0.7, 'concrete');
+  yield;
   // grass, rain: footprint is solid and roofed
   ctx.noGrass?.push([B.x, B.z, 5.4, 3.9], [B.x + 1, B.z + 4.2, 1.6, 0.8]);
 
+  yield;
   // ================= INTERIOR SHEATHING (plywood on the concrete) =================
   // sheets are 1.22 x 2.44 m with a 3 mm gap, laid from each corner; a 2x4 ledger caps them, filler strips above
   const sheet = (axis, fixed, a0, a1, y0, y1, inward, holes = []) => {
@@ -316,6 +323,7 @@ export function buildTOC(S) {
   sheet('x', IZ, -IX, IX, 2.44, SILL, -1, [doorI]); sheet('x', IZ, -IX, IX, HEAD, HIN, -1, [doorI]);
   sheet('x', IZ, doorI[0], doorI[1], DOOR_H + 0.02, HIN, -1);
   sheet('x', IZ, -IX, IX, SILL, HEAD, -1, [doorI, ...WIN]);
+  yield;
   // decals on the sheathing: grade stamps, a crew's paint marks, carpenter's pencil
   const decal = (kind, w, h, pos, rotY, rotZ = 0) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), std({ map: canvasTex(drawSign(kind)), transparent: true, roughness: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }, 'tocDecal'));
@@ -328,13 +336,16 @@ export function buildTOC(S) {
   decal('pencil', 0.4, 0.4, [B.x - 3.2, fy + 2.1, B.z - IZ + 0.021], 0);
   decal('pencil', 0.4, 0.4, [B.x + IX - 0.021, fy + 0.55, B.z + 2.2], -Math.PI / 2, 0.1);
   decal('spray', 0.6, 0.3, [B.x - IX + 0.021, fy + 2.62, B.z + 2.4], Math.PI / 2);
+  yield;
   // door casing (2x6 trim) and window reveals' sills
   for (const ix of [doorI[0] - 0.045, doorI[1] + 0.045]) put(bx(0.09, DOOR_H + 0.09, 0.05), 'tocPly', [B.x + ix, fy + (DOOR_H + 0.09) / 2, B.z + IZ - 0.025], null, [1.22, 2.44]);
   put(bx(doorI[1] - doorI[0] + 0.18, 0.09, 0.05), 'tocPly', [B.x + 1, fy + DOOR_H + 0.045, B.z + IZ - 0.025], null, [1.22, 2.44]);
+  yield;
   // skirting: rubber cove base
   for (const [ax, ix0, ix1, iz] of [['x', -IX, IX, -IZ + 0.025], ['x', -IX, doorI[0], IZ - 0.025], ['x', doorI[1], IX, IZ - 0.025]]) put(bx(ix1 - ix0, 0.1, 0.012), 'tocRubber', [B.x + (ix0 + ix1) / 2, fy + 0.05, B.z + iz]);
   for (const ix of [-IX + 0.025, IX - 0.025]) put(bx(0.012, 0.1, IZ * 2), 'tocRubber', [B.x + ix, fy + 0.05, B.z]);
 
+  yield;
   // ================= EXTERIOR DRESSING =================
   // steel double blast door, both leaves swung right back to rest 15 degrees off the wall (latched on their
   // hold-back hooks), so the doorway is clear to run through and fight from
@@ -357,9 +368,11 @@ export function buildTOC(S) {
     // hold-back hook on the wall that the leaf's lever latches into
     put(bx(0.03, 0.03, 0.2), 'tocSteel', [hx - dir * (L - 0.1), fy + 1.05, DZ + 0.1]);
   }
+  yield;
   // steel door frame on the outer face
   for (const ix of [doorI[0] - 0.05, doorI[1] + 0.05]) put(bx(0.1, DOOR_H + 0.1, 0.06), 'tocSteel', [B.x + ix, fy + (DOOR_H + 0.1) / 2, DZ + 0.03]);
   put(bx(doorI[1] - doorI[0] + 0.2, 0.1, 0.06), 'tocSteel', [B.x + 1, fy + DOOR_H + 0.05, DZ + 0.03]);
+  yield;
   // caged bulkhead lamp over the door
   const lampP = [B.x + 1, fy + DOOR_H + 0.42, DZ + 0.09];
   put(cylGeo(0.11, 0.11, 0.06, 16, 1), 'tocSteel', [lampP[0], lampP[1], lampP[2] - 0.04], [Math.PI / 2, 0, 0]);
@@ -367,6 +380,7 @@ export function buildTOC(S) {
   for (const r of [0.06, 0.09]) put(new THREE.TorusGeometry(r, 0.005, 5, 18), 'tocSteel', [lampP[0], lampP[1], lampP[2] + 0.09 - r * 0.6]);
   for (let k = 0; k < 4; k++) put(new THREE.TorusGeometry(0.095, 0.005, 4, 12, Math.PI), 'tocSteel', lampP, [0, k * Math.PI / 4, Math.PI / 2, 'YXZ']);
   const lampGlow = makeGlow(0xffb070, 0.5, 2.4); lampGlow.position.set(lampP[0], lampP[1], lampP[2] + 0.05); group.add(lampGlow);
+  yield;
   // steel shutters over the slits, propped open
   for (const [a, b] of WIN) {
     const cx = B.x + (a + b) / 2;
@@ -376,12 +390,14 @@ export function buildTOC(S) {
     // dark glass in the slit
     put(bx(b - a - 0.02, HEAD - SILL - 0.02, 0.01), 'glass', [cx, fy + (SILL + HEAD) / 2, B.z + 3.3]);
   }
+  yield;
   // through-wall air conditioner: condenser box outside, grille inside
   const acI = -1.55;
   put(rbox(0.68, 0.44, 0.52, 0.015), 'tocBeige', [B.x + acI, fy + 1.45, DZ + 0.26], null, [1]);
   for (let k = 0; k < 9; k++) put(bx(0.6, 0.012, 0.03), 'tocSteel', [B.x + acI, fy + 1.27 + k * 0.042, DZ + 0.53]);
   put(bx(0.7, 0.03, 0.4), 'tocSteel', [B.x + acI, fy + 1.215, DZ + 0.22]);
   put(cylGeo(0.012, 0.012, 0.5, 6, 1), 'tocSteel', [B.x + acI, fy + 1.0, DZ + 0.22], [0.8, 0, 0]);
+  yield;
   // signage: TOC door sign and a spray-stencil
   // paper and painted signs are matte: no mirror glints off a printed sheet
   const sign = (c, w, h, p, transparent = false, rough = 0.95) => {
@@ -390,6 +406,7 @@ export function buildTOC(S) {
   };
   sign(drawSign('door'), 0.5, 0.25, { pos: [B.x + 3.2, fy + 1.55, DZ + 0.006] }, false, 0.7); // clear of the open leaf
   sign(drawSign('stencil'), 1.5, 0.75, { pos: [B.x - 2.0, fy + 1.15, DZ + 0.004] }, true);
+  yield;
   // roof: sandbag rows on the exposed north and west edges, a SATCOM terminal, whip antennas, a heater flue
   const roofTop = RY + RT;
   S.skipRng(92);
@@ -397,11 +414,13 @@ export function buildTOC(S) {
   S.bags.wall(B.x - 4.95, B.z - 2.98, B.x - 4.95, B.z + 3.2, 0.49, { y: roofTop });
   phys.addBox(B.x, roofTop + 0.25, B.z - 3.35, 4.9, 0.25, 0.35, 0, 'sandbag');
   phys.addBox(B.x - 4.95, roofTop + 0.25, B.z, 0.35, 0.25, 3.3, 0, 'sandbag');
+  yield;
   // sandbag revetment against the side walls, four courses, stepped back like a real blast wall
   for (const sx of [-1, 1]) {
     S.skipRng(76); S.bags.wall(B.x + sx * 5.33, B.z - 3.4, B.x + sx * 5.33, B.z + 3.35, 0.95, { ground: () => by, open: sx > 0 ? [0, 1] : [1, 0], batter: 0.012 });
     phys.addBox(B.x + sx * 5.33, by + 0.48, B.z, 0.35, 0.48, 3.4, 0, 'sandbag', { walkable: true });
   }
+  yield;
   // SATCOM: 1.2 m offset dish on a tripod ballasted with sandbags, looking south at 31 degrees
   const sat = [B.x + 3.0, roofTop, B.z + 1.4];
   for (let k = 0; k < 3; k++) {
@@ -414,6 +433,7 @@ export function buildTOC(S) {
   put(dish, 'tocWhite', [sat[0], sat[1] + 1.15, sat[2]], dishRot);
   put(cylGeo(0.012, 0.012, 0.8, 6, 1), 'tocZinc', [sat[0], sat[1] + 1.05, sat[2] + 0.32], [1.1, 0, 0]);
   put(cylGeo(0.04, 0.05, 0.14, 10, 1), 'tocWhite', [sat[0], sat[1] + 0.86, sat[2] + 0.66], [1.1, 0, 0]);
+  yield;
   // whip antenna on a short mast with guys, and a second whip
   const ant = [B.x - 4.0, roofTop, B.z - 2.6];
   put(cylGeo(0.035, 0.04, 2.4, 8, 1), 'tocOlive', [ant[0], ant[1] + 1.2, ant[2]]);
@@ -423,9 +443,11 @@ export function buildTOC(S) {
   for (let k = 0; k < 3; k++) { const a = k * 2.094 + 0.3; guys.push(ant[0], ant[1] + 2.3, ant[2], ant[0] + Math.cos(a) * 1.4, roofTop + 0.05, ant[2] + Math.sin(a) * 1.4); }
   const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(guys, 3));
   group.add(new THREE.LineSegments(gg, mats.wire));
+  yield;
   // heater flue with a rain cap
   put(cylGeo(0.07, 0.07, 1.1, 12, 1), 'tocZinc', [B.x - 1.0, roofTop + 0.55, B.z + 2.5]);
   put(new THREE.ConeGeometry(0.16, 0.1, 12), 'tocZinc', [B.x - 1.0, roofTop + 1.2, B.z + 2.5]);
+  yield;
   // coax from the antennas over the edge and down the east wall into an entry box; generator feed on the ground
   put(cable([[sat[0], roofTop + 0.86, sat[2] + 0.5], [B.x + 4.2, roofTop + 0.04, B.z + 1.5], [B.x + 5.32, roofTop + 0.02, B.z + 0.6], [B.x + 5.32, RY - 0.05, B.z + 0.6], [B.x + 5.02, RY - 0.4, B.z + 0.58], [B.x + 5.015, fy + 1.9, B.z + 0.55], [B.x + 5.015, fy + 1.55, B.z + 0.5]], 0.011, 64), 'tocBlack', [0, 0, 0]);
   put(cable([[ant[0], roofTop + 0.2, ant[2]], [B.x + 2.0, roofTop + 0.04, B.z - 2.4], [B.x + 5.32, roofTop + 0.02, B.z - 0.2], [B.x + 5.32, RY - 0.05, B.z - 0.1], [B.x + 5.02, RY - 0.4, B.z + 0.3], [B.x + 5.015, fy + 1.9, B.z + 0.36], [B.x + 5.015, fy + 1.55, B.z + 0.38]], 0.009, 64), 'tocBlack', [0, 0, 0]);
@@ -435,6 +457,7 @@ export function buildTOC(S) {
     put(cable([[gp.x - 0.9, by + 0.5, gp.z], [gp.x - 2, by + 0.03, gp.z - 0.4], [B.x + 3, by + 0.03, B.z + 4.6], [B.x + 2.3, by + 0.04, B.z + 3.62], [B.x + 2.1, fy + 0.25, B.z + 3.55]], 0.016, 64), 'tocBlack', [0, 0, 0]);
   }
 
+  yield;
   // ================= OPS COUNTER (north wall) =================
   const CT = 0.76, CD = 0.85, CX0 = -IX, CX1 = 2.3;
   const czF = -IZ + CD;
@@ -445,6 +468,7 @@ export function buildTOC(S) {
   for (let ix = CX0 + 0.1; ix <= CX1 - 0.05; ix += 1.15) put(bx(0.089, CT - 0.04, 0.038), 'tocPly', [B.x + Math.min(ix, CX1 - 0.05), fy + (CT - 0.04) / 2, B.z + czF - 0.05], null, [1.22, 2.44]);
   put(bx(0.089, CT - 0.04, 0.038), 'tocPly', [B.x + CX1 - 0.05, fy + (CT - 0.04) / 2, B.z + czF - 0.05], null, [1.22, 2.44]);
   solid(B.x + ctr, fy + CT / 2, B.z - IZ + CD / 2, (CX1 - CX0) / 2, CT / 2, CD / 2, 'wood', true);
+  yield;
   // wall shelf on steel brackets with binders, a printer, a charger and MRE cases
   const SH = 1.62;
   put(bx(5.6, 0.019, 0.3), 'tocPly', [B.x - 1.8, fy + SH, B.z - IZ + 0.15], null, [1.22, 2.44]);
@@ -460,6 +484,7 @@ export function buildTOC(S) {
   put(rbox(0.07, 0.24, 0.05, 0.01), 'tocPolymer', [B.x + 0.4, fy + SH + 0.12, B.z - IZ + 0.15]);                                // handheld radio
   put(cylGeo(0.004, 0.006, 0.18, 5, 1), 'tocBlack', [B.x + 0.4, fy + SH + 0.33, B.z - IZ + 0.15]);
 
+  yield;
   // ================= WORKSTATION =================
   const MON = [[-2.14, 0.32, 'isr'], [-1.5, 0, 'term'], [-0.86, -0.32, 'spec']];
   const mapCanvas = drawTopoMap(ctx.terrain, ctx.sitesExclusion);
@@ -478,6 +503,7 @@ export function buildTOC(S) {
     add(new THREE.PlaneGeometry(0.535, 0.302), sm, [0, 0.315, 0.0126]);
     group.add(g);
   }
+  yield;
   // keyboard, mouse on a pad, the operator's mug, a headset, papers
   const kb = drawKeyboard();
   const kbTop = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.137), std({ map: canvasTex(kb), roughness: 0.82 }, 'tocKb'));
@@ -493,11 +519,13 @@ export function buildTOC(S) {
   for (let k = 0; k < 5; k++) put(bx(0.21, 0.001, 0.297), 'tocWhite', [B.x - 2.95 + k * 0.03, fy + CT + 0.002 + k * 0.001, B.z - IZ + 0.55 + k * 0.01], [0, 0.2 - k * 0.17, 0]);
   put(new THREE.TorusGeometry(0.085, 0.012, 6, 16, Math.PI * 1.1), 'tocBlack', [B.x - 0.55, fy + CT + 0.02, B.z - IZ + 0.65], [Math.PI / 2, 0, 0]);
   for (const s of [-1, 1]) put(cylGeo(0.035, 0.035, 0.025, 12, 1), 'tocBlack', [B.x - 0.55 + s * 0.085, fy + CT + 0.02, B.z - IZ + 0.65], [0, 0, Math.PI / 2]);
+  yield;
   // PC tower under the desk with its LED, a UPS, a power strip
   put(rbox(0.19, 0.42, 0.44, 0.01), 'tocBlack', [B.x - 1.55, fy + 0.4, B.z - IZ + 0.3]);
   put(bx(0.01, 0.01, 0.004), 'tocLed', [B.x - 1.55, fy + 0.58, B.z - IZ + 0.522]);
   put(rbox(0.15, 0.24, 0.36, 0.01), 'tocBlack', [B.x - 1.2, fy + 0.29, B.z - IZ + 0.24]);
   put(rbox(0.4, 0.04, 0.06, 0.008), 'tocWhite', [B.x - 0.8, fy + 0.19, B.z - IZ + 0.12]);
+  yield;
   // Toughbook-style rugged laptop: magnesium base with a carry handle, lid open on tactical chat
   const lap = new THREE.Group(); lap.position.set(B.x + 0.05, fy + CT, B.z - IZ + 0.5); lap.rotation.y = -0.25;
   const lapAdd = (geo, mat, p, r) => { const m = new THREE.Mesh(geo, mat); m.position.set(...p); if (r) m.rotation.set(...r); m.castShadow = m.receiveShadow = true; lap.add(m); return m; };
@@ -508,6 +536,7 @@ export function buildTOC(S) {
   const chatMat = scrMats.chat = std({ color: 0x020304, roughness: 0.2, emissive: 0xffffff, emissiveMap: screens.tex.chat, emissiveIntensity: 1.1 }, 'tocScreen');
   const chatScr = new THREE.Mesh(new THREE.PlaneGeometry(0.256, 0.16), chatMat); chatScr.position.set(0, 0.125, 0.0135); lid.add(chatScr);
   group.add(lap);
+  yield;
   // the decryption spike: a coyote-tan ruggedized box with a stub antenna, cabled to the tower; appears once planted
   const spike = new THREE.Group(); spike.position.set(B.x - 0.95, fy + CT, B.z - IZ + 0.52); spike.rotation.y = 0.35; spike.visible = false;
   const spAdd = (geo, mat, p, r) => { const m = new THREE.Mesh(geo, mat); m.position.set(...p); if (r) m.rotation.set(...r); m.castShadow = true; spike.add(m); return m; };
@@ -517,6 +546,7 @@ export function buildTOC(S) {
   const spLed = spAdd(bx(0.012, 0.006, 0.004), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 3, 0.5) }), [-0.05, 0.035, 0.051]);
   spAdd(cable([[-0.07, 0.025, -0.04], [-0.2, 0.0, -0.15], [-0.45, -0.02, -0.25], [-0.6, -0.4, -0.2]], 0.004, 24), mats.tocBlack, [0, 0, 0]);
   group.add(spike);
+  yield;
   // radio station: an open transit case with two manpack radios, handsets on coiled cords
   const RC = [B.x - 3.75, fy + CT, B.z - IZ + 0.42];
   put(rbox(0.62, 0.36, 0.42, 0.025), 'tocPolymer', [RC[0], RC[1] + 0.18, RC[2]]);
@@ -533,6 +563,7 @@ export function buildTOC(S) {
     put(rbox(0.06, 0.04, 0.2, 0.015), 'tocBlack', hp, [0, s * 0.3, 0]);
     put(coil([RC[0] + s * 0.2, RC[1] + 0.3, RC[2] + 0.22], [hp[0], hp[1] + 0.02, hp[2] - 0.05], 18, 0.01, 0.1), 'tocBlack', [0, 0, 0]);
   }
+  yield;
   // the TOC's wall display: a 50-inch panel on a wall arm, carrying the drone feed
   const wd = new THREE.Group(); wd.position.set(B.x + 1.75, fy + 1.98, B.z - IZ + 0.09);
   const wdAdd = (geo, mat, p) => { const m = new THREE.Mesh(geo, mat); m.position.set(...p); m.castShadow = true; m.receiveShadow = true; wd.add(m); };
@@ -542,9 +573,11 @@ export function buildTOC(S) {
   wdAdd(bx(0.02, 0.006, 0.004), mats.tocLed, [0.52, -0.32, 0.026]);
   group.add(wd);
   put(cable([[B.x + 1.75, fy + 1.7, B.z - IZ + 0.04], [B.x + 1.8, fy + 1.2, B.z - IZ + 0.03], [B.x + 1.9, fy + CT + 0.02, B.z - IZ + 0.05]], 0.006, 16), 'tocBlack', [0, 0, 0]);
+  yield;
   // SOP checklist on the wall beside the station
   sign(drawSign('checklist'), 0.21, 0.28, { pos: [B.x - 0.3, fy + 1.24, B.z - IZ + 0.021] });
 
+  yield;
   // ================= SERVER RACK =================
   const RK = { ix: 3.55, iz: -IZ + 0.52, w: 0.6, d: 1.0, h: 2.0 };
   const rx = B.x + RK.ix, rz = B.z + RK.iz;
@@ -556,6 +589,7 @@ export function buildTOC(S) {
   const rackFace = new THREE.Mesh(new THREE.PlaneGeometry(RK.w - 0.08, RK.h - 0.12), std({ map: canvasTex(rack.canvas), emissiveMap: leds.tex, emissive: 0xffffff, emissiveIntensity: 2.2, roughness: 0.5, metalness: 0.4 }, 'tocRack'));
   rackFace.position.set(rx, fy + RK.h / 2, rz + RK.d / 2 - 0.05); group.add(rackFace);
   solid(rx, fy + RK.h / 2, rz, RK.w / 2, RK.h / 2, RK.d / 2, 'metal', false);
+  yield;
   // cable management: bundles spilling out of the rack's side and up to the tray
   const trayY = fy + 2.68, trayZ = B.z - IZ + 0.55;
   const bundles = [['tocCableBlue', 0.0], ['tocCableYel', 0.03], ['tocCableGry', -0.03], ['tocBlack', 0.05]];
@@ -563,11 +597,13 @@ export function buildTOC(S) {
     put(cable([[rx - RK.w / 2 + 0.05, fy + 1.4 + o * 4, rz + RK.d / 2 - 0.08], [rx - RK.w / 2 - 0.04, fy + 1.6 + o, rz + 0.3], [rx - RK.w / 2 - 0.02 + o, fy + RK.h + 0.1, rz + 0.05 + o], [rx - 0.5 + o, trayY + 0.02, trayZ + o]], 0.01), m, [0, 0, 0]);
     put(cable([[B.x - 1.5 + o * 3, trayY + 0.02, trayZ + o], [B.x - 1.45 + o * 3, fy + 2.1, B.z - IZ + 0.06], [B.x - 1.45 + o * 3, fy + CT + 0.1, B.z - IZ + 0.05], [B.x - 1.5 + o * 2, fy + 0.6, B.z - IZ + 0.1]], 0.008), m, [0, 0, 0]);
   }
+  yield;
   // stacked transit cases beside the rack
   put(rbox(0.62, 0.42, 0.5, 0.03), 'tocPolymer', [B.x + 2.75, fy + 0.21, B.z - IZ + 0.3]);
   put(rbox(0.55, 0.36, 0.45, 0.03), 'tocBlack', [B.x + 2.77, fy + 0.6, B.z - IZ + 0.3], [0, 0.08, 0]);
   solid(B.x + 2.75, fy + 0.4, B.z - IZ + 0.3, 0.31, 0.4, 0.25, 'metal', true);
 
+  yield;
   // ================= CEILING SERVICES =================
   // ladder cable tray on threaded rods with cable bundles laid in it
   const TX0 = -4.4, TX1 = 3.1;
@@ -575,8 +611,10 @@ export function buildTOC(S) {
   for (let ix = TX0; ix <= TX1; ix += 0.3) put(bx(0.025, 0.012, 0.3), 'tocZinc', [B.x + ix, trayY - 0.02, trayZ]);
   for (let ix = TX0 + 0.3; ix <= TX1; ix += 1.5) for (const s of [-1, 1]) put(cylGeo(0.005, 0.005, HIN - 2.68 + 0.05, 4, 1), 'tocZinc', [B.x + ix, (trayY + fy + HIN) / 2, trayZ + s * 0.17]);
   for (const [m, o] of bundles) put(cable([[B.x + TX0, trayY + 0.005, trayZ + o * 2], [B.x - 1.5, trayY + 0.01, trayZ + o * 2.2], [B.x + 1, trayY + 0.005, trayZ + o * 1.8], [B.x + TX1, trayY + 0.01, trayZ + o * 2]], 0.012, 64), m, [0, 0, 0]);
+  yield;
   // coax drops from the roof penetration down to the radio case
   put(cable([[B.x - 4.4, fy + HIN, B.z - IZ + 0.3], [B.x - 4.4, trayY, trayZ - 0.1], [B.x - 4.1, fy + 1.5, B.z - IZ + 0.12], [RC[0] - 0.2, RC[1] + 0.3, RC[2] - 0.15]], 0.009), 'tocBlack', [0, 0, 0]);
+  yield;
   // four two-tube fluorescent strips
   const fixtures = [];
   for (const [ix, iz] of [[-2.3, -1.5], [2.0, -1.5], [-2.3, 1.4], [2.0, 1.4]]) {
@@ -589,6 +627,7 @@ export function buildTOC(S) {
     }
     fixtures.push(tubes);
   }
+  yield;
   // conduit from the breaker panel by the door up to the lights
   put(rbox(0.36, 0.5, 0.1, 0.01), 'tocWhite', [B.x + 2.45, fy + 1.55, B.z + IZ - 0.05]);
   put(bx(0.3, 0.42, 0.004), 'tocSteel', [B.x + 2.45, fy + 1.55, B.z + IZ - 0.102]);
@@ -596,10 +635,12 @@ export function buildTOC(S) {
   put(cable([[B.x + 2.45, fy + HIN - 0.03, B.z + IZ - 0.04], [B.x + 2.3, fy + HIN - 0.04, B.z + 1.6], [B.x + 2.0, fy + HIN - 0.04, B.z + 1.45]], 0.012, 16), 'tocZinc', [0, 0, 0]);
   put(rbox(0.07, 0.11, 0.03, 0.005), 'tocWhite', [B.x + 2.15, fy + 1.2, B.z + IZ - 0.03]);                         // light switch
 
+  yield;
   // ================= WALLS: MAP, WHITEBOARD, POSTERS, CLOCK, EXTINGUISHER =================
   const board = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), std({ map: canvasTex(drawMapBoard(mapCanvas)), roughness: 0.22, metalness: 0 }, 'tocMap'));
   board.position.set(B.x + IX - 0.03, fy + 1.6, B.z + 0.4); board.rotation.y = -Math.PI / 2; board.receiveShadow = true; group.add(board);
   for (const [dz, dy, w, h] of [[0, 0.62, 2.48, 0.04], [0, -0.62, 2.48, 0.04], [1.22, 0, 0.04, 1.28], [-1.22, 0, 0.04, 1.28]]) put(bx(0.03, h, w), 'tocPly', [B.x + IX - 0.025, fy + 1.6 + dy, B.z + 0.4 + dz], null, [1.22, 2.44]);
+  yield;
   // whiteboard with an aluminium frame and marker tray
   const wbM = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.2), std({ map: canvasTex(drawWhiteboard()), roughness: 0.12, metalness: 0 }, 'tocWb'));
   wbM.position.set(B.x - IX + 0.03, fy + 1.55, B.z + 0.1); wbM.rotation.y = Math.PI / 2; group.add(wbM);
@@ -617,6 +658,7 @@ export function buildTOC(S) {
     hm.position.set(B.x + 1, fy + 2.7, B.z + IZ - 0.04); hm.rotation.y = Math.PI; group.add(hm); hands.push(hm);
   }
   void clockM;
+  yield;
   // fire extinguisher on its bracket by the door
   const FE = [B.x - 0.25, fy + 0.55, B.z + IZ - 0.11];
   put(cylGeo(0.075, 0.075, 0.46, 16, 1), 'tocRed', FE);
@@ -625,10 +667,12 @@ export function buildTOC(S) {
   put(bx(0.12, 0.015, 0.03), 'tocBlack', [FE[0] + 0.03, FE[1] + 0.37, FE[2]]);
   put(cable([[FE[0] + 0.02, FE[1] + 0.32, FE[2] + 0.02], [FE[0] + 0.1, FE[1] + 0.2, FE[2] + 0.06], [FE[0] + 0.09, FE[1] - 0.1, FE[2] + 0.07]], 0.008, 16), 'tocBlack', [0, 0, 0]);
   put(bx(0.1, 0.05, 0.04), 'tocSteel', [FE[0], FE[1] + 0.05, FE[2] + 0.07]);
+  yield;
   // AC grille inside
   put(rbox(0.64, 0.4, 0.1, 0.01), 'tocWhite', [B.x + acI, fy + 1.45, B.z + IZ - 0.05]);
   for (let k = 0; k < 8; k++) put(bx(0.56, 0.01, 0.03), 'tocBeige', [B.x + acI, fy + 1.3 + k * 0.04, B.z + IZ - 0.11], [0.5, 0, 0]);
 
+  yield;
   // ================= PLANNING TABLE + FURNITURE =================
   const TBL = [B.x + 0.4, fy, B.z + 0.55];
   put(rbox(1.83, 0.045, 0.76, 0.015), 'tocWhite', [TBL[0], TBL[1] + 0.72, TBL[2]]);
@@ -637,6 +681,7 @@ export function buildTOC(S) {
     put(cylGeo(0.012, 0.012, 0.62, 8, 1), 'tocZinc', [TBL[0] + sx * 0.78, TBL[1] + 0.12, TBL[2]], [Math.PI / 2, 0, 0]);
   }
   solid(TBL[0], TBL[1] + 0.37, TBL[2], 0.92, 0.37, 0.38, 'wood', true);
+  yield;
   // a printed copy of the map, a closed laptop, a helmet, a handheld, a compass, water
   const printMap = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), std({ map: canvasTex(mapCanvas), roughness: 0.8 }, 'tocPrint'));
   printMap.rotation.set(-Math.PI / 2, 0, 0.25); printMap.position.set(TBL[0] - 0.35, TBL[1] + 0.745, TBL[2] + 0.05); group.add(printMap);
@@ -646,6 +691,7 @@ export function buildTOC(S) {
   put(rbox(0.065, 0.2, 0.045, 0.012), 'tocPolymer', [TBL[0] + 0.15, TBL[1] + 0.77, TBL[2] + 0.22], [Math.PI / 2 - 0.1, 0, 0.7]);
   put(cylGeo(0.04, 0.04, 0.012, 14, 1), 'tocPolymer', [TBL[0] - 0.05, TBL[1] + 0.748, TBL[2] - 0.22]);
   for (let k = 0; k < 2; k++) put(cylGeo(0.033, 0.033, 0.22, 10, 1), 'glass', [TBL[0] + 0.78 - k * 0.08, TBL[1] + 0.85, TBL[2] - 0.25]);
+  yield;
   // chairs: two office chairs at the counter, two folding chairs at the table
   const officeChair = (x, z, yaw) => {
     const g = new THREE.Group(); g.position.set(x, fy, z); g.rotation.y = yaw;
@@ -671,6 +717,7 @@ export function buildTOC(S) {
   };
   foldChair(TBL[0] - 0.4, TBL[2] + 0.7, Math.PI + 0.2);
   foldChair(TBL[0] + 0.5, TBL[2] - 0.72, -0.15);
+  yield;
   // floor: anti-fatigue mat, cables to a spider box, ammo cans, water, MRE cases, a ruck with a plate carrier, trash
   put(rbox(1.6, 0.012, 0.8, 0.006), 'tocRubber', [B.x - 1.8, fy + 0.006, B.z - IZ + 1.25]);
   put(rbox(0.32, 0.16, 0.24, 0.02), 'tocYellow', [B.x + 2.9, fy + 0.08, B.z + IZ - 0.5]);
@@ -689,16 +736,19 @@ export function buildTOC(S) {
   put(cylGeo(0.17, 0.15, 0.48, 16, 1), 'tocPolymer', [B.x + 1.9, fy + 0.24, B.z - IZ + 1.1]);
   solid(B.x - IX + 0.5, fy + 0.3, B.z + 1.7, 0.35, 0.3, 0.3, 'metal', true);
 
+  yield;
   // ================= LIGHTS =================
   // fluorescent: cool, slightly green-white; positioned mid-room so it never shines on the exterior
   const light = new THREE.PointLight(0xeaf3ea, 7, 9, 1.5);
   light.position.set(B.x - 0.2, fy + 2.2, B.z - 0.3);
+  yield;
   // a static shadow: rendered once (the room doesn't move), giving every desk, chair and rack its contact shadow
   light.castShadow = true;
   light.shadow.mapSize.set(512, 512); light.shadow.bias = -0.003; light.shadow.normalBias = 0.02;
   light.shadow.camera.near = 0.1; light.shadow.camera.far = 9;
   light.shadow.autoUpdate = false; light.shadow.needsUpdate = true;
   group.add(light);
+  yield;
   // alarm beacon on the roof over the door: rotating red spot, live only during the hold (intensity, not
   // visibility, so the light count, and so every shader, stays fixed)
   const bcn = [B.x + 1, roofTop + 0.25, B.z + 3.3];
@@ -706,6 +756,7 @@ export function buildTOC(S) {
   const domeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 0.02, 0.02) });
   const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.17, 14), domeMat); dome.position.set(...bcn); group.add(dome);
   const bGlow = makeGlow(0xff1a10, 1.3, 5); bGlow.position.set(...bcn); bGlow.material.uniforms.uIntensity.value = 0; group.add(bGlow);
+  yield;
   // two opposed volumetric beams on a turntable (a mirror beacon), drawn as fog-lit cones: a real light here
   // would shine through the roof into the room (no shadows), and cost every lit pixel in the valley
   const beams = new THREE.Group(); beams.position.set(...bcn); group.add(beams);
@@ -715,9 +766,11 @@ export function buildTOC(S) {
     beams.add(cone);
   }
 
+  yield;
   // ================= STATE =================
   SITES.terminal.x = B.x - 1.5; SITES.terminal.z = B.z - IZ + 0.9; SITES.terminal.y = fy + 0.9;
   S.terminal = { pos: new THREE.Vector3(B.x - 1.5, fy + 0.9, B.z - IZ + 1.1) };
+  yield;
   // the way in, for the AI: the worn path the floor shows (door -> mid-room -> desk), the step outside the door,
   // and the bunker's four outside corners (clear of the sandbag revetments) to get round to the door
   const N = (ix, iz, y = fy) => new THREE.Vector3(B.x + ix, y, B.z + iz);
@@ -728,6 +781,7 @@ export function buildTOC(S) {
   };
   S.bunkerLamp = light;
   S.group.add(group);
+  yield;
   // roofs for rain and shelter tests (matches game.js's list)
   const center = new THREE.Vector3(B.x, fy + 1.5, B.z);
   const _v = new THREE.Vector3();

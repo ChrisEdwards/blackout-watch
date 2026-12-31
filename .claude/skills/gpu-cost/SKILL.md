@@ -25,7 +25,7 @@ first of a mission and lists the longest frame and new programs at each. Cold, b
 - **`renderer.compile` with no target bound builds programs nobody uses**: three.js keys them by output colour space. Bind the HDR target.
 - **A lamp added later rebuilds every lit material.** Make the mission, its helicopter and its truck at load; dim lamps, don't add or hide them.
 - **Compiling isn't enough: draw it once.** The driver builds the pipeline and uploads the textures at the first draw. One object per
-  material, 40 ms at a time, so the browser never offers to close the page.
+  material, into a 16-pixel target like the real one, each waited for with a fence. How not to hold the page meanwhile: skill `loading`.
 - Anything first made in play needs a stand-in in `Game.warmUp` (keep its material: disposing the last user drops the program).
 - **macOS caches compiled shaders across browser profiles**, so a second run lied: 1.2 s against 11 s. The check salts every shader.
 - Stalls that move from beat to beat between runs are the machine. Check `uptime` and the "nothing new" line, then run again.

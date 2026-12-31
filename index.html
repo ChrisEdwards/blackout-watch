@@ -12,12 +12,20 @@
   <canvas id="game"></canvas>
   <div id="hud" class="layer hidden"></div>
 
+  <!-- src/boot/screen.js fills it in -->
   <div id="loading" class="screen">
-    <div class="logo">BLACKOUT WATCH</div>
-    <div class="sub" data-lvl="line"></div>
-    <div class="bar"><i id="loadBar"></i></div>
-    <div class="step" id="loadStep">Initializing</div>
-    <div class="tip" id="loadTip"></div>
+    <div id="l-shot"></div>
+    <div class="lcol">
+      <div class="lkick" id="l-kicker">BLACKOUT WATCH</div>
+      <h1 id="l-name">BLACKOUT WATCH</h1>
+      <div id="l-blurb"></div>
+      <div class="lhead"><div class="pct"><span id="l-percent">0</span><i>%</i></div><div class="what"><div id="l-now">Starting</div><div id="l-note"></div></div></div>
+      <div class="lbar" id="l-bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><div id="l-fill"><div class="sheen"></div></div></div>
+      <ol id="l-stages"></ol>
+      <div id="l-warn" role="status" hidden></div>
+      <button class="btn small" id="l-reload" hidden>Reload the page</button>
+    </div>
+    <div id="l-tip"></div>
   </div>
 
   <div id="title" class="screen hidden">
@@ -100,6 +108,6 @@
   <div id="clickToPlay" class="screen hidden">CLICK TO ENGAGE</div>
   <div id="map" class="screen hidden"><canvas id="mapCanvas" width="640" height="640"></canvas><div class="cap" data-lvl="mapCaption"></div></div>
   <div id="fade"></div>
-  <script type="module" src="/src/main.js"></script>
+  <script type="module" src="/src/start.js"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@ import { Terrain } from '../../world/terrain.js';
 import { createTerrainMesh, makeDataTextures, TERRAIN_LAYERS } from '../../world/terrainMesh.js';
 import { PhysicsWorld } from '../../world/physics.js';
 import { Forest, createGrass } from '../../world/vegetation.js';
+import { N_BAG } from '../../world/sandbags.js';
 import { Props } from '../../world/props.js';
 import { Structures } from '../../world/structures.js';
 import { createCreek } from '../../world/water.js';
@@ -14,54 +15,50 @@ import { BEATS } from './briefing.js';
 const S = SITES;
 
 export default {
-  id: 'timberline',
+  id: 'timberline', building: 'Build the valley', pieces: 560,
   mapCaption: 'TACTICAL MAP · TIMBERLINE VALLEY · 400M × 400M · M TO CLOSE',
   endsub: 'TIMBERLINE BLACKOUT · RELAY NEUTRALIZED · WRAITH-ONE EXFILTRATED',
-  tips: [
-    'Rain masks sprinting footsteps — storms are the Recon archetype\'s best friend.',
-    'Shoot out the outpost floodlights to deny enemy sightlines during the hold.',
-    'Dense ridge fog compresses sightlines to ~30m. Shotguns and pulse darts shine.',
-    'Destroying the fuel tanker at the lumber mill stops the enemy convoy from reinforcing the outpost.',
-    'The blinking red beacon on the 120ft comms tower always marks north.',
-    'Crouch in ferns and grass to stay concealed. Sprinting makes you easier to spot.',
-  ],
   phases: { insertion: 'INSERTION & RECON', hold: 'PHASE B · HOLD', extract: 'EXTRACTION', lz: 'EXTRACTION · LZ', board: 'EXTRACTION', complete: 'COMPLETE' },
   landmark: S.tower, // red dot on the compass
-  textures: ['bark', 'firBranch', 'fernFrond', 'granite', 'moss', 'concrete', 'paintedMetal', 'rustSteel', 'container', 'sandbag', 'planks', 'grating', 'camo', 'polymer', 'gunmetal', 'fde'],
+  // everything this place paints, so that the loading screen can count it (scripts/checks/loading.js finds what is missing)
+  textures: q => [
+    'bark', 'firBranch', 'fernFrond@256', 'moss', 'barkMicro', ...['barkFir', 'barkFirOld', 'barkCedar', 'barkDead'].map(n => `${n}@${q.shadow >= 2048 ? 1024 : 512}`), 'barkDead', 'granite@1024',
+    'concrete', 'rustSteel', 'paintedMetal', 'container', 'planks', 'grating', 'camo', ...Array.from({ length: N_BAG }, (_, i) => `sandbag~${i}@1024`),
+    'castConcrete@1024', 'slabFloor@1024', 'plywood', 'plywoodB', 'plywoodC', 'roughTimber@256', 'galvanized', 'siding', 'endGrain', 'sawdust', [TERRAIN_LAYERS, 1024],
+  ],
 
   exclusion(x, z, m = 0) {
     const near = (s, r) => (x - s.x) ** 2 + (z - s.z) ** 2 < (r + m) ** 2;
     return near(S.outpost, 40) || near(S.mill, 34) || near(S.helipad, 23) || near(S.tower, 12) || near(S.insertion, 10);
   },
 
-  /** builds the world into the scene; step(k, label) paints the loading bar */
-  async build(game, step) {
+  /** builds the world into the scene: a generator (src/boot/turns.js); a yielded string goes on the loading screen */
+  *build(game) {
     const { ctx, scene } = game, tex = ctx.tex;
-    await step(0.16, 'Sculpting Timberline valley');
+    yield 'valley, creek and road';
     const terrain = ctx.terrain = new Terrain();
-    terrain.build();
+    yield* terrain.build();
     ctx.physics = new PhysicsWorld(terrain);
-    await step(0.3, 'Growing Douglas firs and western red cedars');
+    yield 'Douglas firs and red cedars';
     const forest = game.forest = new Forest(ctx);
-    scene.add(forest.build());
-    await step(0.42, 'Placing granite boulders and deadfall');
-    scene.add(new Props(ctx).build());
-    await step(0.5, 'Raising the forward outpost and comms tower');
+    scene.add(yield* forest.build());
+    yield 'granite boulders';
+    scene.add(yield* new Props(ctx).build());
     const st = game.structures = ctx.structures = new Structures(ctx);
-    scene.add(st.build());
+    scene.add(yield* st.build());
     ctx.interactables.push(...st.interactables); // the outpost's supply crates (they were built but never registered)
-    await step(0.58, 'Blending terrain layers');
+    yield 'ground';
     const dt = makeDataTextures(terrain);
     U.uHeightTex.value = dt.height; U.uMaskTex.value = dt.mask; U.uMask2Tex.value = dt.mask2;
-    scene.add(createTerrainMesh(terrain, tex.getArray(TERRAIN_LAYERS, 1024)));
+    scene.add(yield* createTerrainMesh(terrain, tex.getArray(TERRAIN_LAYERS, 1024)));
+    yield 'creek';
     scene.add(createCreek(terrain));
-    await step(0.66, 'Seeding grass and ground mist');
+    yield 'grass and ground mist';
     game.grass = createGrass(ctx);
     scene.add(game.grass);
     const O = S.outpost, M = S.mill, T = S.tower;
     ctx.noGrass.push([M.x - 12, M.z - 2, 10.2, 6.2], [M.x + 12, M.z + 10, 3.1, 2.6], [T.x + 4.5, T.z + 3, 2.3, 2.1]);
     game.roofs = [[O.x - 3, O.z - 6, 5.3, 3.8], [M.x - 12, M.z - 2, 11, 7], [M.x + 12, M.z + 10, 3.4, 2.9]];
-    await step(0.72, 'Painting the dusk sky');
   },
 
   // how enclosed the acoustic space under each roof is: the concrete TOC is a closed room, the site office nearly so,

@@ -15,9 +15,11 @@ let ARR = null;
 
 // Build every pooled loadout (both LODs) and the texture array up front, so spawning never hitches.
 // Returns a full-detail soldier the caller can add to the scene for one shader compile, then remove.
-export function prewarmSoldiers(tex) {
-  if (!ARR) ARR = tex.getArray(LAYERS, 512);
-  for (const lo of allLoadouts()) for (const D of [0, 1]) buildSoldierGeometry(lo, D);
+export const SOLDIER_TEXTURES = [LAYERS, 512];
+/** every loadout's body, a generator for the loading screen; ends with one soldier to draw */
+export function* prewarmSoldiers(tex) {
+  if (!ARR) ARR = tex.getArray(...SOLDIER_TEXTURES);
+  for (const lo of allLoadouts()) for (const D of [0, 1]) { yield lo.head; buildSoldierGeometry(lo, D); }
   return new SoldierModel(tex, { loadout: allLoadouts()[0], detail: 0 });
 }
 

@@ -26,9 +26,11 @@ const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 100);
 const player = {
   alive: true, healing: 0, sprinting: false, stance: 'stand', stamina: 100, staminaMax: 100, suppression: 0,
   bobAmt: 0, bobPhase: 0, roll: 0, yaw: 0, pitch: 0, ads: 0, adsZoom: 1, speed: 0, onGround: true,
+  lean: 0, leanS: { x: 0, v: 0 }, proneK: 0, crawlK: 0, crawlT: 0, shifting: false, sprintBlock: 0, // standing up straight (src/player/player.js)
   camera, recover() {}, addRecoil() {}, shake() {},
 };
-const input = { hit: () => false, mouseDown: () => false, mouseHit: () => false, down: () => false };
+// nothing is pressed
+const no = () => false, input = { act: no, actHit: no, actUp: no, hit: no, down: no, mouseDown: no, mouseHit: no, mode: () => 'hold', device: 'kbm', rumble() {} };
 
 // one WeaponSystem per weapon id so every model can be inspected
 const LIST = [];

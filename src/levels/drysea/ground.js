@@ -5,7 +5,7 @@ import { U, patchMaterial } from '../../render/shared.js';
 import { buildTerrainGeometry } from '../../world/terrainMesh.js';
 import { STORM_U } from './storm.js';
 
-export function createGround(terrain, arrays) {
+export function* createGround(terrain, arrays) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
   patchMaterial(mat, {
     key: 'dryground', wet: 0,
@@ -124,7 +124,7 @@ export function createGround(terrain, arrays) {
           reflectedLight.directDiffuse += lit * (rimS + ocean + glint) * k * vec3(1.0, 0.86, 0.66);
         }`),
   });
-  const mesh = new THREE.Mesh(buildTerrainGeometry(terrain), mat);
+  const mesh = new THREE.Mesh(yield* buildTerrainGeometry(terrain), mat);
   mesh.receiveShadow = true; mesh.frustumCulled = false;
   void U;
   return mesh;

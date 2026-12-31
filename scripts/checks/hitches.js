@@ -26,7 +26,7 @@ const beat = async (name, act, sec = 1, dt = 1 / 30, limit = 120) => {
 };
 const w0 = performance.now(); let gap = 0, last = w0; const pulse = setInterval(() => { const n = performance.now(); gap = Math.max(gap, n - last); last = n; }, 5);
 const W = await g.warmUp?.(); clearInterval(pulse); names = new Set(g.renderer.info.programs.map(q => q.cacheKey));
-out.push(`${progs()} programs after a warm-up of ${((performance.now() - w0) / 1000).toFixed(1)} s: ${W?.draws} draws, the page never away for more than ${gap.toFixed(0)} ms (shader text ${W?.sync.toFixed(0)} ms; slowest draw ${W?.longest.toFixed(0)} ms, ${W?.who})`);
+out.push(`${progs()} programs after a warm-up of ${((performance.now() - w0) / 1000).toFixed(1)} s: ${W?.draws} draws, the page never away for more than ${gap.toFixed(0)} ms (shaders ready after ${W?.compiled.toFixed(0)} ms; slowest draw ${W?.longest.toFixed(0)} ms, ${W?.who})`);
 if (gap > 1500) bad.push(`warm-up: page away ${gap.toFixed(0)} ms`);
 timing = !!globalThis.HITCH_DRAWS; // set it (prefix this file with a line) to name slow draws: the round trips slow every frame, so not by default
 await beat('title', null, 1);

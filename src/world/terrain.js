@@ -52,10 +52,10 @@ export class Terrain {
   idx(i, j) { return j * N + i; }
 
   // ---------- build ----------
-  build() {
-    this._rasterize(this.creekPts, this.creekD, this.creekS, 45);
-    this._rasterize(this.roadPts, this.roadD, this.roadS, 22);
-    for (const t of this.trails) this._rasterize(t, this.trailD, null, 8);
+  *build() {
+    this._rasterize(this.creekPts, this.creekD, this.creekS, 45); yield;
+    this._rasterize(this.roadPts, this.roadD, this.roadS, 22); yield;
+    for (const t of this.trails) { this._rasterize(t, this.trailD, null, 8); yield; }
 
     // Profiles: creek bed descending north->south; road grade smoothed.
     this.creekBed = this._profile(this.creekPts, -1.8, 10, true);
@@ -63,13 +63,14 @@ export class Terrain {
     this.padH = PADS.map(p => baseHeight(p.x, p.z) + p.raise);
 
     for (let j = 0; j < N; j++) {
+      if (j % 16 === 0) yield;
       const z = j - GH;
       for (let i = 0; i < N; i++) {
         const x = i - GH;
         this.heights[j * N + i] = this._fullHeight(x, z, j * N + i);
       }
     }
-    this._computeMasks();
+    yield* this._computeMasks();
   }
 
   _rasterize(pts, D, S, R) {
@@ -152,9 +153,10 @@ export class Terrain {
     return h;
   }
 
-  _computeMasks() {
+  *_computeMasks() {
     const m1 = this.mask1, m2 = this.mask2;
     for (let j = 0; j < N; j++) {
+      if (j % 16 === 0) yield;
       const z = j - GH;
       for (let i = 0; i < N; i++) {
         const x = i - GH, id = j * N + i, o = id * 4;

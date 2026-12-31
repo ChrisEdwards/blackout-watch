@@ -19,10 +19,11 @@ const V = THREE.Vector3, Q = THREE.Quaternion;
 
 let DB = null;
 export const locomotionReady = () => !!DB;
-export async function loadLocomotion(base = import.meta.env.BASE_URL) {
+/** get(path): where its bytes come from (src/boot/downloads.js counts them) */
+export async function loadLocomotion(get = path => fetch(import.meta.env.BASE_URL + path).then(r => (r.ok ? r.arrayBuffer() : null)).catch(() => null)) {
   if (DB) return true;
-  const r = await fetch(base + 'anim/loco.bin').catch(() => null);
-  if (r && r.ok) { try { buildLocomotion(await r.arrayBuffer()); } catch (e) { console.warn('locomotion clips:', e); } }
+  const bytes = await get('anim/loco.bin');
+  if (bytes) { try { buildLocomotion(bytes); } catch (e) { console.warn('locomotion clips:', e); } }
   return !!DB;
 }
 

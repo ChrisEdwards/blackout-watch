@@ -55,6 +55,8 @@ Each mission is a folder in `src/levels/`: its terrain, buildings, weather, scri
 
 `npm run -s playtest -- drysea walk` drives the real game in headless Chrome: it walks routes, takes screenshots, profiles and runs scripts (`scripts/playtest.mjs`).
 
+`src/start.js` puts up the loading screen (`src/boot/`), fetches the game with every byte counted and starts it. Each stage counts real work: textures painted, pieces of the world, recordings, shaders, first draws. Deploy has its own. The long builders are generators that give the page its turn every 12 ms, so it keeps answering. `npm run -s load-time -- drysea` measures it.
+
 `src/rules` holds rendering-free match data: weapons, classes, damage, timings. It is shared with the future Control / Sabotage modes, and the map's multiplayer metadata lives in `src/world/layout.js`.
 The other folders are `world/` (terrain, forest, structures, weather, physics), `render/` (texture generation, sky, post-processing, shared shader patches), `player/`, `weapons/`, `ai/`, `mission/`, `ui/`, `audio/` and `fx/`.
 
