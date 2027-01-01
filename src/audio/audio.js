@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { analyzeTake, toneMatch } from './takeAnalysis.js';
 import { breathe, inTurns } from '../boot/turns.js';
+import { latencyFor, thrifty, SometimesVerb } from './thrift.js';
 
 let SR = 48000;
 const rnd = (() => { let s = 12345; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
@@ -432,10 +433,7 @@ export class Audio {
   async init({ base = import.meta.env.BASE_URL, onProgress, get, beds = true, recordings = true, context } = {}) {
     if (this.ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
-    // Linux browsers mix on an ordinary-priority thread with the smallest buffer the device allows, and any busy moment is a gap in the
-    // sound. A few more milliseconds in hand there; macOS and Windows give the thread real-time priority
-    const linux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
-    this.ctx = context ?? new AC({ latencyHint: linux ? 'balanced' : 'interactive' }); // (an OfflineAudioContext in scripts/checks/sound.js)
+    this.ctx = thrifty(context ?? new AC({ latencyHint: latencyFor(navigator.userAgent) })); // (an OfflineAudioContext in scripts/checks/sound.js)
     SR = this.ctx.sampleRate;
     const c = this.ctx;
     this.master = c.createGain(); this.master.gain.value = this.volume;
@@ -465,13 +463,13 @@ export class Audio {
     this.gunBus = c.createGain(); this.gunBus.connect(this.gunMuffle).connect(this.gunLim).connect(this.duck);
     // indoor acoustics: inside a building the shot fills a small room instead of rolling off the valley walls
     this.room = 0;
-    this.roomVerb = c.createConvolver(); this.roomVerb.buffer = makeRoomIR(c); await breathe();
+    this.roomVerb = new SometimesVerb(c, makeRoomIR(c)); await breathe();
     this.roomOut = c.createGain(); this.roomOut.gain.value = 0;
     this.roomVerb.connect(this.roomOut).connect(this.gunMuffle);
-    this.hallVerb = c.createConvolver(); this.hallVerb.buffer = makeHallIR(c); await breathe(); // the same, for big steel spaces
+    this.hallVerb = new SometimesVerb(c, makeHallIR(c)); await breathe(); // the same, for big steel spaces
     this.hallOut = c.createGain(); this.hallOut.gain.value = 0;
     this.hallVerb.connect(this.hallOut).connect(this.gunMuffle);
-    this.sfxRoom = c.createGain(); this.sfxRoom.gain.value = 0; this.sfx.connect(this.sfxRoom).connect(this.roomVerb); this.sfxRoom.connect(this.hallVerb); // footsteps, brass, voices
+    this.sfxRoom = c.createGain(); this.sfxRoom.gain.value = 0; this.sfx.connect(this.sfxRoom).connect(this.roomVerb.in); this.sfxRoom.connect(this.hallVerb.in); // footsteps, brass, voices
     { const warm = c.createPanner(); warm.panningModel = 'HRTF'; warm.connect(this.sfx); setTimeout(() => warm.disconnect(), 3000); } // the browser fetches its ear model on first use: have it ready
     this.tailFilt = c.createBiquadFilter(); this.tailFilt.type = 'lowpass'; this.tailFilt.frequency.value = 20000;
     this.tailGain = c.createGain(); this.tailFilt.connect(this.tailGain).connect(this.gunBus);
@@ -613,7 +611,7 @@ export class Audio {
       const rv = c.createGain(); rv.gain.value = 0.3 * P.tail * out; g.connect(rv).connect(this.reverb);
     }
     // indoors: the room's own reflections
-    if (room > 0.05) { const rs = c.createGain(); rs.gain.value = 0.55 * room; g.connect(rs).connect(this.roomVerb); rs.connect(this.hallVerb); }
+    if (room > 0.05) { const rs = c.createGain(); rs.gain.value = 0.55 * room; g.connect(rs).connect(this.roomVerb.in); rs.connect(this.hallVerb.in); }
     // HDR duck of the world (deeper indoors, where the shot is louder still)
     const duck = P.duck + room * 3;
     if (duck > 0.5) {
@@ -642,8 +640,9 @@ export class Audio {
     this.room += (target - this.room) * (1 - Math.exp(-6 * dt));
     if (Math.abs(this.room - target) < 0.002) this.room = target;
     const t = this.ctx.currentTime, r = this.room;
-    this.roomOut.gain.setTargetAtTime(r * 0.9 * (1 - 0.85 * this.hall), t, 0.05);
-    this.hallOut.gain.setTargetAtTime(r * 0.8 * this.hall, t, 0.05);
+    const small = r * 0.9 * (1 - 0.85 * this.hall), big = r * 0.8 * this.hall;
+    this.roomOut.gain.setTargetAtTime(small, t, 0.05); this.roomVerb.hear(small);
+    this.hallOut.gain.setTargetAtTime(big, t, 0.05); this.hallVerb.hear(big);
     this.sfxRoom.gain.setTargetAtTime(r * 0.22, t, 0.05);
     this.tailGain.gain.setTargetAtTime(1 - r * 0.8, t, 0.05);
     this.tailFilt.frequency.setTargetAtTime(20000 * Math.pow(0.09, r), t, 0.05);
@@ -765,14 +764,14 @@ export class Audio {
     }
   }
 
-  // The audio clock only runs while sound is being made. If it falls behind the wall clock the mixer isn't keeping up, and what the
-  // player hears is a gap: do less from then on. One-shots go first (level panning instead of binaural), and never come back this session.
-  _watchClock(now = performance.now() / 1000, audio = this.ctx.currentTime, running = this.ctx.state === 'running' && !document.hidden) {
-    const w = this._watch;
-    if (!running || !w) { this._watch = running ? { now, audio } : null; return; }
+  // Gaps in the sound: counted by the browser where it does that (Chrome's playbackStats), or seen as the audio clock falling behind the
+  // wall's, which only shows the long ones. Either way the mixer isn't keeping up: do less from then on. One-shots go first (level panning instead of binaural), and never come back this session.
+  _watchClock(now = performance.now() / 1000, audio = this.ctx.currentTime, running = this.ctx.state === 'running' && !document.hidden, stats = this.ctx?.playbackStats) {
+    const w = this._watch, gaps = stats?.underrunDuration ?? 0;
+    if (!running || !w) { this._watch = running ? { now, audio, gaps } : null; return; }
     const el = now - w.now; if (el < 1) return;
-    const lost = el - (audio - w.audio); this._watch = { now, audio };
-    if (lost < 0.1 + 2 * (this.ctx?.baseLatency ?? 0) || el > 3) return; // (the clock moves a buffer at a time; a long gap between looks is the page stalling, or waking up)
+    const lost = stats ? gaps - w.gaps : el - (audio - w.audio); this._watch = { now, audio, gaps };
+    if (stats ? lost < 0.005 : lost < 0.1 + 2 * (this.ctx?.baseLatency ?? 0) || el > 3) return; // (the clock moves a buffer at a time; a long gap between looks is the page stalling, or waking up)
     this.dropouts = (this.dropouts ?? 0) + 1;
     if (this.dropouts > 1 && this.maxHrtf > 4) { this._hrtfCap = this.maxHrtf = Math.max(4, this.maxHrtf >> 1); console.info(`[audio] fell behind by ${Math.round(lost * 1000)} ms: ${this.maxHrtf} binaural voices from now on`); }
   }

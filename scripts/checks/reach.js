@@ -28,4 +28,8 @@ if (a !== n0 || b !== n0 - 1 || !kept || note !== 'Ammo full') bad.push('ammo cr
 // the clock watcher: a clock that keeps time changes nothing, one that loses it halves the binaural voices, and stops at 4
 const A = new ctx.audio.constructor(); let t = 0, c = 0; const tick = (n, rate) => { for (let i = 0; i < n * 20; i++) { t += 0.05; c += 0.05 * rate; A._watchClock(t, c, true); } };
 tick(10, 1); const v0 = A.maxHrtf; tick(3.2, 0.8); const v1 = A.maxHrtf; tick(20, 0.8); out.push(`binaural voices: ${v0} in time, ${v1} after falling behind, ${A.maxHrtf} at the least`); if (v0 !== 24 || v1 >= 24 || A.maxHrtf !== 4) bad.push('clock watcher');
+{ // where the browser counts its own gaps, 20 ms lost is enough, and a stalled page is not one
+  const B = new ctx.audio.constructor(), st = { underrunDuration: 0 }; let t = 0; const tick = (n, gap, step = 0.05) => { for (let i = 0; i < n / step; i++) { t += step; B._watchClock(t, t * 0.5, true, st); } st.underrunDuration += gap; };
+  tick(10, 0.02); const calm = B.maxHrtf; tick(3, 0.02); tick(3, 0); out.push(`counted by the browser: ${calm} voices in time, ${B.maxHrtf} after two gaps of 20 ms`); if (calm !== 24 || B.maxHrtf !== 12) bad.push('gap counter');
+}
 return [...out, `${through} places could reach through something solid and no longer can`, bad.length ? `WRONG:\n${bad.join('\n')}` : 'all right'].join('\n');

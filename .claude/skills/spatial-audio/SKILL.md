@@ -20,14 +20,19 @@ It renders the game's own engine in an `OfflineAudioContext` (`audio.init({ cont
 | Above against below, same | 4.8 dB (0.2 before the height cue) |
 | Routes | 0 wrong in about 700 pairs, 50–90 µs each |
 | Walking past a wall | ≤ 6 dB from one frame to the next, after the glide |
-| 24 binaural voices | 12% of the audio thread; level-panned costs 11%, so HRTF is not the expensive part |
+| 24 binaural voices, standing still | 4% of the audio thread; level-panned costs 3%, so HRTF is not the expensive part |
 
 ## Gaps in the sound
-A firefight rendered offline has no gap in it, and takes 17% of an M4's audio thread. So a cut-out is the machine not keeping up. Reported on
-SteamOS (BC-250); the cure below is reasoned, not yet confirmed there.
-- Linux gets `latencyHint: 'balanced'`: a bigger buffer.
-- `_watchClock` compares the audio clock with the wall clock. When it falls behind twice, binaural voices halve (never below 4) and the
-  console says `[audio] fell behind by … ms`. Ask for that line in a report. `audio.dropouts` counts them.
+A firefight rendered offline has no gap in it, so a cut-out is the machine not keeping up. Reported on SteamOS (BC-250); the cure
+below is measured here, not yet confirmed there.
+- **Linux gets `latencyHint: 0.045`, a number** (`thrift.js`). `'balanced'` means 10 ms in Chrome there, which changed nothing. With a Linux
+  identity the live engine reports 45.3 ms. The price: your own shot is heard about 35 ms later on Linux.
+- **Panners, filters and the listener move once a slice** (`k-rate`, set by `thrifty` on everything the context makes). Gliding per sample is
+  the default and cost three times as much. The two indoor reverbs are fed only while they can be heard (`SometimesVerb`).
+- `--run scripts/checks/sound-cost.js` times voices that move, which the check above doesn't. Sound thread on an M4, before and now: 12 moving
+  10.5 and 3.0%, 24 moving 18.1 and 5.7%, 12 in a hall 11 and 5.7%.
+- `_watchClock` reads Chrome's own count of gaps (`playbackStats`), or compares the clocks where there is none. On the second gap binaural
+  voices halve (never below 4) and the console says `[audio] fell behind by … ms`. Ask for that line in a report. `audio.dropouts` counts them.
 
 ## Rules
 
